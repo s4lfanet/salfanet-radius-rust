@@ -88,3 +88,12 @@ Belum ada yang dihapus dari repo lama saat dokumen ini ditulis. Untuk membatalka
 1. Jangan merge PR pembersihan di salfanet-radius. Jika sudah di-merge, revert commit pembersihan itu; semua berkas kembali, termasuk pengait (sama dengan `integration/main-repo-hook/pr289-rust-hook.patch`).
 2. Perubahan yang dibuat di repo ini setelah pemindahan dibawa balik dengan patch (`git format-patch main..<branch>`), karena jalurnya sama.
 3. Repo `salfanet-radius-rust` bisa diarsipkan. Tidak ada instalasi yang bergantung padanya: biner `rust-v0.1.0` diunduh dari repo lama.
+
+## Pembaruan 20 Des 2026: pembersihan repo lama di-merge
+
+PR #293 di salfanet-radius (commit `b69e6ab3`) menghapus semua berkas Rust dan mengembalikan `deploy/update-lib.sh`, `route.ts` updater, dan `.env.example` ke keadaan sebelum PR #289. `legacy-ref.txt` digeser ke `b69e6ab3`.
+
+Akibat yang perlu diketahui:
+- Uji kontrak skema di CI hanya butuh `backend/prisma/schema.prisma` dan tetap valid pada pin baru.
+- `backend/tests/update-lib-rust.test.ts`, `backend/tests/updater/*`, dan `backend/tests/cutover/cutover-scenarios.sh` membaca `deploy/update-lib.sh` dari `LEGACY_DIR`. Pada pin baru berkas itu TIDAK lagi memuat bagian Rust. Sebelum menjalankan uji tersebut, pasang dulu `integration/main-repo-hook/pr289-rust-hook.patch` ke salinan repo Node (jangan ke repo Node itu sendiri). Uji itu tidak dijalankan di CI.
+- Rilis `rust-v0.1.0` di repo salfanet-radius tetap ada dan tidak boleh dihapus selama `deploy/rust-backend.version` menunjuk ke sana.
