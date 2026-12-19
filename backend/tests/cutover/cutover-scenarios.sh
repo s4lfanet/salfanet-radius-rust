@@ -4,6 +4,7 @@
 # stub server (it only says which writes reached it), so what is proven is the routing and the script, not Node's logic.
 #
 #   bash cutover-scenarios.sh <tag> <sha256 of the release binary>
+#   RUST_BIN=/path/salfanet-api bash cutover-scenarios.sh local <its sha256>      (a binary not yet published; nothing is downloaded)
 #
 # Ports (loopback only): stub Node 3101, stub frontend 3100, Rust 3102, test Nginx 8089. The application uses 3000/3001/80.
 set -u
@@ -13,7 +14,7 @@ ROOT=/opt/rust-staging/cut4c
 # s4lfanet/salfanet-radius with the Rust hook in deploy/update-lib.sh (59a35b05, or integration/main-repo-hook applied).
 SRC=${SRC:-/opt/rust-staging/src}
 LEGACY_DIR=${LEGACY_DIR:-$SRC/legacy}
-BASEURL=https://github.com/s4lfanet/salfanet-radius/releases/download
+BASEURL=${BASEURL:-https://github.com/s4lfanet/salfanet-radius/releases/download}
 NP=3101; FP=3100; RP=3102; XP=8089
 PASS=0; FAIL=0
 say()  { echo "$*"; }
@@ -62,10 +63,15 @@ start_all() {
   cp "$LEGACY_DIR/deploy/update-lib.sh" "$SRC/deploy/rust-run.sh" "$SRC/deploy/rust-cutover.sh" "$ROOT/app/deploy/"
   cp "$SRC/deploy/nginx/rust-areas-get.conf.example" "$ROOT/app/deploy/nginx/"
   printf 'tag=%s\nsha256=%s\n' "$TAG" "$PIN" > "$ROOT/app/deploy/rust-backend.version"
-  # the REAL release, downloaded from GitHub
-  curl -fsSL --proto =https -o "$ROOT/app/backend-rust/bin/salfanet-api" "$BASEURL/$TAG/salfanet-api-x86_64-linux-musl" && chmod 755 "$ROOT/app/backend-rust/bin/salfanet-api"
+  # the REAL release, downloaded from GitHub; or, with RUST_BIN set, a release binary built on this VM (before it is published)
+  if [ -n "${RUST_BIN:-}" ]; then
+    cp "$RUST_BIN" "$ROOT/app/backend-rust/bin/salfanet-api" && chmod 755 "$ROOT/app/backend-rust/bin/salfanet-api"
+    say "release binary sha256 (RUST_BIN, not downloaded): $(sha "$ROOT/app/backend-rust/bin/salfanet-api")"
+  else
+    curl -fsSL --proto =https -o "$ROOT/app/backend-rust/bin/salfanet-api" "$BASEURL/$TAG/salfanet-api-x86_64-linux-musl" && chmod 755 "$ROOT/app/backend-rust/bin/salfanet-api"
+    say "release binary sha256 (downloaded from GitHub): $(sha "$ROOT/app/backend-rust/bin/salfanet-api")"
+  fi
   printf 'tag=%s\n' "$TAG" > "$ROOT/app/backend-rust/bin/VERSION"
-  say "release binary sha256 (downloaded from GitHub): $(sha "$ROOT/app/backend-rust/bin/salfanet-api")"
   ( set -a; . /opt/rust-staging/.env.k; set +a
     secret=$(/usr/bin/node -e 'console.log(JSON.parse(require("fs").readFileSync("/opt/rust-staging/fixtures_k.json")).secrets.nextauth)')
     umask 077
@@ -259,4 +265,5 @@ main() {
   say "passed: $PASS  failed: $FAIL"
   [ "$FAIL" -eq 0 ]
 }
-main
+# `source` it (rehearsal-20.sh) without running main
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main; fi
