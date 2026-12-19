@@ -1,34 +1,45 @@
 name: Rust backend
 
-# Only when the Rust workspace (or this file) changes. Nothing here needs a
-# database, a router, or a secret: the tests that do are marked #[ignore] and
-# run by hand against local services.
-# `backend/prisma/schema.prisma` is listed on purpose: a Node-side schema change can break the SQL Rust runs, and the
-# schema contract test (crates/domain/tests/schema_contract.rs) must run on that change too.
+# Runs on a push to any branch and on pull requests (when backend-rust/**, legacy-ref.txt or this file change), and
+# daily/by hand for the legacy-drift job. Nothing here needs a database, a router, or a secret: the tests that do are marked #[ignore] and run by hand against
+# local services.
+#
+# The schema contract test (crates/domain/tests/schema_contract.rs) reads backend/prisma/schema.prisma of the Node
+# repository s4lfanet/salfanet-radius. It is checked out read-only (public repository, no token) under ./legacy at the
+# commit pinned in legacy-ref.txt, so a run is reproducible. Moving the pin is a pull request that changes
+# legacy-ref.txt, and this workflow runs on it.
+# The job legacy-drift runs the same contract against the CURRENT master of the Node repository (daily and by hand),
+# so a Node schema change that would break the Rust SQL fails loudly instead of waiting for the next pin bump.
 on:
   push:
     paths:
       - 'backend-rust/**'
-      - 'backend/prisma/schema.prisma'
+      - 'legacy-ref.txt'
       - '.github/workflows/rust.yml'
   pull_request:
     paths:
       - 'backend-rust/**'
-      - 'backend/prisma/schema.prisma'
+      - 'legacy-ref.txt'
       - '.github/workflows/rust.yml'
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-${{ github.ref }}
+  group: rust-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  LEGACY_REPO: s4lfanet/salfanet-radius
+  LEGACY_DIR: legacy
 
 jobs:
   check:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -36,10 +47,34 @@ jobs:
         working-directory: backend-rust
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      # The toolchain (version, rustfmt, clippy) is pinned in
-      # backend-rust/rust-toolchain.toml; install it before the cache step so
-      # the cache key follows the compiler.
+      - name: Read the pinned Node commit (legacy-ref.txt)
+        id: legacy
+        working-directory: .
+        run: |
+          ref=$(tr -d ' \r\n' < legacy-ref.txt)
+          if ! printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error file=legacy-ref.txt::legacy-ref.txt must hold one full 40-character commit SHA of $LEGACY_REPO, got '$ref'"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Node repository at the pinned commit (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LEGACY_REPO }}
+          ref: ${{ steps.legacy.outputs.ref }}
+          path: legacy
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            backend/prisma/schema.prisma
+          sparse-checkout-cone-mode: false
+
+      # The toolchain (version, rustfmt, clippy) is pinned in backend-rust/rust-toolchain.toml; install it before the
+      # cache step so the cache key follows the compiler.
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
@@ -53,11 +88,56 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Schema contract (Rust SQL vs backend/prisma/schema.prisma)
-        run: cargo test -p salfanet-domain --test schema_contract
+      - name: Schema contract (Rust SQL vs the pinned backend/prisma/schema.prisma)
+        run: |
+          if ! cargo test -p salfanet-domain --test schema_contract; then
+            echo "::error file=legacy-ref.txt::The Rust SQL no longer matches backend/prisma/schema.prisma of $LEGACY_REPO at the commit in legacy-ref.txt. Fix the Rust SQL, or do not move the pin to that commit."
+            exit 1
+          fi
 
       - name: Test
         run: cargo test --workspace
 
       - name: Build release
         run: cargo build --release --workspace
+
+  legacy-drift:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend-rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the Node repository at its current master (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LEGACY_REPO }}
+          ref: master
+          path: legacy
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            backend/prisma/schema.prisma
+          sparse-checkout-cone-mode: false
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rust
+
+      - name: Schema contract against the CURRENT Node master
+        run: |
+          head=$(git -C ../legacy rev-parse HEAD)
+          pin=$(tr -d ' \r\n' < ../legacy-ref.txt)
+          echo "Node master: $head; pinned: $pin"
+          if ! cargo test -p salfanet-domain --test schema_contract; then
+            echo "::error::Node master ($LEGACY_REPO@$head) changed backend/prisma/schema.prisma in a way the Rust SQL does not accept. Rust is not live, so nothing breaks today, but a cutover on that schema would answer 500. Fix the Rust SQL before moving legacy-ref.txt (now $pin)."
+            exit 1
+          fi

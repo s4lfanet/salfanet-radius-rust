@@ -9,7 +9,10 @@
 set -u
 TAG=${1:?tag}; PIN=${2:?sha256}
 ROOT=/opt/rust-staging/cut4c
-SRC=/opt/rust-staging/src
+# SRC: checkout of this repository (s4lfanet/salfanet-radius-rust). LEGACY_DIR: checkout of the Node repository
+# s4lfanet/salfanet-radius with the Rust hook in deploy/update-lib.sh (59a35b05, or integration/main-repo-hook applied).
+SRC=${SRC:-/opt/rust-staging/src}
+LEGACY_DIR=${LEGACY_DIR:-$SRC/legacy}
 BASEURL=https://github.com/s4lfanet/salfanet-radius/releases/download
 NP=3101; FP=3100; RP=3102; XP=8089
 PASS=0; FAIL=0
@@ -52,7 +55,7 @@ via() { # method path expected_status expected_upstream_port label [curl args]
 
 start_all() {
   mkdir -p "$ROOT"/{app/deploy/nginx,app/backend,app/backend-rust/bin,nginx/{conf,conf.d,sites,snippets,logs,temp},stub}
-  cp "$SRC/deploy/update-lib.sh" "$SRC/deploy/rust-run.sh" "$SRC/deploy/rust-cutover.sh" "$ROOT/app/deploy/"
+  cp "$LEGACY_DIR/deploy/update-lib.sh" "$SRC/deploy/rust-run.sh" "$SRC/deploy/rust-cutover.sh" "$ROOT/app/deploy/"
   cp "$SRC/deploy/nginx/rust-areas-get.conf.example" "$ROOT/app/deploy/nginx/"
   printf 'tag=%s\nsha256=%s\n' "$TAG" "$PIN" > "$ROOT/app/deploy/rust-backend.version"
   # the REAL release, downloaded from GitHub
@@ -75,7 +78,7 @@ JS
   ( setsid nohup /usr/bin/node "$ROOT/stub/stub.js" $FP frontend >/dev/null 2>&1 < /dev/null & echo $! > "$ROOT/stub/front.pid" )
   start_rust
   # the application's site file from the repo, ports moved to the test ports
-  sed -e "s/listen 8080;/listen 127.0.0.1:$XP;/" -e "s#127.0.0.1:3001#127.0.0.1:$NP#g" -e "s#127.0.0.1:3000#127.0.0.1:$FP#g" "$SRC/deploy/nginx/salfanet.conf" > "$SITE"
+  sed -e "s/listen 8080;/listen 127.0.0.1:$XP;/" -e "s#127.0.0.1:3001#127.0.0.1:$NP#g" -e "s#127.0.0.1:3000#127.0.0.1:$FP#g" "$LEGACY_DIR/deploy/nginx/salfanet.conf" > "$SITE"
   cat > "$ROOT/nginx/conf/nginx.conf" <<CONF
 worker_processes 1;
 pid logs/nginx.pid;

@@ -2,8 +2,7 @@ name: Rust release binary
 
 # Builds the statically linked x86-64 binary the web updater installs when an install turns the Rust backend on
 # (docs/rust-migration/25 option B, docs/rust-migration/26). It is NOT built on every push: only for a tag named
-# `rust-v*`, by hand (workflow_dispatch), or when this file itself changes in a pull request (a dry run, so a broken
-# workflow is seen before it is needed).
+# `rust-v*` or by hand (workflow_dispatch). This repository has no tags; one is made only when the owner asks.
 #
 # Nothing is published. The binary and its checksum are kept as a workflow artifact; for a tag a DRAFT release is made
 # as well, which someone with write access has to publish before an install can download it.
@@ -15,10 +14,6 @@ on:
     tags:
       - 'rust-v*'
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/rust-release.yml'
-      - 'backend-rust/scripts/verify-release-binary.sh'
 
 permissions:
   contents: read
@@ -30,6 +25,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   TARGET: x86_64-unknown-linux-musl
+  # `cargo test --workspace` includes the schema contract, which reads the Node schema (see rust.yml and README.md).
+  LEGACY_REPO: s4lfanet/salfanet-radius
+  LEGACY_DIR: legacy
 
 jobs:
   build:
@@ -40,6 +38,31 @@ jobs:
         working-directory: backend-rust
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned Node commit (legacy-ref.txt)
+        id: legacy
+        working-directory: .
+        run: |
+          ref=$(tr -d ' \r\n' < legacy-ref.txt)
+          if ! printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error file=legacy-ref.txt::legacy-ref.txt must hold one full 40-character commit SHA of $LEGACY_REPO, got '$ref'"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Node repository at the pinned commit (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LEGACY_REPO }}
+          ref: ${{ steps.legacy.outputs.ref }}
+          path: legacy
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            backend/prisma/schema.prisma
+          sparse-checkout-cone-mode: false
 
       # Toolchain and components come from rust-toolchain.toml; the musl target is added to that same toolchain.
       - name: Install the pinned toolchain and the musl target

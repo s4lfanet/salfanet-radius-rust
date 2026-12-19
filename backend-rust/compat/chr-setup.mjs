@@ -9,7 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const legacy = createRequire(path.resolve(here, '../../backend/package.json'));
+// The Node repository (s4lfanet/salfanet-radius, with its backend dependencies installed): LEGACY_DIR, relative to this
+// repository's root, default ./legacy.
+const legacyDir = path.resolve(here, '../..', process.env.LEGACY_DIR || 'legacy');
+const legacy = createRequire(path.join(legacyDir, 'backend/package.json'));
 const { RouterOSAPI } = legacy('node-routeros');
 
 const port = Number(process.env.CHR_PORT || 18728);

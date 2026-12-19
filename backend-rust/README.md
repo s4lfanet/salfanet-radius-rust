@@ -34,9 +34,10 @@ cargo test --workspace
 cargo build --release --workspace
 ```
 
-Test kompatibilitas memerlukan MariaDB/MySQL **lokal**:
+Test kompatibilitas memerlukan MariaDB/MySQL **lokal** dan checkout repo Node `s4lfanet/salfanet-radius` di `LEGACY_DIR` (bawaan `./legacy` di akar repo, lihat [README akar](../README.md)):
 
 ```bash
+export LEGACY_DIR=legacy
 (cd compat && npm install --legacy-peer-deps)
 export DATABASE_URL=mysql://user:pass@127.0.0.1:3307/dev
 export COMPAT_FIXTURES=/path/di/luar/repo/fixtures.json

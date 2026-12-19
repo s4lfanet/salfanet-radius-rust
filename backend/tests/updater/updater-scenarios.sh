@@ -18,7 +18,11 @@ set -u
 BIN=${1:?path to the musl binary}
 ONLY=${2:-}
 ROOT=/opt/rust-staging/updtest
-SRC=/opt/rust-staging/src
+# SRC must be a checkout of the Node repository s4lfanet/salfanet-radius that still carries the Rust hook and the Rust
+# files (59a35b05, or a later commit with integration/main-repo-hook applied and this repository's files copied in):
+# the script clones SRC as the application. Since the split (docs/rust-migration/29) these files live in
+# s4lfanet/salfanet-radius-rust. Override with SRC=... .
+SRC=${SRC:-/opt/rust-staging/src}
 ROUTE_REL=backend/src/app/api/admin/system/changelog/route.ts
 export PM2_HOME=$ROOT/pm2home
 REAL_PM2_HOME=/root/.pm2
