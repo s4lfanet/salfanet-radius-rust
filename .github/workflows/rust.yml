@@ -1,6 +1,7 @@
 name: Rust backend
 
-# Nothing here needs a database, a router, or a secret: the tests that do are marked #[ignore] and run by hand against
+# Runs on a push to any branch and on pull requests (when backend-rust/**, legacy-ref.txt or this file change), and
+# daily/by hand for the legacy-drift job. Nothing here needs a database, a router, or a secret: the tests that do are marked #[ignore] and run by hand against
 # local services.
 #
 # The schema contract test (crates/domain/tests/schema_contract.rs) reads backend/prisma/schema.prisma of the Node
