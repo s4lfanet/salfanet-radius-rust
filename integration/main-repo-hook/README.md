@@ -26,3 +26,14 @@ git apply        /path/ke/salfanet-radius-rust/integration/main-repo-hook/pr289-
 Pengait hanya berguna bila berkas yang dipakainya juga ada di instalasi: `deploy/rust-backend.sh`, `deploy/rust-backend.version`, `deploy/rust-run.sh`, `deploy/ecosystem.rust.config.js` (dari repo ini). Cara mengirimnya ke instalasi (salin ke repo Node atau unduh dari rilis repo ini) belum diputuskan. Patch dibuat terhadap master 59a35b05; jika `update-lib.sh` atau `route.ts` berubah setelahnya, `git apply --check` akan menunjukkan konflik yang perlu diselesaikan dengan tangan.
 
 Bendera tetap mati secara bawaan setelah pemasangan. Pemasangan tidak mengarahkan trafik apa pun.
+
+## Sumber unduhan biner (RUST_BACKEND_RELEASES_URL)
+
+Rilis biner sekarang dibuat di repo ini (`rust-release.yml`), bukan di repo salfanet-radius. Instalasi yang menyalakan bendera memakai:
+
+```
+RUST_BACKEND_ENABLED=true
+RUST_BACKEND_RELEASES_URL=https://github.com/s4lfanet/salfanet-radius-rust/releases/download
+```
+
+Biner diunduh dari `<URL>/<tag>/salfanet-api-x86_64-linux-musl` dan dicocokkan dengan `sha256` di `deploy/rust-backend.version`. Rilis lama `rust-v0.1.0` di repo salfanet-radius tidak dihapus.
