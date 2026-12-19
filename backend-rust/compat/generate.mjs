@@ -17,6 +17,8 @@ import { seedCatalog } from './seed-catalog.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
+// The Node repository (s4lfanet/salfanet-radius): LEGACY_DIR, relative to this repository's root, default ./legacy.
+const legacyDir = path.resolve(repo, process.env.LEGACY_DIR || 'legacy');
 const work = path.join(here, 'generated');
 const { DATABASE_URL, COMPAT_FIXTURES } = process.env;
 
@@ -33,7 +35,7 @@ url.pathname = `/${database}`;
 process.env.DATABASE_URL = url.href;
 
 mkdirSync(work, { recursive: true });
-copyFileSync(path.join(repo, 'backend/prisma/schema.prisma'), path.join(work, 'schema.prisma'));
+copyFileSync(path.join(legacyDir, 'backend/prisma/schema.prisma'), path.join(work, 'schema.prisma'));
 execSync('npx prisma db push --skip-generate --schema=generated/schema.prisma', { cwd: here, stdio: ['ignore', 'ignore', 'inherit'] });
 execSync('npx prisma generate --schema=generated/schema.prisma', { cwd: here, stdio: 'ignore' });
 
@@ -44,7 +46,7 @@ const prisma = new PrismaClient();
 
 // Run the real permissions.ts, with only its Next.js-specific imports replaced.
 writeFileSync(path.join(work, 'client.mjs'), "import { PrismaClient } from '@prisma/client';\nexport const prisma = new PrismaClient();\n");
-const source = readFileSync(path.join(repo, 'backend/src/server/auth/permissions.ts'), 'utf8')
+const source = readFileSync(path.join(legacyDir, 'backend/src/server/auth/permissions.ts'), 'utf8')
   .replace(/^import 'server-only'.*$/m, '')
   .replace(/^import \{ AdminRole \} from '@prisma\/client';.*$/m, "import type { AdminRole } from '@prisma/client';")
   .replace("'@/server/db/client'", "'./client.mjs'")

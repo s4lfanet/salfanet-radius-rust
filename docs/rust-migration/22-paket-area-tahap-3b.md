@@ -1,5 +1,7 @@
 # 22. Tahap 3B, Langkah A: paket AREA (baca dan tulis, dengan invalidasi cache)
 
+> Catatan pemindahan (19 Des 2026): nomor PR (#N) dan SHA commit di dokumen ini merujuk ke **repo salfanet-radius**. Padanannya di repo ini ada di [29-pemindahan-repo](29-pemindahan-repo.md).
+
 Branch `feature/rust-tahap-3b-area`. Rust belum menerima trafik; Nginx tidak diubah; fitur tulis tetap tidak dirutekan (default OFF). Catatan ini juga merekam keputusan pemilik karena
 rencana 3B (`21-rencana-tahap-3b.md`) belum di-merge.
 

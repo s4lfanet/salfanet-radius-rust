@@ -1,5 +1,7 @@
 # 18 — Catatan setelah rebase (18 Des 2026)
 
+> Catatan pemindahan (19 Des 2026): nomor PR (#N) dan SHA commit di dokumen ini merujuk ke **repo salfanet-radius**. Padanannya di repo ini ada di [29-pemindahan-repo](29-pemindahan-repo.md).
+
 - Branch ini dibangun ulang di atas `master` terbaru. Empat commit perbaikan Node (R-26, R-01, R-02, R-28) **dibuang** dari branch ini: R-26, R-01, R-28 sudah di `master` lewat PR #275; R-02 ada di draft PR #276.
 - **Tes compat R-02 (`compat/legacy-fixes.mjs`, bagian pembayaran) memerlukan PR #276** digabung. Sampai itu, bagian R-02 akan gagal pada backend Node di `master`.
 - Dua puluh dua commit semula menjadi 18; tidak ada konflik, dan tidak ada berkas di luar `backend-rust/` dan `docs/rust-migration/` yang berubah.

@@ -1,5 +1,7 @@
 # Tahap 3B, Langkah C: Nginx staging untuk paket area (hasil sebagian)
 
+> Catatan pemindahan (19 Des 2026): nomor PR (#N) dan SHA commit di dokumen ini merujuk ke **repo salfanet-radius**. Padanannya di repo ini ada di [29-pemindahan-repo](29-pemindahan-repo.md).
+
 Cabang `feature/rust-tahap-3b-nginx`. Hanya VM dev (`192.0.2.10`), hanya instans Nginx terpisah di `/opt/rust-staging/nginx` (prefix, pid, log, dan port 8088 sendiri). Nginx aplikasi (80/443), PM2, FreeRADIUS, dan database aplikasi tidak disentuh. Produksi tidak disentuh. Satu path satu backend (ADR 019); tidak ada persentase.
 
 ## Berkas

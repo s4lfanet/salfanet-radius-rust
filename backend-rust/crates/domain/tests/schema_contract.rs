@@ -2,7 +2,8 @@
 //! migrates (`prisma db push`). If a Node change removes or renames one, Rust answers 500 for `GET /api/pppoe/areas`
 //! and, because Nginx falls back to Node only on 502/503/504, does NOT fall back. This test fails the CI run first.
 //!
-//! It reads `backend/prisma/schema.prisma` and every SQL string literal in `crates/domain/src` that mentions
+//! It reads `backend/prisma/schema.prisma` of the Node repository (s4lfanet/salfanet-radius, checked out under
+//! `$LEGACY_DIR`, default `<repo root>/legacy`; CI pins the commit in `legacy-ref.txt`) and every SQL string literal in `crates/domain/src` that mentions
 //! `pppoe_areas`, and checks the columns of `pppoe_areas` and `pppoe_users` (the two tables the area endpoint reads).
 //! Qualified references (`a.name`) are always checked; unqualified ones only when the statement names one table.
 //! No database and no new dependency: plain text parsing. (docs/rust-migration/27)
@@ -25,10 +26,20 @@ const KEYWORDS: [&str; 40] = [
 
 type Schema = HashMap<String, HashSet<String>>;
 
-fn repo_file(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../..")
-        .join(rel)
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// A file of the Node repository: `$LEGACY_DIR/<rel>`. A relative `LEGACY_DIR` is taken from the repository root;
+/// unset, it is `<repo root>/legacy`.
+fn legacy_file(rel: &str) -> PathBuf {
+    let dir = std::env::var_os("LEGACY_DIR").map_or_else(|| PathBuf::from("legacy"), PathBuf::from);
+    let dir = if dir.is_absolute() {
+        dir
+    } else {
+        repo_root().join(dir)
+    };
+    dir.join(rel)
 }
 
 /// table name -> column names, for scalar and enum fields (relation fields are not columns).
@@ -265,10 +276,12 @@ fn domain_sources() -> Vec<(String, String)> {
 }
 
 fn real_schema() -> String {
-    let path = repo_file("backend/prisma/schema.prisma");
+    let path = legacy_file("backend/prisma/schema.prisma");
     fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
-            "cannot read {}: {e}. The contract test needs the repository checkout.",
+            "cannot read {}: {e}. The contract test needs a checkout of the Node repository \
+             (s4lfanet/salfanet-radius) in LEGACY_DIR (default: <repo root>/legacy) at the commit in legacy-ref.txt; \
+             see README.md, section Uji kontrak skema.",
             path.display()
         )
     })

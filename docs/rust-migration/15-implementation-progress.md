@@ -1,5 +1,7 @@
 # 15 — Implementation Progress
 
+> Catatan pemindahan (19 Des 2026): nomor PR (#N) dan SHA commit di dokumen ini merujuk ke **repo salfanet-radius**. Padanannya di repo ini ada di [29-pemindahan-repo](29-pemindahan-repo.md).
+
 | Phase | Status |
 |---|---|
 | 0 Audit | Selesai sebagai audit statis; baseline performa BLOCKED |

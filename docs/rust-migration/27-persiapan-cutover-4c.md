@@ -1,5 +1,7 @@
 # 27. Tahap 4C-persiapan: konfigurasi, skrip, dan uji untuk cutover GET /api/pppoe/areas
 
+> Catatan pemindahan (19 Des 2026): nomor PR (#N) dan SHA commit di dokumen ini merujuk ke **repo salfanet-radius**. Padanannya di repo ini ada di [29-pemindahan-repo](29-pemindahan-repo.md).
+
 Status: **persiapan saja**. Tidak ada yang dipasang di produksi, tidak ada trafik yang dialihkan, Nginx aplikasi dan `deploy/nginx/salfanet.conf` tidak diubah, bendera Rust mati secara bawaan. Semua uji di dev VM, terhadap **instans Nginx uji terpisah**.
 
 Dasar: doc 24 (Nginx staging), doc 25 (rencana 4A), doc 26 (pemasangan biner 4B). Keputusan K4, K11, K12 di doc 25 §6 berlaku.

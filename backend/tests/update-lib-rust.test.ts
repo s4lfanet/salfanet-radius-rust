@@ -2,7 +2,7 @@
  * Langkah Rust di deploy/update-lib.sh (opt-in, mati secara bawaan): bendera mati tidak melakukan apa pun, bendera
  * hidup memasang biner dengan aman dan tidak pernah membuat update gagal.
  * Butuh Linux (atau bash dengan curl, sha256sum, node): `uname` dan `pm2` diganti rintisan di PATH, biner "Rust" adalah
- * skrip Node kecil. Run with: npx tsx tests/update-lib-rust.test.ts
+ * skrip Node kecil. Run with (from this repository's root): LEGACY_DIR=legacy npx tsx backend/tests/update-lib-rust.test.ts
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -15,7 +15,10 @@ import path from 'node:path';
 
 const run = promisify(execFile);
 const repo = path.resolve(__dirname, '../..');
-const lib = path.join(repo, 'deploy/update-lib.sh');
+// deploy/update-lib.sh belongs to the Node repository (s4lfanet/salfanet-radius): LEGACY_DIR, relative to this
+// repository's root, default ./legacy. It must contain the Rust hook (59a35b05, or integration/main-repo-hook applied).
+const legacyDir = path.resolve(repo, process.env.LEGACY_DIR || 'legacy');
+const lib = path.join(legacyDir, 'deploy/update-lib.sh');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'update-lib-rust-'));
 const app = path.join(root, 'app');
 const stubs = path.join(root, 'stubs');
@@ -69,7 +72,7 @@ esac
   // A fresh app tree with only what the step reads.
   const prepare = (env: string) => {
     fs.rmSync(app, { recursive: true, force: true });
-    for (const f of ['rust-run.sh', 'ecosystem.rust.config.js', 'update-lib.sh', 'rust-backend.sh']) write(path.join(app, 'deploy', f), fs.readFileSync(path.join(repo, 'deploy', f), 'utf8'), 0o755);
+    for (const f of ['rust-run.sh', 'ecosystem.rust.config.js', 'update-lib.sh', 'rust-backend.sh']) write(path.join(app, 'deploy', f), fs.readFileSync(f === 'update-lib.sh' ? lib : path.join(repo, 'deploy', f), 'utf8'), 0o755);
     write(path.join(app, 'backend/.env'), env);
   };
   const release = (tag: string, mode: string) => {
