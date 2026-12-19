@@ -94,14 +94,14 @@ Opsi alternatif tanpa sentuh Nginx (dicatat untuk bagian 5): route Node `GET /ap
 
 Prasyarat: semua butir P11 sampai P14 dan uji di staging selesai; keputusan K1 sampai K8 dijawab.
 
-1. **Pra-pemeriksaan (tanpa perubahan):** `pm2 status` (catat jumlah restart), `free -m`, `redis-cli -p 6379 ping`, `nginx -t`, simpan salinan situs Nginx (`cp -p … .bak-4a`), catat versi MySQL/MariaDB, jumlah baris `pppoe_areas`.
+1. **Pra-pemeriksaan (tanpa perubahan):** `pm2 status` (catat jumlah restart), `free -m`, `redis-cli -p 6379 ping`, `nginx -t`, simpan salinan situs Nginx di `/var/backups/salfanet-nginx` (bukan di samping situs; lihat 27), catat versi MySQL/MariaDB, jumlah baris `pppoe_areas`.
 2. **Pasang biner Rust dan proses PM2** (lewat mekanisme bagian 5), **tanpa trafik**: Rust hidup di `127.0.0.1:3002`. Periksa `GET /health` dan `GET /ready` lokal dan `GET /metrics`; periksa `ss -tnp` bahwa Rust hanya terhubung ke MySQL (dan Redis hanya bila tulis dirutekan, tidak di 4A).
 3. **Bandingkan jawaban sebelum trafik:** dengan sesi admin uji (bukan data pelanggan nyata di berkas), `curl` ke Node (3001) dan ke Rust (3002) untuk `GET /api/pppoe/areas`; badan harus sama persis kecuali kemungkinan `userCount` basi di sisi Node (bandingkan setelah `DEL pppoe:areas`).
 4. **Hapus kunci cache:** `redis-cli -p 6379 DEL pppoe:areas` (supaya tidak ada data basi di Node saat ia kembali melayani).
 5. **Pasang include** (satu baris di situs: `include /etc/nginx/snippets/salfanet-rust-areas.conf;`), `nginx -t`, lalu `nginx -s reload` (bukan restart).
 6. **Verifikasi segera (5 menit):** GET lewat domain publik (HTTPS, lewat Cloudflare) mengembalikan 200 dan badan yang sama; `X-Upstream` tidak ada di produksi, jadi gunakan log akses Nginx dengan `$upstream_addr` (butuh format log tambahan yang aman: tanpa cookie dan query) atau metrik Rust `http_request_duration_seconds` (histogram; jumlah sampelnya naik). Buka halaman admin yang memakai daftar area (pelanggan, registrasi, teknisi, kolektor) dan aplikasi admin mobile; buat satu area uji lewat UI (tulis ke Node) dan pastikan muncul di daftar (GET ke Rust).
 7. **Pengamatan 30 menit lalu 24 jam:** tanda di 3.4.
-8. Tulis catatan di changelog internal; jangan hapus salinan Nginx `.bak-4a` sampai masa pengamatan selesai.
+8. Tulis catatan di changelog internal; jangan hapus salinan situs di `/var/backups/salfanet-nginx` sampai masa pengamatan selesai.
 
 ### 3.4 Tanda berhasil dan tanda batalkan
 

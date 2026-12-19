@@ -7,7 +7,7 @@
 #   bash deploy/rust-cutover.sh rollback    mencabut include, nginx -t, reload (--purge juga menghapus dua berkas konfigurasi)
 #
 # Yang disentuh: HANYA berkas situs Nginx (satu baris include bertanda), dua berkas konfigurasi di conf.d dan snippets,
-# dan reload Nginx. Tidak menyentuh PM2 aplikasi (hanya membaca `pm2 jlist` di preflight), Redis, database (hanya
+# cadangan situs di NGINX_BACKUP_DIR, dan reload Nginx. Tidak menyentuh PM2 aplikasi (hanya membaca `pm2 jlist` di preflight), Redis, database (hanya
 # SELECT di preflight), FreeRADIUS, atau Nginx lain. Aman dijalankan ulang (idempoten).
 #
 # Pengaturan (lingkungan; bawaan untuk server produksi):
@@ -18,6 +18,14 @@
 #   RUST_PORT / NODE_PORT 3002 (atau RUST_BACKEND_PORT di backend/.env) / 3001
 #   NGINX_LOG_DIR         /var/log/nginx (folder log khusus salfanet-areas.log)
 #   LOCAL_URL             alamat situs untuk pemeriksaan sesudah reload (opsional), mis. http://127.0.0.1:8080
+#   NGINX_BACKUP_DIR      /var/backups/salfanet-nginx (mode 700, di luar semua folder yang dimuat Nginx)
+#   NGINX_BACKUP_KEEP     5 (jumlah cadangan situs terbaru dari skrip ini yang disimpan)
+#
+# Cadangan situs TIDAK ditulis di samping situs: bila situs ada di folder yang dimuat Nginx (sites-enabled/*, conf.d/*),
+# salinan di sana dimuat sebagai server KEDUA dengan nama yang sama, dan `nginx -t` gagal begitu ada yang dirujuknya
+# hilang. Nama cadangan: <situs>.cutover-4c.<YYYYmmdd-HHMMSS>.<apply|rollback>; urutan simpan menurut waktu di nama
+# (bukan mtime, karena cp -p menyalin mtime situs). Sisa lama `<situs>.bak-4c-*` di samping situs tidak dipindah di sini
+# (itu tugas deploy/fix-nginx-uploads.sh di repo salfanet-radius); preflight hanya memperingatkan.
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 export APP_DIR
@@ -33,6 +41,8 @@ SNIP_FILE="$SNIP_DIR/salfanet-rust-areas.conf"
 MARK="# salfanet-rust-areas (rust-cutover.sh)"
 INCLUDE_LINE="include $SNIP_FILE; $MARK"
 LOG_DIR="${NGINX_LOG_DIR:-/var/log/nginx}"
+BACKUP_DIR="${NGINX_BACKUP_DIR:-/var/backups/salfanet-nginx}"
+BACKUP_KEEP="${NGINX_BACKUP_KEEP:-5}"
 RPORT="${RUST_PORT:-$(rust_port)}"
 NPORT="${NODE_PORT:-3001}"
 FAILS=0
@@ -57,6 +67,25 @@ files_current() {
 nginx_test() { $NGX -t >/dev/null 2>"${TMPERR:-/dev/null}"; }
 reload_nginx() { $NGX -s reload; }
 rust_ok() { curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$RPORT/$1" 2>/dev/null; }
+
+# Salin situs ke BACKUP_DIR (mode 700) dan cetak jalurnya. Gagal (tanpa mengubah apa pun) bila folder atau salinan tidak
+# bisa dibuat.
+backup_site() { # apply|rollback
+  local base dest
+  case "$BACKUP_KEEP" in ''|*[!0-9]*) BACKUP_KEEP=5 ;; esac
+  [ "$BACKUP_KEEP" -ge 1 ] || BACKUP_KEEP=1
+  mkdir -p "$BACKUP_DIR" && chmod 700 "$BACKUP_DIR" || return 1
+  base="$BACKUP_DIR/$(basename "$SITE").cutover-4c.$(date +%Y%m%d-%H%M%S).$1"
+  dest=$base; [ -e "$dest" ] && dest="$base.$$"
+  cp -p "$SITE" "$dest" || { rm -f "$dest"; return 1; }
+  printf '%s' "$dest"
+}
+# Simpan BACKUP_KEEP cadangan terbaru dari skrip ini (urut nama = urut waktu); yang sedang dipakai ($1) tidak dihapus.
+prune_backups() {
+  local keep_this=$1 old
+  ls -1 "$BACKUP_DIR/$(basename "$SITE").cutover-4c."* 2>/dev/null | sort -r | tail -n +"$((BACKUP_KEEP + 1))" \
+    | while IFS= read -r old; do [ "$old" = "$keep_this" ] || rm -f "$old"; done
+}
 
 # Satu SELECT hanya-baca lewat klien mysql; kata sandi hanya di berkas sementara mode 600 yang langsung dihapus.
 db_query() {
@@ -115,6 +144,8 @@ cmd_preflight() {
     n=$(grep -cE '^[[:space:]]*location /api/ \{' "$SITE")
     [ "$n" = 1 ] && okk "tepat satu 'location /api/ {' sebagai titik pasang" || bad "ditemukan $n baris 'location /api/ {' (harus tepat 1); apply menolak"
     site_has_include && okk "include sudah terpasang" || okk "include belum terpasang (keadaan awal)"
+    n=$(ls -1 "$SITE".bak-4c-* 2>/dev/null | wc -l)
+    [ "$n" = 0 ] || warn "$n cadangan lama ($SITE.bak-4c-*) ada di samping situs; pindahkan ke $BACKUP_DIR (deploy/fix-nginx-uploads.sh repo salfanet-radius melakukannya)"
   else
     bad "situs Nginx tidak ada: $SITE"
   fi
@@ -146,7 +177,7 @@ cmd_status() {
 
 cmd_apply() {
   say "== apply: rencana (belum dilakukan apa pun)"
-  say "   1. salin situs $SITE -> $SITE.bak-4c-<waktu>"
+  say "   1. salin situs $SITE -> $BACKUP_DIR/$(basename "$SITE").cutover-4c.<waktu>.apply (simpan $BACKUP_KEEP terbaru)"
   say "   2. tulis $HTTP_FILE dan $SNIP_FILE (sumber: contoh di repo, port Rust $RPORT, Node $NPORT)"
   say "   3. sisipkan SATU baris di situs, sebelum 'location /api/ {':  $INCLUDE_LINE"
   say "   4. nginx -t; bila gagal, situs dikembalikan dan tidak ada reload"
@@ -162,8 +193,8 @@ cmd_apply() {
   local ans; read -r ans
   [ "$ans" = "PASANG" ] || { say "Dibatalkan: tidak ada yang diubah."; return 1; }
 
-  local bak="$SITE.bak-4c-$(date +%Y%m%d-%H%M%S)" hbak="" sbak="" err
-  cp -p "$SITE" "$bak" || { say "BATAL: gagal menyalin situs."; return 1; }
+  local bak hbak="" sbak="" err
+  bak=$(backup_site apply) || { say "BATAL: gagal menyalin situs ke $BACKUP_DIR; tidak ada yang diubah."; return 1; }
   [ -f "$HTTP_FILE" ] && { hbak=$(mktemp); cp -p "$HTTP_FILE" "$hbak"; }
   [ -f "$SNIP_FILE" ] && { sbak=$(mktemp); cp -p "$SNIP_FILE" "$sbak"; }
   render_http > "$HTTP_FILE" && render_server > "$SNIP_FILE" || { say "BATAL: gagal menulis berkas konfigurasi."; return 1; }
@@ -176,6 +207,7 @@ cmd_apply() {
   if TMPERR=$err nginx_test; then
     reload_nginx && say "OK: include terpasang dan Nginx dimuat ulang. Cadangan situs: $bak" || { say "GAGAL reload; jalankan rollback."; rm -f "$err" "$hbak" "$sbak"; return 1; }
     rm -f "$err" "$hbak" "$sbak"
+    prune_backups "$bak"
     say "Cabut dengan: bash deploy/rust-cutover.sh rollback"
   else
     say "GAGAL: nginx -t menolak konfigurasi baru ($(tr '\n' ' ' < "$err" | cut -c1-240)); mengembalikan berkas lama, tidak ada reload."
@@ -183,6 +215,7 @@ cmd_apply() {
     if [ -n "$hbak" ]; then cp -p "$hbak" "$HTTP_FILE"; else rm -f "$HTTP_FILE"; fi
     if [ -n "$sbak" ]; then cp -p "$sbak" "$SNIP_FILE"; else rm -f "$SNIP_FILE"; fi
     rm -f "$err" "$hbak" "$sbak"
+    prune_backups "$bak"
     return 1
   fi
   if [ -n "${LOCAL_URL:-}" ]; then
@@ -197,8 +230,8 @@ cmd_rollback() {
   say "   2. nginx -t; $NGX -s reload"
   [ $purge = 1 ] && say "   3. hapus $HTTP_FILE dan $SNIP_FILE" || say "   (dua berkas konfigurasi dibiarkan, tidak berbahaya tanpa include; --purge untuk menghapus)"
   if site_has_include; then
-    local bak="$SITE.bak-4c-rollback-$(date +%Y%m%d-%H%M%S)" err
-    cp -p "$SITE" "$bak" || { say "BATAL: gagal menyalin situs."; return 1; }
+    local bak err
+    bak=$(backup_site rollback) || { say "BATAL: gagal menyalin situs ke $BACKUP_DIR; tidak ada yang diubah."; return 1; }
     grep -vF "$MARK" "$bak" > "$SITE"
     err=$(mktemp)
     if TMPERR=$err nginx_test; then
@@ -208,6 +241,8 @@ cmd_rollback() {
       cp -p "$bak" "$SITE"; rm -f "$err"; return 1
     fi
     rm -f "$err"
+    prune_backups "$bak"
+    say "Cadangan situs sebelum rollback: $bak"
   else
     say "Include tidak terpasang: tidak ada yang dicabut."
   fi

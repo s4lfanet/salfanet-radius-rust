@@ -27,7 +27,7 @@ Dasar: doc 24 (Nginx staging), doc 25 (rencana 4A), doc 26 (pemasangan biner 4B)
 ### 1.2 `deploy/rust-cutover.sh`
 
 - `preflight` (hanya membaca; keluar 1 bila ada GAGAL): biner terpasang dan `--version`; sha256 terpasang = pin di git; `/health` dan `/ready` Rust; port hanya di 127.0.0.1; versi database dan jumlah baris `pppoe_areas` (SELECT lewat klien `mysql`, kata sandi hanya di berkas sementara mode 600 yang langsung dihapus); tepat satu `location /api/ {` di situs; `nginx -t`; disk bebas >= 500 MB; memori dan restart PM2 (hanya `pm2 jlist`, sebagai garis dasar).
-- `apply`: mencetak rencana, menolak bila Rust tidak sehat, belum ada pin, situs tidak punya tepat satu `location /api/ {`, atau folder `conf.d`/`snippets` tidak ada; **meminta ketikan `PASANG`** (jawaban lain membatalkan tanpa mengubah apa pun); menyalin situs ke `.bak-4c-<waktu>`; menulis dua berkas; menyisipkan satu baris; `nginx -t`; bila gagal **mengembalikan semua** (situs dan dua berkas) dan tidak me-reload; bila lulus `nginx -s reload` (bukan restart). Idempoten: bila sudah terpasang dan isinya sama, tidak melakukan apa pun.
+- `apply`: mencetak rencana, menolak bila Rust tidak sehat, belum ada pin, situs tidak punya tepat satu `location /api/ {`, atau folder `conf.d`/`snippets` tidak ada; **meminta ketikan `PASANG`** (jawaban lain membatalkan tanpa mengubah apa pun); menyalin situs ke `${NGINX_BACKUP_DIR:-/var/backups/salfanet-nginx}/salfanet.cutover-4c.<waktu>.apply` (folder mode 700 di luar semua folder yang dimuat Nginx; hanya `NGINX_BACKUP_KEEP`, bawaan 5, cadangan terbaru disimpan; `rollback` juga menyimpan `.rollback`); menulis dua berkas; menyisipkan satu baris; `nginx -t`; bila gagal **mengembalikan semua** (situs dan dua berkas) dan tidak me-reload; bila lulus `nginx -s reload` (bukan restart). Idempoten: bila sudah terpasang dan isinya sama, tidak melakukan apa pun.
 - `status`: hanya membaca. `rollback`: mencabut baris bertanda, `nginx -t`, reload; ulang aman; `--purge` juga menghapus dua berkas.
 - Tidak menyentuh PM2 aplikasi (hanya membaca), Redis, database (hanya SELECT di preflight), FreeRADIUS, atau Nginx selain situs yang disebut. Semua jalur dapat diarahkan ke instans uji lewat lingkungan (`NGINX_SITE`, `NGINX_CMD`, dll.).
 
@@ -109,7 +109,7 @@ Tian juga membatalkan bila ada keluhan fungsi (daftar area, pembuatan area, form
 
 **Siapa dan berapa lama:** Tian sendiri (K12), server Tian. Kira-kira 15 menit persiapan, 5 menit pasang, 30 menit verifikasi, pengamatan sampai 24 jam.
 
-1. Catat garis dasar (§5). Simpan salinan situs: `cp -p /etc/nginx/sites-available/salfanet /etc/nginx/sites-available/salfanet.bak-4a`.
+1. Catat garis dasar (§5). Simpan salinan situs **di luar folder Nginx**: `install -d -m 700 /var/backups/salfanet-nginx && cp -p /etc/nginx/sites-available/salfanet /var/backups/salfanet-nginx/salfanet.manual-4a.$(date +%Y%m%d-%H%M%S)`. Salinan di samping situs (`salfanet.bak-*`) bisa dimuat Nginx sebagai server kedua.
 2. `bash deploy/rust-cutover.sh preflight`. Semua OK. Bila ada GAGAL: berhenti.
 3. Bandingkan jawaban sebelum trafik: `redis-cli -p 6379 DEL pppoe:areas`, lalu dengan sesi admin uji `curl` ke Node (3001) dan Rust (3002) untuk `GET /api/pppoe/areas`; badan harus sama.
 4. `bash deploy/rust-cutover.sh apply`, ketik `PASANG`. Tunggu beberapa detik.

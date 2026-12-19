@@ -26,6 +26,10 @@ LOG=$ROOT/nginx/logs/access.log
 ALOG=$ROOT/nginx/logs/salfanet-areas.log
 export APP_DIR=$ROOT/app NGINX_SITE=$SITE NGINX_HTTP_CONF_DIR=$ROOT/nginx/conf.d NGINX_SNIPPETS_DIR=$ROOT/nginx/snippets
 export NGINX_LOG_DIR=$ROOT/nginx/logs NGINX_CMD="$NGX" RUST_PORT=$RP NODE_PORT=$NP LOCAL_URL=http://127.0.0.1:$XP
+# Site backups: outside every folder of the test Nginx (the real default is /var/backups/salfanet-nginx).
+BK=$ROOT/nginx-backups
+export NGINX_BACKUP_DIR=$BK
+newest_bak() { ls -1 "$BK"/salfanet.cutover-4c.* 2>/dev/null | sort -r | head -1; }
 CUT() { bash "$ROOT/app/deploy/rust-cutover.sh" "$@"; local rc=$?; sleep 1; return $rc; }
 sha()  { sha256sum "$1" | cut -d' ' -f1; }
 nginx_sum() { find /etc/nginx -type f -exec sha256sum {} + 2>/dev/null | sort | sha256sum | cut -d' ' -f1; }
@@ -139,9 +143,9 @@ main() {
   check "2. wrong answer: site unchanged, no files written" bash -c "test '$ORIG' = '$(sha "$SITE")' && test \"\$(find $ROOT/nginx/conf.d $ROOT/nginx/snippets -type f | wc -l)\" = 0"
   echo "PASANG" | CUT apply | sed 's/^/     /'
   check "2. exactly one include line in the site" test "$(grep -c 'salfanet-rust-areas (rust-cutover.sh)' "$SITE")" = 1
-  say "     site diff:"; diff "$ROOT/nginx/sites/salfanet" <(grep -vF 'salfanet-rust-areas (rust-cutover.sh)' "$SITE") >/dev/null; diff <(grep -vF 'salfanet-rust-areas (rust-cutover.sh)' "$SITE") "$(ls -t "$SITE".bak-4c-* | head -1)" >/dev/null && say "     (the site minus the marked line equals the backup)"
+  say "     site diff:"; diff "$ROOT/nginx/sites/salfanet" <(grep -vF 'salfanet-rust-areas (rust-cutover.sh)' "$SITE") >/dev/null; diff <(grep -vF 'salfanet-rust-areas (rust-cutover.sh)' "$SITE") "$(newest_bak)" >/dev/null && say "     (the site minus the marked line equals the backup)"
   check "2. site minus the marked line is byte-equal to the original" test "$(grep -vF 'salfanet-rust-areas (rust-cutover.sh)' "$SITE" | sha256sum | cut -d' ' -f1)" = "$ORIG"
-  check "2. the marked line is the only difference (1 line added)" test "$(( $(wc -l < "$SITE") - $(wc -l < "$ROOT"/nginx/sites/salfanet.bak-4c-* | head -1) ))" = 1
+  check "2. the marked line is the only difference (1 line added)" test "$(( $(wc -l < "$SITE") - $(wc -l < "$(newest_bak)") ))" = 1
 
   say "== 3. routing after apply"
   : > "$ROOT/stub/node.log"
@@ -166,9 +170,9 @@ main() {
   CUT status | sed 's/^/     /'
 
   say "== 4. apply again (idempotent)"
-  H1=$(sha "$SITE"); N1=$(ls "$SITE".bak-4c-* | wc -l)
+  H1=$(sha "$SITE"); N1=$(ls "$BK" | wc -l)
   echo "PASANG" | CUT apply | tail -2 | sed 's/^/     /'
-  check "4. site unchanged, no second include, no new backup" bash -c "test '$H1' = '$(sha "$SITE")' && test \"\$(grep -c 'salfanet-rust-areas (rust-cutover.sh)' '$SITE')\" = 1 && test \"\$(ls $SITE.bak-4c-* | wc -l)\" = '$N1'"
+  check "4. site unchanged, no second include, no new backup" bash -c "test '$H1' = '$(sha "$SITE")' && test \"\$(grep -c 'salfanet-rust-areas (rust-cutover.sh)' '$SITE')\" = 1 && test \"\$(ls $BK | wc -l)\" = '$N1'"
 
   say "== 5. Rust down: reads fall back to Node, writes never move"
   stop_rust
@@ -218,6 +222,33 @@ main() {
   echo "PASANG" | CUT apply | tail -2 | sed 's/^/     /'
   check "9. Rust down: refused, nothing written" bash -c "! grep -q 'rust-cutover.sh' '$SITE' && test \"\$(find $ROOT/nginx/conf.d $ROOT/nginx/snippets -type f | wc -l)\" = 0"
   start_rust
+
+  say "== 10. site backups: outside every Nginx folder, mode 700, only the newest NGINX_BACKUP_KEEP kept"
+  check "10. backup folder is mode 700" test "$(stat -c %a "$BK")" = 700
+  check "10. no copy of the site in any Nginx folder (no *.bak-4c-*, no *.cutover-4c.*)" \
+    test "$(find "$ROOT/nginx" -type f \( -name '*.bak-4c-*' -o -name '*.cutover-4c.*' \) | wc -l)" = 0
+  check "10. every backup is named salfanet.cutover-4c.<YYYYmmdd-HHMMSS>.<apply|rollback>" \
+    bash -c "! ls -1 '$BK' | grep -Ev '^salfanet\.cutover-4c\.[0-9]{8}-[0-9]{6}\.(apply|rollback)(\.[0-9]+)?\$' | grep -q ."
+  : > "$ROOT/backups.out"
+  for i in 1 2 3; do
+    echo "PASANG" | NGINX_BACKUP_KEEP=2 CUT apply | grep -o 'Cadangan situs: .*' >> "$ROOT/backups.out"
+    NGINX_BACKUP_KEEP=2 CUT rollback | grep -o 'Cadangan situs sebelum rollback: .*' >> "$ROOT/backups.out"
+  done
+  sed 's/^/     /' "$ROOT/backups.out"
+  check "10. NGINX_BACKUP_KEEP=2 after 3 apply/rollback rounds: exactly the 2 newest backups are left" \
+    test "$(ls -1 "$BK"/* | sort | tr '\n' ' ')" = "$(sed 's/^.*: //' "$ROOT/backups.out" | tail -2 | sort | tr '\n' ' ')"
+  check "10. after the rounds the site is byte-equal to the original" test "$(sha "$SITE")" = "$ORIG"
+  check "10. newest rollback backup holds the site WITH the include (the state it saved)" grep -qF 'salfanet-rust-areas (rust-cutover.sh)' "$(newest_bak)"
+  PRE=$(sha "$SITE"); NB=$(ls "$BK" | wc -l); NF=$(find "$ROOT/nginx/conf.d" "$ROOT/nginx/snippets" -type f -exec sha256sum {} + | sort | sha256sum)
+  echo "PASANG" | NGINX_BACKUP_DIR="$ROOT/site.keep/sub" CUT apply | tail -1 | sed 's/^/     /'
+  check "10. backup folder cannot be made: apply refuses, site and conf files unchanged" \
+    bash -c "test '$PRE' = '$(sha "$SITE")' && ! grep -q 'rust-cutover.sh' '$SITE' && test \"\$(find $ROOT/nginx/conf.d $ROOT/nginx/snippets -type f -exec sha256sum {} + | sort | sha256sum)\" = '$NF' && test \"\$(ls $BK | wc -l)\" = '$NB'"
+  cp -p "$SITE" "$SITE.bak-4c-20200101-000000"
+  CUT preflight > "$ROOT/pre.out" 2>&1
+  grep 'cadangan lama' "$ROOT/pre.out" | sed 's/^/     /'
+  check "10. preflight warns about an old <site>.bak-4c-* next to the site (and does not move it)" \
+    bash -c "grep -q 'PERINGATAN 1 cadangan lama' '$ROOT/pre.out' && test -f '$SITE.bak-4c-20200101-000000'"
+  rm -f "$SITE.bak-4c-20200101-000000"
 
   say "== the application itself"
   say "application PM2 after: $(real_pm2)"
