@@ -16,7 +16,7 @@ Backend Rust untuk [salfanet-radius](https://github.com/s4lfanet/salfanet-radius
 | `s4lfanet/salfanet-radius` | Aplikasi Node.js (frontend, backend, skema Prisma, updater web, Nginx, FreeRADIUS). Pemilik skema database. |
 | `s4lfanet/salfanet-radius-rust` (repo ini) | `backend-rust/`, skrip deploy Rust opsional, uji cutover/updater Rust, dokumen migrasi. |
 
-Riwayat dibawa dari salfanet-radius pada 19 Des 2026 ([29-pemindahan-repo](docs/rust-migration/29-pemindahan-repo.md)). Nomor PR dan SHA commit di dokumen lama merujuk ke **repo salfanet-radius**.
+Riwayat dibawa dari salfanet-radius pada 19 Des 2026 ([29-pemindahan-repo](docs/rust-migration/29-pemindahan-repo.md); status dan langkah berikut di [30](docs/rust-migration/30-status-dan-langkah-berikut.md)). Nomor PR dan SHA commit di dokumen lama merujuk ke **repo salfanet-radius**.
 
 Pengait updater (`deploy/update-lib.sh` dan lain-lain) adalah bagian dari repo Node dan disimpan di sini hanya sebagai patch: [integration/main-repo-hook](integration/main-repo-hook/README.md).
 
