@@ -11,7 +11,6 @@ name: Rust backend
 # so a Node schema change that would break the Rust SQL fails loudly instead of waiting for the next pin bump.
 on:
   push:
-    branches: [main]
     paths:
       - 'backend-rust/**'
       - 'legacy-ref.txt'
