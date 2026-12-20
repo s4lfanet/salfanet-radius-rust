@@ -76,7 +76,7 @@ for (const [label, path, cookie] of cases) {
 // What the legacy side must say, so a case cannot pass by both sides failing alike.
 const parsed = (label) => { try { return JSON.parse(seen[label].body); } catch { return {}; } };
 const need = (label, status, check) => {
-  if (seen[label].status !== status || !check(parsed(label))) { failures++; console.log(`WEAK ${label}: legacy said ${seen[label].status} ${seen[label].body.slice(0, 200)}`); }
+  if (seen[label].status !== status || !check(parsed(label))) { failures++; console.log(`WEAK ${label}: legacy said ${seen[label].status} total_count=${parsed(label).total_count} ${seen[label].body.slice(-400)}`); }
 };
 need('default', 200, (j) => j.total_count === 9 && j.recent.length === 9 && j.monthly.length >= 3);
 need('months=1', 200, (j) => j.total_count === 5 && j.recent.some((r) => r.customerId === '' || r.customerId));

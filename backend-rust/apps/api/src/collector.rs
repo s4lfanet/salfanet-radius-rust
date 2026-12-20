@@ -151,7 +151,13 @@ pub async fn my_collections(
         .get(header::COOKIE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let collector = state.auth.collector(cookie).await?;
+    // The legacy check answers 401 for every failure, a broken database included.
+    let Ok(collector) = state.auth.collector(cookie).await else {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Unauthorized".to_owned(),
+        ));
+    };
 
     // The first `months` wins, as `searchParams.get` has it.
     let asked = query
