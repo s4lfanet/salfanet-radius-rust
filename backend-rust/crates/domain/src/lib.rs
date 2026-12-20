@@ -14,6 +14,7 @@ pub mod dashboard;
 pub mod installers;
 pub mod invoices;
 mod json;
+pub mod monitoring;
 mod online;
 pub mod overview;
 pub mod period;

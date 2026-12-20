@@ -37,4 +37,29 @@ export async function seedAccess(prisma) {
   await prisma.pppoeUser.createMany({ data: users });
   const vouchers = Array.from({ length: 27 }, (_, i) => ({ id: `sv_${i}`, code: `STAT${i}`, profileId: 'ev_cheap', status: i < 25 ? 'ACTIVE' : 'WAITING', createdAt: at(8), updatedAt: at(8) }));
   await prisma.hotspotVoucher.createMany({ data: vouchers });
+
+  // Incidents in every state, newest first by createdAt (no ties: the legacy query has no tie-break).
+  const when = (hour) => new Date(Date.UTC(2026, 1, 9, hour, 11, 12, 345));
+  const incident = (id, status, hour, extra = {}) => ({
+    id, nodeType: 'odp', nodeId: `odp_${id}`, nodeName: `ODP ${id} “✓”`, title: `Gangguan ${id}`, status, downCount: hour, totalCount: 30,
+    createdAt: when(hour), updatedAt: when(hour + 1), ...extra,
+  });
+  await prisma.networkIncident.createMany({
+    data: [
+      incident('i_open', 'open', 1, { affectedAreaIds: ['area_a', 'area_b'] }),
+      incident('i_ack', 'acknowledged', 2, { assigneeId: 'super', assigneeName: 'Nama super', acknowledgedAt: when(3), affectedAreaIds: [] }),
+      incident('i_route', 'en_route', 4, { escalatedAt: when(5), affectedAreaIds: { not: 'a list' } }),
+      incident('i_site', 'on_site', 6, { ttrRemindedAt: when(7) }),
+      incident('i_done', 'resolved', 8, { resolvedAt: when(9), resolvedBy: 'super', autoResolved: true, affectedAreaIds: ['area_c'] }),
+      incident('i_done2', 'resolved', 10, { resolvedAt: when(11) }),
+    ],
+  });
+
+  await prisma.backupHistory.createMany({
+    data: [
+      { id: 'bk_1', filename: 'db-1.sql.gz', filepath: '/var/backups/db-1.sql.gz', filesize: 5368709120n, type: 'auto', status: 'success', createdAt: when(1) },
+      { id: 'bk_2', filename: 'db-2.sql.gz', filepath: null, filesize: 0n, type: 'manual', status: 'failed', method: 'telegram', error: 'Gagal “kirim” ✓\nbaris dua', createdAt: when(2) },
+      { id: 'bk_3', filename: 'db-3.sql.gz', filesize: 1234n, type: 'manual', status: 'success', method: 'both', createdAt: when(3) },
+    ],
+  });
 }

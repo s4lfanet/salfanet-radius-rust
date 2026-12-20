@@ -20,7 +20,7 @@ const ENDPOINTS = ['/api/pppoe/areas', '/api/pppoe/profiles', '/api/hotspot/prof
   '/api/public/areas', '/api/public/promo-banners', '/api/public/company', '/api/public/profiles', '/api/public/payment-gateways',
   '/api/pppoe/users/filter-options', '/api/admin/payment-proofs', '/api/admin/suspend-requests',
   '/api/settings/company', '/api/permissions/role-templates',
-  '/api/permissions', '/api/evoucher/profiles', '/api/public/stats'];
+  '/api/permissions', '/api/evoucher/profiles', '/api/public/stats', '/api/network/incidents', '/api/backup/history'];
 // Query strings, compared as super admin and as a role-template user.
 const VARIANTS = [
   ...['type=revenue', 'type=users', 'type=hotspot', 'type=sessions', 'type=financial', 'type=bogus', 'type='].map((q) => `/api/dashboard/analytics?${q}`),
@@ -29,6 +29,7 @@ const VARIANTS = [
   ...['status=ALL', 'status=PENDING', 'status=APPROVED', 'status=REJECTED', 'status=bogus', 'userId=cust_2', 'month=2026-01', 'month=2026-02', 'month=x'].map((q) => `/api/manual-payments?${q}`),
   ...['status=all', 'status=PENDING', 'status=bogus', 'search=Calon+2', 'search=a_b', 'search=%25', 'search=6287'].map((q) => `/api/admin/registrations?${q}`),
   ...['', '?userIds=', '?userIds=,,', '?userIds=cust_3', '?userIds=nobody'].map((q) => `/api/invoices/counts${q}`),
+  ...['state=resolved', 'state=active', 'state=bogus', 'state=', 'state=RESOLVED'].map((q) => `/api/network/incidents?${q}`),
   ...['finance', 'FINANCE', 'Collector', 'marketing', 'viewer', 'super_admin', 'TECHNICIAN', 'ADMIN', 'bogus', '%20'].map((r) => `/api/permissions/role/${r}`),
   ...['super', 'viewer', 'reader_customers', 'finance_custom', 'disabled', 'nobody', 'undefined', 'null'].map((id) => `/api/admin/users/${id}/permissions`),
   ...['usernames=user1,acct-online', 'usernames=cust-online', 'usernames=stopped-one', 'usernames=nobody', 'usernames=+user1+,,', 'usernames='].map((q) => `/api/pppoe/users/online-status?${q}`),
