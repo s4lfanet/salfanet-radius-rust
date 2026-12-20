@@ -146,7 +146,7 @@ const need = (label, status, check) => {
   if (!ok) { failures++; console.log(`WEAK ${label}: legacy said ${seen[label].status} ${seen[label].body.slice(0, 600)}`); }
 };
 const names = (j) => j.users.map((u) => u.name);
-need('A no templates both ?filter=all', 200, (j) => j.users.length >= 6 && j.users.every((u) => u.wa_message === null) && j.users.some((u) => u.name === 'Budi'));
+need('A no templates both ?filter=all', 200, (j) => j.users.length === 5 && j.users.every((u) => u.wa_message === null) && j.users.some((u) => u.name === 'Budi'));
 need('A no templates both ', 200, (j) => j.users.every((u) => u.unpaid_count > 0) && j.users.every((u) => u.invoices.every((i) => i.status === 'PENDING' || i.status === 'OVERDUE')));
 need('A no templates both ?filter=paid', 200, (j) => names(j).includes('Budi') && !names(j).includes('Dedi'));
 need('A no templates both ?filter=bogus', 200, (j) => j.users.every((u) => u.unpaid_count > 0));
@@ -162,7 +162,7 @@ need('A no templates both ?filter=all&paymentStatus=overdue', 200, (j) => names(
 need(`A no templates both ?filter=all&dueFrom=${dueDay(0)}&dueTo=${dueDay(0)}`, 200, (j) => j.users.length >= 1);
 need(`A no templates both ?filter=all&dueFrom=${dueDay(1)}&dueTo=${dueDay(0)}`, 200, (j) => j.users.length >= 1);
 need('A no templates both ?filter=all&dueFrom=2026-02-30&dueTo=2026-03-05', 200, (j) => Array.isArray(j.users));
-need('A no templates both ?filter=all&dueFrom=2026-1-5', 200, (j) => j.users.length >= 6);
+need('A no templates both ?filter=all&dueFrom=2026-1-5', 200, (j) => j.users.length === 5);
 need('no cookie', 401, (j) => j.error === 'Unauthorized');
 need('admin cookie', 401, (j) => j.error === 'Unauthorized');
 const budi = parsed('A no templates both ?filter=all').users?.find((u) => u.name === 'Budi');
@@ -177,8 +177,8 @@ const B = 'B both templates both ?filter=all';
 const ani = wa(B, 'uu_user1');
 if (typeof ani !== 'string' || !ani.startsWith('TERLAMBAT') || !ani.includes('Rp 1') || ani.includes('{{customerName}}') || ani.includes('{{companyName}}')) bad('Ani gets the overdue text with the company name in place', ani);
 const nameless = wa(B, 'uu_nameless');
-if (typeof nameless !== 'string' || !nameless.startsWith('Halo uu_nameless') || !nameless.includes('{{unknown}}') || !nameless.includes('Bayar: -') || !nameless.includes('Rp 10')) bad('the nameless customer gets the reminder text', nameless);
-if (typeof wa('B both templates routers ?filter=all', 'uu_user6') !== 'string') bad('Fani should have a message', '');
+if (typeof nameless !== 'string' || !nameless.startsWith('Halo uu_nameless') || !nameless.includes('{{unknown}}') || !nameless.includes('Bayar: -') || !nameless.includes('Rp 128.000')) bad('the nameless customer gets the reminder text', nameless);
+if (typeof wa('B both templates area ?filter=all', 'uu_user6') !== 'string') bad('Fani should have a message', '');
 if (wa(B, 'uu_user3') !== null) bad('Citra has no bill and no message', wa(B, 'uu_user3'));
 const dollar = wa('C reminder only both ?filter=all', 'uu_user1');
 if (typeof dollar !== 'string' || !dollar.startsWith('Halo ') || !dollar.includes('Jl {{address}} Baru $ 5')) bad('$& and $$ in an address act as in JavaScript, overdue falls back to the reminder', dollar);
