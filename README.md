@@ -1,12 +1,12 @@
 # salfanet-radius-rust
 
-Backend Rust untuk [salfanet-radius](https://github.com/s4lfanet/salfanet-radius), dibangun bertahap dengan pola strangler fig: endpoint diambil alih satu per satu dari backend Node.js, dan setiap langkah bisa dikembalikan.
+Backend **Rust penuh** untuk salfanet-radius: tujuannya menggantikan seluruh backend Node.js (tanpa Node di sisi backend). Yang tetap dipakai dari [salfanet-radius](https://github.com/s4lfanet/salfanet-radius) hanya **frontend** dan **APK**. Arah ini ditetapkan pemilik pada 20 Des 2026 (lihat [35](docs/rust-migration/35-arah-backend-rust-penuh.md)); sebelumnya pola strangler fig per endpoint. Selama paritas belum tercapai, produksi tetap dilayani repo Node.
 
 ## Status: BELUM AKTIF
 
 - Tidak ada trafik produksi ke Rust. Nginx produksi tidak diubah.
 - Bendera `RUST_BACKEND_ENABLED` mati secara bawaan di setiap instalasi.
-- Backend Node.js (repo salfanet-radius) tetap **sumber kebenaran** sampai cutover per endpoint diputuskan pemilik.
+- Backend Node.js (repo salfanet-radius) tetap **melayani produksi** sampai paritas Rust terbukti dan pemilik memutuskan cutover.
 - Belum ada klaim performa. Angka di `docs/rust-migration` hanya berlaku untuk kondisi uji yang ditulis di sana.
 
 ## Hubungan dengan salfanet-radius
