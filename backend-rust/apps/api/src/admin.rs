@@ -426,3 +426,39 @@ pub async fn permissions(
         })?;
     Ok(Json(json!({ "success": true, "permissions": grouped })))
 }
+
+/// `GET /api/network/incidents?state=active|resolved`
+pub async fn network_incidents(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    RawQuery(raw): RawQuery,
+) -> Result<Json<Value>, ApiError> {
+    require(&state, &headers, &["network.view"]).await?;
+    let params = Params::parse(raw.as_deref());
+    let resolved = params.get("state") == Some("resolved");
+    let incidents = salfanet_domain::monitoring::incidents(&state.pool, resolved)
+        .await
+        .map_err(|error| {
+            tracing::error!(error = ?error, "incident list failed");
+            ApiError::Unsuccessful("Gagal memuat insiden")
+        })?;
+    Ok(Json(json!({ "success": true, "data": incidents })))
+}
+
+/// `GET /api/backup/history`: super admin only.
+pub async fn backup_history(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let (admin, _) = require_admin(&state, &headers, &["settings.view"]).await?;
+    if admin.role != "SUPER_ADMIN" {
+        return Err(ApiError::Forbidden);
+    }
+    let history = salfanet_domain::monitoring::backup_history(&state.pool)
+        .await
+        .map_err(|error| {
+            tracing::error!(error = ?error, "backup history failed");
+            ApiError::Unsuccessful("Internal server error")
+        })?;
+    Ok(Json(json!({ "success": true, "history": history })))
+}
