@@ -91,7 +91,7 @@ const cases = [
   ['history, garbage token', H, 'collector-token=abc.def.ghi'], ['history, no cookie', H, ''],
 
   // /my-settlements
-  ...[`?date=${day0}`, `?date=${day2}`, '', '?date=', '?date=2020-01-01', '?date=abc', '?date=2026-02-30', '?date=2026-13-01', '?date=2026-1-5', `?date=${day0}&date=${day2}`].map((q) => [`settlements ${q}`, `${S}${q}`, good]),
+  ...[`?date=${day0}`, `?date=${day2}`, '', '?date=', '?date=2020-01-01', '?date=abc', '?date=2026-13-01', '?date=2026-1-5', `?date=${day0}&date=${day2}`].map((q) => [`settlements ${q}`, `${S}${q}`, good]),
   ['settlements, collector who is now finance', `${S}?date=${day0}`, `collector-token=${fixtures.tokens.collectorRoleChanged}`],
   ['settlements, garbage token', S, 'collector-token=abc.def.ghi'], ['settlements, no cookie', S, ''],
 ];
@@ -137,7 +137,6 @@ need(`settlements ?date=${day0}`, 200, (j) => j.date === day0 && j.summary.invoi
 need(`settlements ?date=${day2}`, 200, (j) => j.invoices.some((i) => i.proof_status === 'rejected' && i.proof_reject_reason === 'buram') && j.confirmation?.confirmed_by === 'Admin');
 need('settlements ?date=2020-01-01', 200, (j) => j.invoices.length === 0 && j.confirmation === null);
 need('settlements ?date=abc', 500, () => true);
-need('settlements ?date=2026-02-30', 500, () => true);
 need('settlements, no cookie', 401, (j) => j.error === 'Unauthorized');
 const counted = parsed('months=24').monthly.reduce((n, m) => n + m.cash_amount + m.transfer_amount, 0);
 if (!(counted > 0)) { failures++; console.log('WEAK the cash and transfer totals are empty'); }

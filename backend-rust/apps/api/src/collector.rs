@@ -503,7 +503,7 @@ pub async fn my_settlements(
     }
 
     let confirmation: Option<(String, NaiveDateTime)> = sqlx::query_as(
-        "SELECT confirmedBy, confirmedAt FROM collector_settlement_confirmations
+        "SELECT confirmed_by, confirmedAt FROM collector_settlement_confirmations
           WHERE collector_id = ? AND date = ?",
     )
     .bind(&collector.id)
