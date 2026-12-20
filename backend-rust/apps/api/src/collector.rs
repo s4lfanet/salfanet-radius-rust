@@ -469,7 +469,21 @@ pub async fn my_settlements(
         .map(|(_, value)| value.clone())
         .filter(|d| !d.is_empty());
     let date = asked.unwrap_or_else(|| clock.today(Utc::now()).format("%Y-%m-%d").to_string());
-    let Some((start, end)) = clock.days(&date, &date) else {
+    // Only the padded spelling (YYYY-MM-DD) is read; "2026-1-5" is an error on the legacy side too.
+    let padded = date.len() == 10
+        && date.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    let range = if padded {
+        clock.days(&date, &date)
+    } else {
+        None
+    };
+    let Some((start, end)) = range else {
         return Err(ApiError::Failed(INTERNAL));
     };
 
