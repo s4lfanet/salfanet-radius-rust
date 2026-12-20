@@ -217,7 +217,95 @@ const company = async () => {
   }
 };
 
-const all = { areas, banners, company };
+// ── GET /api/public/profiles ────────────────────────────────────────────────
+const profiles = async () => {
+  note('== GET /api/public/profiles');
+  const path = '/api/public/profiles';
+  await sql('CREATE TABLE pppoe_profiles_saved AS SELECT * FROM pppoe_profiles');
+  const restore = () => sql(`UPDATE pppoe_profiles p JOIN pppoe_profiles_saved s ON s.id = p.id
+    SET p.price = s.price, p.ppnActive = s.ppnActive, p.ppnRate = s.ppnRate, p.hiddenFromPublic = s.hiddenFromPublic, p.isActive = s.isActive`);
+  try {
+    await sql('UPDATE pppoe_profiles SET isActive = 1, hiddenFromPublic = 0');
+    await check('profiles: 200, key order and every plan', path, {
+      expect: (b) => (b.profiles.length >= 1 && Object.keys(b.profiles[0]).join() === 'id,name,downloadSpeed,uploadSpeed,price,description,ppnRate,displayPrice') || `got ${JSON.stringify(b).slice(0, 200)}`,
+    });
+    await selfTest(path);
+    // PPN on: displayPrice = price + PPN, rounded like Math.round; rate 0 with ppnActive off.
+    await sql('UPDATE pppoe_profiles SET ppnActive = 1, ppnRate = 11, price = 100000 + (CRC32(id) % 50) * 10 + 5');
+    await check('profiles: PPN 11% added and rounded', path, {
+      expect: (b) => (b.profiles.every((x) => x.ppnRate === 11 && x.displayPrice === Math.round(x.price + (x.price * 11) / 100))) || 'displayPrice is not price + PPN',
+    });
+    await sql('UPDATE pppoe_profiles SET ppnActive = 0, ppnRate = 11');
+    await check('profiles: ppnRate is 0 when PPN is off', path, {
+      expect: (b) => (b.profiles.every((x) => x.ppnRate === 0 && x.displayPrice === x.price)) || 'rate is not 0',
+    });
+    await sql('UPDATE pppoe_profiles SET price = 50000 WHERE price > 50000');
+    await check('profiles: ties on price keep the same order', path, { expect: () => true });
+    await restore();
+    await sql("UPDATE pppoe_profiles SET hiddenFromPublic = 1 WHERE id = (SELECT id FROM (SELECT id FROM pppoe_profiles ORDER BY id LIMIT 1) t)");
+    await check('profiles: a hidden plan is left out', path, { expect: (b) => Array.isArray(b.profiles) || 'no list' });
+    await sql('UPDATE pppoe_profiles SET isActive = 0');
+    await check('profiles: 200 with nothing active', path, { expect: (b) => (b.profiles.length === 0) || 'not empty' });
+    await restore();
+    await control('a price changed only in the Rust copy', path,
+      () => rustOnly('UPDATE pppoe_profiles SET price = price + 1 WHERE isActive = 1 AND hiddenFromPublic = 0 LIMIT 1'),
+      () => rustOnly('UPDATE pppoe_profiles p JOIN pppoe_profiles_saved s ON s.id = p.id SET p.price = s.price'));
+    await rename('pppoe_profiles', () => check('profiles: 500 when the read fails', path, {
+      status: 500,
+      expect: (b) => (JSON.stringify(b) === '{"success":false,"error":"Failed to load profiles"}') || `got ${JSON.stringify(b)}`,
+    }));
+  } finally {
+    await restore();
+    await sql('DROP TABLE IF EXISTS pppoe_profiles_saved');
+  }
+};
+
+// ── GET /api/public/payment-gateways ────────────────────────────────────────
+const gateways = async () => {
+  note('== GET /api/public/payment-gateways');
+  const path = '/api/public/payment-gateways';
+  await sql('CREATE TABLE payment_gateways_saved AS SELECT * FROM payment_gateways');
+  await sql('CREATE TABLE companies_saved AS SELECT * FROM companies');
+  const restore = async () => {
+    await sql('UPDATE payment_gateways g JOIN payment_gateways_saved s ON s.id = g.id SET g.isActive = s.isActive, g.name = s.name');
+    await sql('UPDATE companies c JOIN companies_saved s ON s.id = c.id SET c.qrisEnabled = s.qrisEnabled, c.qrisStaticCode = s.qrisStaticCode');
+  };
+  try {
+    await sql('UPDATE payment_gateways SET isActive = 1');
+    await sql("UPDATE companies SET qrisEnabled = 1, qrisStaticCode = '000201010211'");
+    await check('gateways: 200 with QRIS last', path, {
+      expect: (b) => (b.gateways.length >= 2 && b.gateways.at(-1).id === 'qris_own' && Object.keys(b.gateways[0]).join() === 'id,name,provider,isActive') || `got ${JSON.stringify(b).slice(0, 200)}`,
+    });
+    await selfTest(path);
+    await sql("UPDATE companies SET qrisStaticCode = ''");
+    await check('gateways: an empty static code means no QRIS (JavaScript truthiness)', path, { expect: (b) => !b.gateways.some((g) => g.id === 'qris_own') || 'QRIS offered with an empty code' });
+    await sql("UPDATE companies SET qrisEnabled = 0, qrisStaticCode = '000201010211'");
+    await check('gateways: QRIS switched off', path, { expect: (b) => !b.gateways.some((g) => g.id === 'qris_own') || 'QRIS offered while off' });
+    await sql('UPDATE companies SET qrisEnabled = NULL');
+    await check('gateways: QRIS NULL means off', path, { expect: (b) => Array.isArray(b.gateways) || 'no list' });
+    await sql("UPDATE payment_gateways SET name = CONCAT('Z', name) WHERE id = (SELECT id FROM (SELECT id FROM payment_gateways ORDER BY id LIMIT 1) t)");
+    await check('gateways: order by name', path, { expect: (b) => Array.isArray(b.gateways) || 'no list' });
+    await sql('UPDATE payment_gateways SET isActive = 0');
+    await check('gateways: nothing active', path, { expect: (b) => Array.isArray(b.gateways) || 'no list' });
+    await restore();
+    // The seed may have no active gateway; the control needs one to rename.
+    await sql('UPDATE payment_gateways SET isActive = 1');
+    await control('a gateway renamed only in the Rust copy', path,
+      () => rustOnly("UPDATE payment_gateways SET name = CONCAT(name, '!') WHERE isActive = 1 LIMIT 1"),
+      () => rustOnly('UPDATE payment_gateways g JOIN payment_gateways_saved s ON s.id = g.id SET g.name = s.name'));
+    await restore();
+    await rename('payment_gateways', () => check('gateways: 500 when the read fails', path, {
+      status: 500,
+      expect: (b) => (JSON.stringify(b) === '{"success":false,"error":"Failed to load payment gateways"}') || `got ${JSON.stringify(b)}`,
+    }));
+  } finally {
+    await restore();
+    await sql('DROP TABLE IF EXISTS payment_gateways_saved');
+    await sql('DROP TABLE IF EXISTS companies_saved');
+  }
+};
+
+const all = { areas, banners, company, profiles, gateways };
 for (const [name, run] of Object.entries(all)) {
   if (only && only !== name) continue;
   await run();

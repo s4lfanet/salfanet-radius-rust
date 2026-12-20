@@ -134,3 +134,34 @@ pub async fn health() -> Json<serde_json::Value> {
         "uptimeSeconds": STARTED.elapsed().as_secs_f64().round() as u64,
     }))
 }
+
+/// `GET /api/public/profiles`: the plans a customer can pick. A failed read
+/// answers 500 with a constant message.
+pub async fn public_profiles(State(state): State<Arc<AppState>>) -> Response {
+    match catalog::public_profiles(&state.pool).await {
+        Ok(profiles) => Json(json!({ "success": true, "profiles": profiles })).into_response(),
+        Err(error) => {
+            tracing::error!(error = ?error, "public profiles failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "error": "Failed to load profiles" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// `GET /api/public/payment-gateways`: the ways a customer can pay.
+pub async fn public_payment_gateways(State(state): State<Arc<AppState>>) -> Response {
+    match catalog::public_payment_gateways(&state.pool).await {
+        Ok(gateways) => Json(json!({ "success": true, "gateways": gateways })).into_response(),
+        Err(error) => {
+            tracing::error!(error = ?error, "public payment gateways failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "error": "Failed to load payment gateways" })),
+            )
+                .into_response()
+        }
+    }
+}
