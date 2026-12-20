@@ -67,8 +67,21 @@ fn secure(headers: &HeaderMap) -> bool {
 }
 
 fn login_cookie(name: &str, token: &str, secure: bool) -> String {
+    let expires = chrono::Utc::now() + chrono::Duration::seconds(WEEK_SECONDS as i64);
+    login_cookie_at(name, token, secure, expires)
+}
+
+/// The attributes in the order Next writes them, with `Expires` set because a
+/// `maxAge` was given.
+fn login_cookie_at(
+    name: &str,
+    token: &str,
+    secure: bool,
+    expires: chrono::DateTime<chrono::Utc>,
+) -> String {
     format!(
-        "{name}={token}; Path=/; Max-Age={WEEK_SECONDS}{}; HttpOnly; SameSite=lax",
+        "{name}={token}; Path=/; Expires={}; Max-Age={WEEK_SECONDS}{}; HttpOnly; SameSite=lax",
+        expires.format("%a, %d %b %Y %H:%M:%S GMT"),
         if secure { "; Secure" } else { "" }
     )
 }
@@ -749,9 +762,10 @@ mod tests {
 
     #[test]
     fn cookies_have_the_attributes_next_writes() {
+        let expires = chrono::DateTime::from_timestamp(1_798_372_130, 0).unwrap_or_default();
         assert_eq!(
-            login_cookie("t", "x.y.z", true),
-            "t=x.y.z; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=lax"
+            login_cookie_at("t", "x.y.z", true, expires),
+            "t=x.y.z; Path=/; Expires=Sun, 27 Dec 2026 11:48:50 GMT; Max-Age=604800; Secure; HttpOnly; SameSite=lax"
         );
         assert!(!login_cookie("t", "x", false).contains("Secure"));
         assert_eq!(

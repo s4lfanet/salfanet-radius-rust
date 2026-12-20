@@ -69,7 +69,9 @@ const claimsOf = (cookie) => {
 const shape = (r) => {
   let text = r.text;
   try { text = JSON.stringify(canonical(JSON.parse(text))).replace(/"lastLoginAt":"[^"]+"/, '"lastLoginAt":"<time>"'); } catch { /* not JSON: compared as text */ }
-  const cookie = r.cookie.replace(/^([a-z-]+-token)=[^;]+/, '$1=<jwt>');
+  let cookie = r.cookie.replace(/^([a-z-]+-token)=[^;]+/, '$1=<jwt>');
+  // A login cookie expires in seven days; the date itself differs by the second between the two runs.
+  cookie = cookie.replace(/Expires=([A-Za-z]{3}, \d\d [A-Za-z]{3} \d{4} [\d:]{8} GMT)/, (all, date) => (Math.abs(Date.parse(date) - (Date.now() + 604_800_000)) < 120_000 ? 'Expires=<in 7 days>' : all));
   return { status: r.status, text, cookie, token: claimsOf(r.cookie) };
 };
 const cookieOf = (r) => /^([a-z-]+-token=[^;]+)/.exec(r.cookie)?.[1] || '';
@@ -168,7 +170,7 @@ const rust = await run(RUST);
 // What the legacy side must say, so a case cannot pass by both sides failing alike.
 const json = (r) => { try { return JSON.parse(r.text); } catch { return {}; } };
 const expectLegacy = {
-  'collector login pc_area': [200, (r) => json(r).user?.id === 'pc_area' && /^collector-token=<jwt>; Path=\/; Max-Age=604800; HttpOnly; SameSite=lax$/.test(r.cookie) && r.token.claims.role === 'collector' && r.token.lifetime === 604800 && r.token.fresh],
+  'collector login pc_area': [200, (r) => json(r).user?.id === 'pc_area' && /^collector-token=<jwt>; Path=\/; Expires=<in 7 days>; Max-Age=604800; HttpOnly; SameSite=lax$/.test(r.cookie) && r.token.claims.role === 'collector' && r.token.lifetime === 604800 && r.token.fresh],
   'collector login over https': [200, (r) => /; Secure; HttpOnly/.test(r.cookie)],
   'collector login, name in capitals': [200, () => true],
   'collector login wrong password': [401, (r) => json(r).error === 'Username atau password salah'],
