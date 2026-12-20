@@ -1,5 +1,5 @@
 // A collector's own collection history on the legacy backend and on Rust: /api/collector/my-collections, /history and
-// /my-settlements and /notifications with months and days of every kind, as the collector, as admins, as someone whose role changed, with a
+// /my-settlements with months and days of every kind, as the collector, as admins, as someone whose role changed, with a
 // broken cookie and with none. One database, both backends.
 //
 //   COMPAT_FIXTURES=… DATABASE_URL=… node collector-diff.mjs
