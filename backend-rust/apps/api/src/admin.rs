@@ -344,3 +344,70 @@ pub async fn role_templates(
         .map_err(failed("Failed to fetch role templates"))?;
     Ok(Json(json!({ "success": true, "templates": templates })))
 }
+
+/// `GET /api/admin/payment-proofs`: proofs collectors uploaded, for super
+/// admins and finance only (the legacy route checks the role, not a permission).
+pub async fn payment_proofs(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    RawQuery(raw): RawQuery,
+) -> Result<Json<Value>, ApiError> {
+    let admin = admin_session(&state, &headers).await?;
+    if admin.role != "SUPER_ADMIN" && admin.role != "FINANCE" {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::FORBIDDEN,
+            "Forbidden".to_owned(),
+        ));
+    }
+    let params = Params::parse(raw.as_deref());
+    // Anything but the three known values reads as "pending".
+    let filter = params
+        .get("filter")
+        .filter(|f| matches!(*f, "pending" | "approved" | "rejected"))
+        .unwrap_or("pending");
+    let proofs = salfanet_domain::requests::payment_proofs(&state.pool, filter)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(json!({ "proofs": proofs })))
+}
+
+/// `GET /api/pppoe/users/filter-options`: active collectors and where they work.
+pub async fn customer_filter_options(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    require(&state, &headers, &["customers.view"]).await?;
+    let collectors = salfanet_domain::requests::collector_choices(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(json!({ "collectors": collectors })))
+}
+
+/// `GET /api/admin/suspend-requests`
+pub async fn suspend_requests(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    RawQuery(raw): RawQuery,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    require(&state, &headers, &["customers.view"]).await?;
+    let params = Params::parse(raw.as_deref());
+    // `get('status') || 'PENDING'`, then `status !== 'all'` filters.
+    let status = params
+        .non_empty("status")
+        .unwrap_or_else(|| "PENDING".to_owned());
+    let filter = (status != "all").then_some(status.as_str());
+    // `Math.min(parseInt(get('limit') || '100'), 500)`. A limit that is not a
+    // number is an unhandled error in the legacy route: 500 with no body.
+    let limit = match params.non_empty("limit") {
+        None => Some(100),
+        Some(_) => params.number("limit"),
+    };
+    let Some(limit) = limit.map(|l| l.min(500)) else {
+        return Ok(axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    };
+    let (rows, total) = salfanet_domain::requests::suspend_requests(&state.pool, filter, limit)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(json!({ "rows": rows, "total": total })).into_response())
+}
