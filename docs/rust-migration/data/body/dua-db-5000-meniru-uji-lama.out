@@ -1,0 +1,29 @@
+== 5000 baris (database node: rs_4d_one, database rust: rs_4d_two)
+   createdAt dummy pertama: node-db=2026-12-20 07:50:48.204 rust-db=2026-12-20 07:50:49.946
+  200 1023981 byte  node tanpa cache
+  200 1023981 byte  rust
+  200 1023981 byte  node, cache kosong (mengisi)
+  200 1023981 byte  node, dari cache
+--- node (tanpa cache) vs rust
+node: 1023981 byte sha a6a9812a13b50aed
+rust: 1023981 byte sha c9b1ff2c12da0176
+byte demi byte sama: false
+byte pertama berbeda di offset 529
+  node: "Baris uji 1\",\"isActive\":true,\"createdAt\":\"2026-12-20T07:50:48.204Z\",\"updatedAt\":\"2026-12-20T07:50:48.204Z\",\"_count\":{\"users\":0},\"userCount\":"
+  rust: "Baris uji 1\",\"isActive\":true,\"createdAt\":\"2026-12-20T07:50:49.946Z\",\"updatedAt\":\"2026-12-20T07:50:49.946Z\",\"_count\":{\"users\":0},\"userCount\":"
+kunci tingkat atas node: areas,count | rust: areas,count
+jumlah baris node: 5000 rust: 5000
+urutan kunci baris pertama node: id,name,description,isActive,createdAt,updatedAt,_count,userCount | rust: id,name,description,isActive,createdAt,updatedAt,_count,userCount
+baris pertama berbeda: indeks 2
+  node: {"id":"dummy-1","name":"Area uji 000001","description":"Baris uji 1","isActive":true,"createdAt":"2026-12-20T07:50:48.204Z","updatedAt":"2026-12-20T07:50:48.204Z","_count":{"users":0},"userCount":0}
+  rust: {"id":"dummy-1","name":"Area uji 000001","description":"Baris uji 1","isActive":true,"createdAt":"2026-12-20T07:50:49.946Z","updatedAt":"2026-12-20T07:50:49.946Z","_count":{"users":0},"userCount":0}
+  kunci createdAt: node="2026-12-20T07:50:48.204Z" rust="2026-12-20T07:50:49.946Z"
+  kunci updatedAt: node="2026-12-20T07:50:48.204Z" rust="2026-12-20T07:50:49.946Z"
+baris yang berbeda pada indeks yang sama: 4940 dari 5000
+isi sama bila diurutkan (hanya urutan berbeda): false
+urutan id sama: true
+--- node (tanpa cache) vs node (dari cache)
+node: 1023981 byte sha a6a9812a13b50aed
+rust: 1023981 byte sha a6a9812a13b50aed
+byte demi byte sama: true
+(dibersihkan)
