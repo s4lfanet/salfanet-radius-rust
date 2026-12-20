@@ -33,16 +33,25 @@ if [ "$WHAT" != frontend ]; then
   say "Backend Rust"
   bash "$RUST_DIR/deploy/rust-update.sh" apply
 fi
-[ "$WHAT" = backend ] && { echo; echo "Selesai (backend)."; exit 0; }
+# Skrip deploy kembali ke main (rust-update.sh memakai commit biner, yang bisa belum memuat skrip ini).
+back_to_main() {
+  if git -C "$RUST_DIR" diff --quiet && git -C "$RUST_DIR" diff --cached --quiet; then
+    git -C "$RUST_DIR" checkout -q --detach origin/main || true
+  fi
+}
+[ "$WHAT" = backend ] && { back_to_main; echo; echo "Selesai (backend)."; exit 0; }
 
 # 3. Frontend
 say "Frontend"
-want=$(tr -d '[:space:]' < "$RUST_DIR/legacy-ref.txt")
+# rust-update.sh memindahkan checkout ke commit biner (bisa lebih lama dari main), jadi ref dibaca dari main.
+want=$(git -C "$RUST_DIR" show origin/main:legacy-ref.txt 2>/dev/null | tr -d '[:space:]' || true)
+[ -n "$want" ] || want=$(tr -d '[:space:]' < "$RUST_DIR/legacy-ref.txt")
 printf '%s' "$want" | grep -Eq '^[0-9a-f]{40}$' || fail "legacy-ref.txt bukan SHA 40 karakter"
 # Pemasangan dari versi pemasang yang lebih lama tidak menulis penanda; cukup folder frontend yang utuh.
 have=""; [ -f "$WEB_DIR/.salfanet-web-ref" ] && have=$(tr -d '[:space:]' < "$WEB_DIR/.salfanet-web-ref")
 [ -f "$WEB_DIR/frontend/.env" ] || fail "$WEB_DIR/frontend/.env tidak ada (bukan pemasangan frontend Rust?)"
 [ -f "$WEB_DIR/frontend/.next/standalone/frontend/server.js" ] || fail "$WEB_DIR belum berisi build frontend"
+back_to_main
 if [ "$have" = "$want" ]; then echo "frontend sudah di ${want:0:7}; tidak ada yang dibangun"; echo; echo "Selesai."; exit 0; fi
 echo "frontend: ${have:+${have:0:7}}${have:-(tidak tercatat)} -> ${want:0:7}"
 
