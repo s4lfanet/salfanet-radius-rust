@@ -182,11 +182,6 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/collector/notifications",
             get(collector::notifications),
         )
-        .route("/api/collector/history", get(collector::history))
-        .route(
-            "/api/collector/my-settlements",
-            get(collector::my_settlements),
-        )
         .route(
             "/api/collector/my-collections",
             get(collector::my_collections),
