@@ -179,6 +179,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(collector::my_settlements),
         )
         .route(
+            "/api/collector/notifications",
+            get(collector::notifications),
+        )
+        .route(
             "/api/collector/my-collections",
             get(collector::my_collections),
         )

@@ -60,6 +60,20 @@ await prisma.collectorSettlementConfirmation.createMany({
   ],
 });
 
+// The bell: 32 recent rows (every other one unread, odd ones without a link), one unread row older than the 30-day
+// window (counted, not listed), one read row old enough to be tidied away, and someone else's row.
+await prisma.collectorNotification.createMany({
+  data: [
+    ...Array.from({ length: 32 }, (_, i) => ({
+      id: `mn_${i}`, collectorId: 'collector', type: i % 3 === 0 ? 'payment' : 'ticket', title: `Judul ${i}`, message: `Pesan ${i}`,
+      link: i % 2 ? null : `/collector/${i}`, readAt: i % 2 ? ago(0.005) : null, createdAt: ago(0.01 * (i + 1)),
+    })),
+    { id: 'mn_old_unread', collectorId: 'collector', type: 'payment', title: 'Lama', message: 'Belum dibaca', createdAt: ago(40) },
+    { id: 'mn_ancient_read', collectorId: 'collector', type: 'payment', title: 'Kuno', message: 'Sudah dibaca', readAt: ago(60), createdAt: ago(70) },
+    { id: 'mn_other', collectorId: 'ex_collector', type: 'payment', title: 'Orang lain', message: 'Bukan milik', createdAt: ago(0.02) },
+  ],
+});
+
 const canonical = (v) => (Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v);
 const call = async (base, path, cookie) => {
   const response = await fetch(base + path, { headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(60_000) });
@@ -72,6 +86,7 @@ const call = async (base, path, cookie) => {
 const P = '/api/collector/my-collections';
 const H = '/api/collector/history';
 const S = '/api/collector/my-settlements';
+const N = '/api/collector/notifications';
 const good = `collector-token=${fixtures.tokens.collector}`;
 const cases = [
   ['default', P, good], ['months=1', `${P}?months=1`, good], ['months=2', `${P}?months=2`, good], ['months=3', `${P}?months=3`, good],
@@ -94,6 +109,11 @@ const cases = [
   ...[`?date=${day0}`, `?date=${day2}`, '', '?date=', '?date=2020-01-01', '?date=abc', '?date=2026-13-01', '?date=2026-1-5', `?date=${day0}&date=${day2}`].map((q) => [`settlements ${q}`, `${S}${q}`, good]),
   ['settlements, collector who is now finance', `${S}?date=${day0}`, `collector-token=${fixtures.tokens.collectorRoleChanged}`],
   ['settlements, garbage token', S, 'collector-token=abc.def.ghi'], ['settlements, no cookie', S, ''],
+
+  // /notifications (reading only)
+  ['notifications', N, good],
+  ['notifications, collector who is now finance', N, `collector-token=${fixtures.tokens.collectorRoleChanged}`],
+  ['notifications, garbage token', N, 'collector-token=abc.def.ghi'], ['notifications, no cookie', N, ''],
 ];
 let failures = 0;
 const seen = {};
@@ -138,6 +158,8 @@ need(`settlements ?date=${day2}`, 200, (j) => j.invoices.some((i) => i.proof_sta
 need('settlements ?date=2020-01-01', 200, (j) => j.invoices.length === 0 && j.confirmation === null);
 need('settlements ?date=abc', 500, () => true);
 need('settlements, no cookie', 401, (j) => j.error === 'Unauthorized');
+need('notifications', 200, (j) => j.success === true && j.events.length === 30 && j.unread === 17 && j.events[0].read === false && j.events[0].link === '/collector/0' && j.events[1].link === null && j.events[1].read === true && !j.events.some((e) => e.id === 'mn_other'));
+need('notifications, no cookie', 401, (j) => j.error === 'Unauthorized');
 const counted = parsed('months=24').monthly.reduce((n, m) => n + m.cash_amount + m.transfer_amount, 0);
 if (!(counted > 0)) { failures++; console.log('WEAK the cash and transfer totals are empty'); }
 await prisma.$disconnect();

@@ -608,6 +608,71 @@ pub async fn my_settlements(
     })))
 }
 
+/// The bell's list: the collector's stored notifications of the last 30 days, newest first, and the unread count.
+/// Marking as read and deleting are writes and are not here yet.
+pub async fn notifications(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let Ok(collector) = state.auth.collector(cookie_of(&headers)).await else {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Unauthorized".to_owned(),
+        ));
+    };
+    let now = Utc::now().naive_utc();
+
+    let rows = sqlx::query(
+        "SELECT id, type, title, message, link, readAt, createdAt FROM collector_notifications
+          WHERE collectorId = ? AND createdAt >= ? ORDER BY createdAt DESC LIMIT 30",
+    )
+    .bind(&collector.id)
+    .bind(now - Duration::days(30))
+    .fetch_all(&state.pool)
+    .await
+    .map_err(failed(INTERNAL))?;
+    let (unread,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM collector_notifications WHERE collectorId = ? AND readAt IS NULL",
+    )
+    .bind(&collector.id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(failed(INTERNAL))?;
+
+    // The legacy route also tidies this collector's rows older than 60 days, fire and forget; they are
+    // outside the 30-day window anyway, so the list never depends on it.
+    let pool = state.pool.clone();
+    let id = collector.id.clone();
+    tokio::spawn(async move {
+        let _ = sqlx::query(
+            "DELETE FROM collector_notifications WHERE collectorId = ? AND createdAt < ?",
+        )
+        .bind(id)
+        .bind(now - Duration::days(60))
+        .execute(&pool)
+        .await;
+    });
+
+    let events: Vec<Value> = rows
+        .iter()
+        .map(|row| {
+            let text = |name: &str| row.try_get::<Option<String>, _>(name).ok().flatten();
+            json!({
+                "id": text("id"),
+                "type": text("type"),
+                "title": text("title"),
+                "message": text("message"),
+                "link": text("link"),
+                "timestamp": iso(row.try_get::<Option<NaiveDateTime>, _>("createdAt").ok().flatten()),
+                "read": row.try_get::<Option<NaiveDateTime>, _>("readAt").ok().flatten().is_some(),
+            })
+        })
+        .collect();
+    Ok(Json(
+        json!({ "success": true, "unread": unread, "events": events }),
+    ))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
