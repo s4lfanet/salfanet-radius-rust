@@ -1,5 +1,5 @@
-//! Verifies the credentials the legacy backend issues. Nothing here creates
-//! or modifies a session: login stays with NextAuth and the Node API.
+//! Verifies the credentials the legacy backend issues, and signs the portal
+//! tokens (technician and collector) the way the legacy login routes do.
 
 mod cookies;
 mod jwe;
@@ -8,7 +8,7 @@ mod permissions;
 mod principal;
 
 pub use permissions::Permissions;
-pub use principal::{Admin, Agent, Authenticator, Collector, Customer, Technician};
+pub use principal::{Admin, Agent, Authenticator, Collector, Customer, PortalToken, Technician};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {

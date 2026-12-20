@@ -13,6 +13,7 @@ mod installers;
 mod internal;
 mod login;
 mod middleware;
+mod portal;
 mod public;
 mod query;
 pub mod rate_limit;
@@ -157,6 +158,30 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/admin/auth/pre-login",
             axum::routing::post(login::pre_login),
+        )
+        .route(
+            "/api/collector/auth/login",
+            axum::routing::post(portal::collector_login),
+        )
+        .route(
+            "/api/collector/auth/logout",
+            axum::routing::post(portal::collector_logout),
+        )
+        .route(
+            "/api/collector/auth/session",
+            get(portal::collector_session),
+        )
+        .route(
+            "/api/technician/auth/login",
+            axum::routing::post(portal::technician_login),
+        )
+        .route(
+            "/api/technician/auth/logout",
+            axum::routing::post(portal::technician_logout),
+        )
+        .route(
+            "/api/technician/auth/session",
+            get(portal::technician_session),
         )
         .route("/api/public/apk-releases", get(apk::apk_releases))
         .route("/api/health", get(public::health))
