@@ -140,6 +140,7 @@ jobs:
 
       - name: "diff.mjs: every endpoint, every role, one database"
         run: |
+          set -o pipefail
           . "$RUNNER_TEMP/stack.sh"
           DB=$(fx database)
           start_node "$DB" 3001
@@ -149,6 +150,7 @@ jobs:
 
       - name: "public-diff.mjs: public routes, two databases"
         run: |
+          set -o pipefail
           . "$RUNNER_TEMP/stack.sh"
           (cd backend-rust/compat && node clone.mjs)
           DB=$(fx database); RDB=$(fx rustDatabase)

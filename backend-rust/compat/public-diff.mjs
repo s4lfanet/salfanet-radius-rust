@@ -288,9 +288,12 @@ const gateways = async () => {
     await sql('UPDATE payment_gateways SET isActive = 0');
     await check('gateways: nothing active', path, { expect: (b) => Array.isArray(b.gateways) || 'no list' });
     await restore();
+    // The seed may have no active gateway; the control needs one to rename.
+    await sql('UPDATE payment_gateways SET isActive = 1');
     await control('a gateway renamed only in the Rust copy', path,
       () => rustOnly("UPDATE payment_gateways SET name = CONCAT(name, '!') WHERE isActive = 1 LIMIT 1"),
       () => rustOnly('UPDATE payment_gateways g JOIN payment_gateways_saved s ON s.id = g.id SET g.name = s.name'));
+    await restore();
     await rename('payment_gateways', () => check('gateways: 500 when the read fails', path, {
       status: 500,
       expect: (b) => (JSON.stringify(b) === '{"success":false,"error":"Failed to load payment gateways"}') || `got ${JSON.stringify(b)}`,
