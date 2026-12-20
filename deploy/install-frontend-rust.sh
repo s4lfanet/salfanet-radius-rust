@@ -35,6 +35,12 @@ if [ "${FORCE_NGINX:-0}" != 1 ] && [ -d /etc/nginx/sites-enabled ]; then
   other=$(find /etc/nginx/sites-enabled -mindepth 1 -maxdepth 1 ! -name salfanet-rust ! -name default -printf '%f ' 2>/dev/null || true)
   [ -z "$other" ] || fail "Nginx sudah punya situs aktif ($other); konfigurasi ini memakai default_server di port 80 dan akan bentrok. Jalankan di server bersih, atau set FORCE_NGINX=1 setelah memeriksa sendiri."
 fi
+for port in 3000 3002; do
+  if ss -ltn 2>/dev/null | grep -q ":$port "; then
+    pm2 jlist 2>/dev/null | grep -q '"name":"salfanet-\(frontend\|rust\)"' || fail "port $port sudah dipakai proses lain (bukan panel ini); hentikan dulu atau pakai server bersih"
+  fi
+done
+[ -d /var/www/salfanet-radius ] && echo "PERINGATAN: /var/www/salfanet-radius (panel Node lama) ada di server ini; pastikan tidak berjalan bersamaan."
 [ "$(free -m | awk '/Mem:/{print $7}')" -ge 2000 ] || fail "memori tersedia < 2 GB; build Next.js bisa di-OOM-kill (tambah RAM atau swap)"
 [ "$(df -m --output=avail /opt | tail -1 | tr -d ' ')" -ge 4000 ] || fail "ruang disk di /opt < 4 GB"
 # Database harus terjangkau sebelum apa pun diubah (sandi tidak ditampilkan).
@@ -111,6 +117,9 @@ STANDALONE="$WEB_DIR/frontend/.next/standalone/frontend"
 [ -f "$STANDALONE/server.js" ] || fail "build frontend tidak menghasilkan $STANDALONE/server.js"
 ( cd "$STANDALONE" && set -a && . "$WEB_DIR/frontend/.env" && set +a && PORT=3000 HOSTNAME=127.0.0.1 pm2 start server.js --name salfanet-frontend --update-env )
 pm2 save >/dev/null
+# Agar panel hidup lagi setelah server restart.
+systemctl is-enabled pm2-root >/dev/null 2>&1 || pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || echo "peringatan: 'pm2 startup' gagal; panel tidak otomatis hidup setelah reboot (jalankan: pm2 startup lalu pm2 save)"
+pm2 save >/dev/null
 
 step "6. Nginx"
 install -m644 "$RUST_DIR/deploy/nginx/salfanet-frontend-rust.conf" /etc/nginx/sites-available/salfanet-rust
@@ -131,4 +140,5 @@ echo "Frontend (ref repo Node)    : $NODE_REPO_REF"
 echo
 echo "Selesai. Buka $PUBLIC_URL/admin/login"
 [ "$SEED" = 1 ] && echo "Admin bawaan dari seed: superadmin / admin123  -> GANTI sandi segera setelah login pertama."
-echo "Pembaruan backend berikutnya: bash $RUST_DIR/deploy/rust-update.sh check|apply"
+echo "Pembaruan berikutnya (backend + frontend): bash $RUST_DIR/deploy/update-vm.sh"
+echo "Hapus pemasangan: bash $RUST_DIR/deploy/uninstall-rust.sh   (tanpa --yes hanya menampilkan)"

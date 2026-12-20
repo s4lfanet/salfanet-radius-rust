@@ -1,16 +1,13 @@
 /**
  * PM2 definition of the optional Rust backend (docs/rust-migration/26).
  *
- * Kept OUT of ecosystem.config.js on purpose: the installed root copy of that file is not refreshed by the web update,
- * and every install and deploy.sh starts every app in it, which would start a process that has no binary on installs
- * where the Rust backend is off. This file is only used by deploy/update-lib.sh, and only when RUST_BACKEND_ENABLED is
- * true:
+ * Dipakai oleh deploy/install-frontend-rust.sh dan deploy/rust-update.sh (APP_DIR = folder clone repo ini):
  *
- *   APP_DIR=/var/www/salfanet-radius pm2 start deploy/ecosystem.rust.config.js --only salfanet-rust
+ *   APP_DIR=/opt/salfanet-rust pm2 start deploy/ecosystem.rust.config.js --only salfanet-rust
  *
- * Listens on 127.0.0.1 (default port 3002, RUST_BACKEND_PORT). Nginx does not point at it: no traffic is moved here.
+ * Listens on 127.0.0.1 (default port 3002, RUST_BACKEND_PORT).
  */
-const APP_DIR = process.env.APP_DIR || '/var/www/salfanet-radius';
+const APP_DIR = process.env.APP_DIR || '/opt/salfanet-rust';
 
 module.exports = {
   apps: [

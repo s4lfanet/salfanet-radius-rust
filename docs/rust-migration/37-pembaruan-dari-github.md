@@ -37,5 +37,8 @@ bash /opt/salfanet-rust/deploy/update-vm.sh frontend   # hanya frontend
 ```
 Skrip menarik `main` ke `/opt/salfanet-rust`, menjalankan `rust-update.sh apply`, lalu membandingkan `legacy-ref.txt` dengan `/opt/salfanet-web/.salfanet-web-ref`. Bila beda, frontend dibangun di `/opt/salfanet-web.new` (memakai `frontend/.env` yang sama), baru menggantikan yang berjalan; versi lama disimpan di `.prev` dan dipulihkan bila `/admin/login` tidak menjawab. Bila build gagal, yang berjalan tidak disentuh. **Belum diuji di VM** (sandbox tidak punya PM2/Nginx/VM); hanya diperiksa sintaksnya.
 
+## Menghapus pemasangan
+`bash /opt/salfanet-rust/deploy/uninstall-rust.sh` menampilkan apa yang akan dihapus; `--yes` menghapus (PM2, situs Nginx, `/opt/salfanet-web*`, `/opt/salfanet-rust`, status dan log update). Database tidak pernah dihapus. Folder hanya dihapus bila berpenanda hasil pemasang (`.salfanet-web-installed`) atau clone repo ini. Diuji di folder sementara; belum diuji di VM.
+
 ## Langkah berikutnya
 Tombol "Cek pembaruan" di panel (padanan `/api/admin/system/changelog`) dengan pemanggil ke skrip ini, dikerjakan sebagai PR terpisah setelah skrip ini terbukti di VM.
