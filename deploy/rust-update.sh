@@ -98,10 +98,25 @@ cmd_apply() {
   case "$avail" in "$cur"*) say "sudah terbaru ($cur)"; write_state done "sudah terbaru ($cur)"; return 0;; esac
 
   tmp=$(mktemp -d); trap 'rm -rf "${tmp:-/nonexistent-dir}"' EXIT
-  write_state running "mengunduh ${avail:0:7}"
-  say "mengunduh build ${avail:0:7} ..."
-  curl -fsSL --max-time 300 -o "$tmp/$ASSET" "$BASE/$ASSET" || { write_state failed "unduhan biner gagal"; die "unduhan biner gagal"; }
-  curl -fsSL --max-time 30 -o "$tmp/$ASSET.sha256" "$BASE/$ASSET.sha256" || { write_state failed "unduhan sha256 gagal"; die "unduhan sha256 gagal"; }
+  # Saat CI membangun ulang rilis rust-edge, file lama hilang beberapa menit (404). Coba lagi dengan sabar,
+  # dan baca ulang edge-sha.txt tiap putaran supaya biner dan .sha256 berasal dari build yang sama.
+  tries=${DOWNLOAD_TRIES:-8}; wait_s=${DOWNLOAD_WAIT:-30}; n=0; got=0
+  while [ "$n" -lt "$tries" ]; do
+    n=$((n+1))
+    write_state running "mengunduh ${avail:0:7}"
+    say "mengunduh build ${avail:0:7} (percobaan $n/$tries) ..."
+    if curl -fsSL --max-time 300 -o "$tmp/$ASSET" "$BASE/$ASSET" \
+       && curl -fsSL --max-time 30 -o "$tmp/$ASSET.sha256" "$BASE/$ASSET.sha256"; then got=1; break; fi
+    [ "$n" -lt "$tries" ] || break
+    write_state running "build sedang diperbarui di GitHub, mencoba lagi ($n/$tries)"
+    say "belum tersedia (mungkin build sedang diperbarui); menunggu ${wait_s} detik"
+    sleep "$wait_s"
+    avail=$(available_sha) || true; [ -n "$avail" ] || avail="$cur"
+  done
+  if [ "$got" != 1 ]; then
+    write_state failed "build di GitHub sedang diperbarui atau tidak terjangkau; coba lagi beberapa menit lagi"
+    die "unduhan gagal setelah $tries percobaan; coba lagi beberapa menit lagi"
+  fi
   ( cd "$tmp" && sha256sum -c "$ASSET.sha256" >/dev/null 2>&1 ) || { write_state failed "sha256 tidak cocok"; die "sha256 tidak cocok; tidak dipasang"; }
   chmod 755 "$tmp/$ASSET"
   got=$(bin_sha "$tmp/$ASSET" || true)
