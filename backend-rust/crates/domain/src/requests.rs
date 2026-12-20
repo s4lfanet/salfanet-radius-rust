@@ -239,11 +239,12 @@ struct SuspendRow {
 }
 
 /// `status` of `None` means every status (`all`). `limit` is how many rows to
-/// return; the total is the count without it.
+/// return; the total is the count without it. A negative limit is Prisma's
+/// negative `take`: the last rows of the ordering, still shown in that order.
 pub async fn suspend_requests(
     pool: &MySqlPool,
     status: Option<&str>,
-    limit: u64,
+    limit: i64,
 ) -> Result<(Vec<SuspendRequest>, i64), sqlx::Error> {
     let mut query = QueryBuilder::new(
         "SELECT r.id, r.userId, r.status, r.reason, r.startDate, r.endDate, r.adminNotes,

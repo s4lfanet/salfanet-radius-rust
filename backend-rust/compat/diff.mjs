@@ -43,7 +43,7 @@ const VARIANTS = [
   ].map((q) => `/api/pppoe/users?${q}`),
   ...['active=1', 'active=0'].map((q) => `/api/pppoe/installers?${q}`),
   ...['filter=pending', 'filter=approved', 'filter=rejected', 'filter=weird', 'filter=', 'filter=APPROVED'].map((q) => `/api/admin/payment-proofs?${q}`),
-  ...['status=all', 'status=PENDING', 'status=APPROVED', 'status=REJECTED', 'status=CANCELLED', 'status=bogus', 'status=', 'limit=1', 'limit=0', 'limit=abc', 'limit=-1', 'limit=2&status=all', 'limit=9999&status=all', 'limit=3abc&status=all'].map((q) => `/api/admin/suspend-requests?${q}`),
+  ...['status=all', 'status=PENDING', 'status=APPROVED', 'status=REJECTED', 'status=CANCELLED', 'status=bogus', 'status=', 'limit=1', 'limit=0', 'limit=abc', 'limit=-1', 'limit=-2&status=all', 'limit=-9999', 'limit=2&status=all', 'limit=9999&status=all', 'limit=3abc&status=all'].map((q) => `/api/admin/suspend-requests?${q}`),
   ...[
     'limit=2&page=2', 'limit=3abc', 'limit=0', 'page=0', 'page=abc', 'page=99', 'limit=&page=',
     'status=PAID', 'status=PENDING', 'status=UNPAID', 'status=OVERDUE', 'status=CANCELLED', 'status=all', 'status=bogus',

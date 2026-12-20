@@ -397,13 +397,13 @@ pub async fn suspend_requests(
         .non_empty("status")
         .unwrap_or_else(|| "PENDING".to_owned());
     let filter = (status != "all").then_some(status.as_str());
-    // `Math.min(parseInt(get('limit') || '100'), 500)`. A limit Prisma rejects
-    // (not a number, or negative) is an unhandled error in the legacy route.
+    // `Math.min(parseInt(get('limit') || '100'), 500)`. A limit that is not a
+    // number is an unhandled error in the legacy route: 500 with no body.
     let limit = match params.non_empty("limit") {
         None => Some(100),
         Some(_) => params.number("limit"),
     };
-    let Some(limit) = limit.and_then(|l| u64::try_from(l.min(500)).ok()) else {
+    let Some(limit) = limit.map(|l| l.min(500)) else {
         return Ok(axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response());
     };
     let (rows, total) = salfanet_domain::requests::suspend_requests(&state.pool, filter, limit)
