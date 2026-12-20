@@ -2,7 +2,7 @@
 //! account itself, so a deactivated account is refused immediately.
 
 use chrono::Utc;
-use jsonwebtoken::DecodingKey;
+use jsonwebtoken::{DecodingKey, EncodingKey};
 use salfanet_platform::config::AuthSecrets;
 use secrecy::ExposeSecret;
 use sqlx::MySqlPool;
@@ -47,11 +47,19 @@ pub struct Customer {
     pub user_id: String,
 }
 
+/// See [`Authenticator::portal_token`].
+pub enum PortalToken {
+    Missing,
+    Invalid,
+    Valid(serde_json::Value),
+}
+
 pub struct Authenticator {
     pool: MySqlPool,
     session_key: SessionKey,
     session_cookie: &'static str,
     portal_key: DecodingKey,
+    portal_signing: EncodingKey,
     agent_key: DecodingKey,
 }
 
@@ -67,8 +75,38 @@ impl Authenticator {
                 "next-auth.session-token"
             },
             portal_key: DecodingKey::from_secret(secrets.portal.expose_secret().as_bytes()).ok()?,
+            portal_signing: EncodingKey::from_secret(secrets.portal.expose_secret().as_bytes())
+                .ok()?,
             agent_key: DecodingKey::from_secret(secrets.agent.expose_secret().as_bytes()).ok()?,
         })
+    }
+
+    /// What a portal cookie holds, for the routes that tell the cases apart
+    /// (no cookie, a token that does not verify, a good token).
+    pub fn portal_token(&self, cookie_header: &str, cookie: &str) -> PortalToken {
+        match cookies::get(cookie_header, cookie).filter(|t| !t.is_empty()) {
+            None => PortalToken::Missing,
+            Some(token) => match jwt::verify::<serde_json::Value>(&token, &self.portal_key) {
+                Some(claims) => PortalToken::Valid(claims),
+                None => PortalToken::Invalid,
+            },
+        }
+    }
+
+    /// A portal token the way `jose` signs it: HS256, `iat` now, `exp` in
+    /// seven days, `claims` as the payload.
+    pub fn sign_portal(
+        &self,
+        claims: serde_json::Map<String, serde_json::Value>,
+    ) -> Option<String> {
+        const WEEK: i64 = 7 * 24 * 3600;
+        let now = Utc::now().timestamp();
+        let mut claims = claims;
+        claims.insert("iat".into(), now.into());
+        claims.insert("exp".into(), (now + WEEK).into());
+        let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256);
+        header.typ = None;
+        jsonwebtoken::encode(&header, &claims, &self.portal_signing).ok()
     }
 
     /// Admin and staff, from the NextAuth session cookie.

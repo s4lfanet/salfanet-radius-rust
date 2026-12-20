@@ -169,6 +169,16 @@ jobs:
           (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node twofa-diff.mjs) | tee "$RUNNER_TEMP/twofa-diff.txt" | tail -40
           stop_all
 
+      - name: "portal-diff.mjs: collector and technician sign-in, one database"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          DB=$(fx database)
+          start_node "$DB" 3001
+          start_rust "$DB" 3002
+          (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node portal-diff.mjs) | tee "$RUNNER_TEMP/portal-diff.txt" | tail -60
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
