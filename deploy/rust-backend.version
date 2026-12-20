@@ -6,9 +6,8 @@
 #   RUST_BACKEND_RELEASES_URL=https://github.com/s4lfanet/salfanet-radius-rust/releases/download
 # The old release rust-v0.1.0 in s4lfanet/salfanet-radius (sha256 5615a3c8...0fde5) is not touched and not deleted.
 #
-# PROVISIONAL sha256: of salfanet-api-x86_64-linux-musl built on the dev VM from commit fafe6b9e0582b74222db39d7efb29a4e4da7a432
-# (two builds in a row gave the same bytes; `--version` says 0.1.1 (fafe6b9e...)). The binary embeds the commit it is built from,
-# so the release workflow on the tagged commit gives a DIFFERENT sha256. After the tag: replace the value below with the one in
-# the published salfanet-api-x86_64-linux-musl.sha256, in its own PR, before anyone turns the flag on.
+# Pinned to the release rust-v0.1.1 (workflow run 50560345614, built from commit 9165b380e90da96d7eb2260f00bc94ac4e65d4f4;
+# `--version` says 0.1.1 (9165b380...)): sha256 of salfanet-api-x86_64-linux-musl as published in the release asset
+# salfanet-api-x86_64-linux-musl.sha256 (checked with sha256sum -c on the downloaded draft asset, static-pie, 8,864,392 bytes).
 tag=rust-v0.1.1
-sha256=ac26538055c2364abef4b505f649f852cc8659da5805d66fa4b4d923fcb68026
+sha256=1a9008984c42fd383840c60bf7c095ff47f95a2fb54c66df23be82741affeeab
