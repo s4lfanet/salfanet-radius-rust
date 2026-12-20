@@ -1,6 +1,6 @@
 //! `POST /api/admin/auth/verify`: the call the frontend's NextAuth
-//! `authorize()` makes. Same answers as the legacy route. The 2FA step
-//! (`verify-2fa`) is not here: an account with 2FA gets the legacy 403.
+//! `authorize()` makes, `pre-login` and the 2FA step `verify-2fa`. Same answers
+//! as the legacy routes.
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -20,6 +20,7 @@ use crate::{
     AppState,
     body::{Body, text},
     rate_limit::{self, Preset},
+    totp,
 };
 
 /// `RateLimitPresets.auth`: 10 per 15 minutes.
@@ -50,8 +51,8 @@ pub async fn verify(
 }
 
 /// `POST /api/admin/auth/pre-login`: the login page checks the credentials
-/// here before it calls NextAuth. No 2FA token is issued: the second step
-/// (`verify-2fa`) is not in Rust, so such an account is refused plainly.
+/// here before it calls NextAuth. An account with 2FA gets a token that is
+/// good for ten minutes and is spent by `verify-2fa`.
 pub async fn pre_login(
     state: State<Arc<AppState>>,
     peer: ConnectInfo<SocketAddr>,
@@ -139,10 +140,24 @@ async fn handle(
     let two_factor = row.try_get::<bool, _>("twoFactorEnabled").unwrap_or(false)
         && get("twoFactorSecret").is_some_and(|s| !s.is_empty());
     if two_factor && pre {
-        return reply(
-            StatusCode::FORBIDDEN,
-            json!({ "error": "Akun dengan 2FA belum didukung oleh backend Rust" }),
-        );
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let created = now_utc_ms();
+        let inserted = sqlx::query(
+            "INSERT INTO admin_two_factor_pending (id, token, userId, expiresAt, createdAt)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(uuid::Uuid::new_v4().simple().to_string())
+        .bind(&token)
+        .bind(&id)
+        .bind(created + chrono::Duration::minutes(10))
+        .bind(created)
+        .execute(&state.pool)
+        .await;
+        if let Err(error) = inserted {
+            tracing::error!(%error, "cannot save the 2FA token");
+            return failure();
+        }
+        return Json(json!({ "requires2FA": true, "token": token })).into_response();
     }
     if two_factor {
         return reply(
@@ -182,6 +197,174 @@ async fn handle(
         "username": user,
         "email": get("email"),
         "name": get("name"),
+        "role": role,
+    }))
+    .into_response()
+}
+
+/// `POST /api/admin/auth/verify-2fa`: the second step. Spends the token that
+/// `pre-login` issued, checks the authenticator code and returns the user for
+/// NextAuth, like `verify` does.
+pub async fn verify_2fa(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    uri: Uri,
+    bytes: Bytes,
+) -> Response {
+    if state.limiter.limited(
+        &headers,
+        Some(peer.ip()),
+        uri.path(),
+        AUTH,
+        rate_limit::now_ms(),
+    ) {
+        return reply(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({ "success": false, "error": "Too many requests. Please try again later." }),
+        );
+    }
+    let failure = || {
+        reply(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": "Authentication error" }),
+        )
+    };
+    let Some(body) = Body::parse(&bytes) else {
+        return failure();
+    };
+    if !body.has("tfaToken") || !body.has("tfaCode") {
+        return reply(
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "tfaToken and tfaCode are required" }),
+        );
+    }
+    // A token that is not a string is refused by the database layer of the legacy route: a 500.
+    let Ok(Some(token)) = text(&body, "tfaToken") else {
+        return failure();
+    };
+    let expired = || {
+        reply(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": "2FA session expired. Please log in again." }),
+        )
+    };
+    let pending =
+        sqlx::query("SELECT userId, expiresAt FROM admin_two_factor_pending WHERE token = ?")
+            .bind(&token)
+            .fetch_optional(&state.pool)
+            .await;
+    let pending = match pending {
+        Ok(Some(row)) => row,
+        Ok(None) => return expired(),
+        Err(error) => {
+            tracing::error!(%error, "2FA token lookup failed");
+            return failure();
+        }
+    };
+    let (Ok(user_id), Ok(expires_at)) = (
+        pending.try_get::<String, _>("userId"),
+        pending.try_get::<chrono::NaiveDateTime, _>("expiresAt"),
+    ) else {
+        return failure();
+    };
+    if expires_at < now_utc_ms() {
+        return expired();
+    }
+    let user = sqlx::query(
+        "SELECT id, username, email, name, CAST(role AS CHAR) AS role, isActive, twoFactorSecret
+           FROM admin_users WHERE id = ?",
+    )
+    .bind(&user_id)
+    .fetch_optional(&state.pool)
+    .await;
+    let user = match user {
+        Ok(user) => user,
+        Err(error) => {
+            tracing::error!(%error, "2FA user lookup failed");
+            return failure();
+        }
+    };
+    let get = |row: &sqlx::mysql::MySqlRow, name: &str| {
+        row.try_get::<Option<String>, _>(name).ok().flatten()
+    };
+    let secret = user
+        .as_ref()
+        .and_then(|row| get(row, "twoFactorSecret"))
+        .filter(|s| !s.is_empty());
+    let (Some(user), Some(secret)) = (user, secret) else {
+        return reply(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": "Invalid 2FA session." }),
+        );
+    };
+    if !user.try_get::<bool, _>("isActive").unwrap_or(false) {
+        return reply(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": "Account is inactive" }),
+        );
+    }
+    // `tfaCode.replace(/\s/g, '')` throws on anything that is not a string.
+    let Ok(Some(code)) = text(&body, "tfaCode") else {
+        return failure();
+    };
+    let code: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '\u{feff}')
+        .collect();
+    let now = u64::try_from(now_utc_ms().and_utc().timestamp()).unwrap_or(0);
+    match totp::valid(&secret, &code, now) {
+        Err(()) => return failure(),
+        Ok(false) => {
+            return reply(
+                StatusCode::UNAUTHORIZED,
+                json!({ "error": "Invalid authenticator code. Please try again." }),
+            );
+        }
+        Ok(true) => {}
+    }
+    if let Err(error) = sqlx::query("DELETE FROM admin_two_factor_pending WHERE token = ?")
+        .bind(&token)
+        .execute(&state.pool)
+        .await
+    {
+        tracing::error!(%error, "cannot spend the 2FA token");
+        return failure();
+    }
+    let (Some(id), Some(username)) = (get(&user, "id"), get(&user, "username")) else {
+        return failure();
+    };
+    if let Err(error) = sqlx::query("UPDATE admin_users SET lastLogin = ? WHERE id = ?")
+        .bind(now_utc_ms())
+        .bind(&id)
+        .execute(&state.pool)
+        .await
+    {
+        tracing::error!(%error, "cannot save lastLogin");
+        return failure();
+    }
+    let role = get(&user, "role");
+    audit::record(
+        &state.pool,
+        Entry {
+            username: &username,
+            role: role.as_deref(),
+            action: "LOGIN",
+            description: format!(
+                "User logged in (2FA): {username} ({})",
+                role.as_deref().unwrap_or("")
+            ),
+            module: "auth",
+            ip_address: None,
+            metadata: None,
+        },
+    )
+    .await;
+    Json(json!({
+        "id": id,
+        "username": username,
+        "email": get(&user, "email"),
+        "name": get(&user, "name"),
         "role": role,
     }))
     .into_response()

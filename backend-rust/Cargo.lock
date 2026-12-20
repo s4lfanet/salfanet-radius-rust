@@ -1824,6 +1824,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "flate2",
+ "hmac",
  "if-addrs",
  "metrics",
  "metrics-exporter-prometheus",
@@ -1832,6 +1833,7 @@ dependencies = [
  "salfanet-platform",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "sqlx",
  "tokio",
@@ -1840,6 +1842,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]
