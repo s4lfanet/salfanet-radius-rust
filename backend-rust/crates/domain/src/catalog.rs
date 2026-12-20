@@ -174,10 +174,11 @@ pub struct PublicProfile {
     upload_speed: i32,
     price: i32,
     description: Option<String>,
-    #[sqlx(rename = "ppnRate")]
     ppn_rate: i32,
     #[sqlx(skip)]
     display_price: i64,
+    #[serde(skip)]
+    ppn_active: bool,
 }
 
 /// What the customer pays: the price plus PPN when the plan has it. JavaScript's
@@ -193,16 +194,18 @@ fn display_price(price: i32, ppn_rate: i32) -> i64 {
 
 /// `GET /api/public/profiles`: active plans that are not hidden, cheapest first.
 pub async fn public_profiles(pool: &MySqlPool) -> Result<Vec<PublicProfile>, sqlx::Error> {
-    // `ppnRate` is 0 for a plan without PPN (legacy `ppnActive ? ppnRate : 0`).
     let mut profiles: Vec<PublicProfile> = sqlx::query_as(
-        "SELECT id, name, downloadSpeed, uploadSpeed, price, description,
-                IF(ppnActive = 1, ppnRate, 0) AS ppnRate
+        "SELECT id, name, downloadSpeed, uploadSpeed, price, description, ppnRate, ppnActive
          FROM pppoe_profiles WHERE isActive = 1 AND hiddenFromPublic = 0
          ORDER BY price ASC",
     )
     .fetch_all(pool)
     .await?;
     for profile in &mut profiles {
+        // Legacy `ppnActive ? ppnRate : 0`.
+        if !profile.ppn_active {
+            profile.ppn_rate = 0;
+        }
         profile.display_price = display_price(profile.price, profile.ppn_rate);
     }
     Ok(profiles)
