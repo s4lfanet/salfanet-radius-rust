@@ -28,7 +28,7 @@ permissions:
 
 # Hanya satu unggahan sekaligus; push yang lebih baru membatalkan yang lama.
 concurrency:
-  group: rust-edge
+  group: rust-edge-${{ github.ref }}
   cancel-in-progress: true
 
 env:

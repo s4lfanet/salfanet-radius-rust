@@ -50,7 +50,7 @@ healthy() {
   return 1
 }
 # 9>&- : proses yang dimulai PM2 tidak boleh mewarisi kunci pembaruan (kalau tidak, kunci tertahan selamanya)
-restart() { "$PM2_BIN" restart "$PM2_NAME" --update-env >/dev/null 2>&1 9>&- || "$PM2_BIN" start "$RUST_DIR/deploy/ecosystem.rust.config.js" --only "$PM2_NAME" >/dev/null 2>&1 9>&-; }
+restart() { APP_DIR="$RUST_DIR" "$PM2_BIN" restart "$PM2_NAME" --update-env >/dev/null 2>&1 9>&- || APP_DIR="$RUST_DIR" "$PM2_BIN" start "$RUST_DIR/deploy/ecosystem.rust.config.js" --only "$PM2_NAME" >/dev/null 2>&1 9>&-; }
 write_state() {  # $1 = phase, $2 = pesan
   mkdir -p "$STATE_DIR"
   printf '{"phase":"%s","message":"%s","updatedAt":"%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE_DIR/status.json.tmp"
@@ -90,9 +90,10 @@ cmd_rollback() {
 
 cmd_apply() {
   command -v curl >/dev/null || die "curl tidak ada"
-  [ -x "$BIN" ] || die "biner belum terpasang di $BIN (jalankan pemasang dulu)"
-  local cur avail prev_head got
-  cur=$(bin_sha "$BIN")
+  local cur avail prev_head got fresh=0
+  if [ -x "$BIN" ]; then cur=$(bin_sha "$BIN")
+  elif [ "${ALLOW_FRESH:-0}" = 1 ]; then fresh=1; cur="belum-ada"; mkdir -p "$(dirname "$BIN")"   # dipakai pemasang
+  else die "biner belum terpasang di $BIN (jalankan pemasang dulu)"; fi
   avail=$(available_sha) || die "tidak bisa membaca $BASE/edge-sha.txt"
   case "$avail" in "$cur"*) say "sudah terbaru ($cur)"; write_state done "sudah terbaru ($cur)"; return 0;; esac
 
@@ -118,7 +119,7 @@ cmd_apply() {
     fi
   fi
 
-  cp -p "$BIN" "$BIN.prev"
+  [ "$fresh" = 1 ] || cp -p "$BIN" "$BIN.prev"
   install -m755 "$tmp/$ASSET" "$BIN.new" && mv -f "$BIN.new" "$BIN"
   restart
   if healthy; then
@@ -126,6 +127,7 @@ cmd_apply() {
     say "BERHASIL: ${cur:0:7} -> ${avail:0:7}; /health menjawab"
     return 0
   fi
+  if [ "$fresh" = 1 ]; then write_state failed "pemasangan baru: /health tidak menjawab"; die "/health tidak menjawab setelah pemasangan baru; periksa: pm2 logs $PM2_NAME"; fi
   say "GAGAL: /health tidak menjawab dalam ${HEALTH_WAIT}s; rollback ke ${cur:0:7} ..."
   install -m755 "$BIN.prev" "$BIN.rb" && mv -f "$BIN.rb" "$BIN"
   [ -n "$prev_head" ] && git -C "$RUST_DIR" checkout -q --detach "$prev_head" 2>/dev/null || true
