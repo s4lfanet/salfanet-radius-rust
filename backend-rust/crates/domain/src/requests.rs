@@ -249,7 +249,7 @@ pub async fn suspend_requests(
         "SELECT r.id, r.userId, r.status, r.reason, r.startDate, r.endDate, r.adminNotes,
                 r.requestedAt, r.approvedAt, r.approvedBy, r.updatedAt,
                 u.id AS uId, u.name AS uName, u.username AS uUsername,
-                u.customerId AS uCustomerId, u.phone AS uPhone, u.status AS uStatus
+                u.customer_id AS uCustomerId, u.phone AS uPhone, u.status AS uStatus
          FROM suspend_requests r JOIN pppoe_users u ON u.id = r.userId",
     );
     if let Some(status) = status {
