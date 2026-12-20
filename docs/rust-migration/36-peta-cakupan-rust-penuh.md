@@ -1,0 +1,50 @@
+# 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
+
+Dihitung otomatis dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. Data per rute: [`data/36-cakupan/rute-node.csv`](data/36-cakupan/rute-node.csv) (path, metode, jumlah baris, klien pemakai, status Rust).
+
+## Jawaban singkat
+**Belum.** Rust melayani sekitar 3,5% rute Node dan jauh di bawah itu dari sisi kode. Masih banyak kode Node yang tidak ada di Rust sama sekali. Untuk panel yang hidup tanpa Node di backend, hampir semua halaman akan 404.
+
+## Angka
+| Ukuran | Nilai |
+|---|---|
+| Rute API Node (`route.ts`) | 570 (855 pasangan metode) |
+| Status Rust: lengkap / sebagian / belum | **20 / 10 / 540** |
+| Rute yang dipanggil klien (frontend atau APK, terdeteksi dari string `/api/...`) | 498 |
+| Dari rute terpakai itu, sudah lengkap di Rust | 18 |
+| Baris kode rute Node | 79.622 (yang lengkap di Rust: 2.109, sekitar 2,6%) |
+| Kode server Node di luar rute (`backend/src/server`, `backend/src/lib`) | 30.959 + 13.220 baris |
+| Proses terpisah | `cron-runner.ts` (599 baris), `wa-service.js` (456 baris) |
+
+Pemakai klien: frontend 452 rute, admin_app 248, collector_app 49, customer_app 37, technician_app 32, agent_app 24. Deteksi memakai pencocokan string `/api/...` pada kode frontend dan Dart; rute yang dipanggil lewat string yang dirakit di luar pola itu bisa terlewat, dan 42 string tidak cocok dengan rute mana pun (sebagian milik NextAuth: `/api/auth/*`, milik frontend). Angka ini perkiraan, bukan bukti.
+
+## Cakupan per grup (rute | dipakai klien | di Rust)
+`admin` 104 | 93 | 4 · `network` 67 | 50 | 1 · `customer` 37 | 33 | 0 · `pppoe` 34 | 29 | 6 · `genieacs` 29 | 25 | 0 · `settings` 27 | 25 | 1 · `collector` 24 | 24 | 0 · `technician` 23 | 22 | 0 · `hotspot` 22 | 19 | 1 · `agent` 19 | 17 | 0 · `olt` 18 | 18 | 0 · `whatsapp` 14 | 13 | 0 · `freeradius` 12 | 12 | 0 · `push` 12 | 12 | 0 · `public` 9 | 8 | 4 · `invoices` 9 | 8 | 2 · `backup` 9 | 9 | 0 · `telegram` 8 | 6 | 0 · `keuangan` 7 | 5 | 0 · `payment` 7 | 5 | 0 · `tickets` 7 | 7 | 0 · `cron` 6 | 4 | 0 · `dashboard` 6 | 5 | 5 · `payment-gateway` 5 | 5 | 1 · `sessions`, `attendance`, `upload`, `tracking`: 4–5 tiap grup, 0 di Rust · sisanya kecil.
+
+## Yang bukan rute HTTP, dan tidak ada di Rust
+Dari dependensi `backend/package.json` dan struktur kode:
+- **WhatsApp** (`@whiskeysockets/baileys`, `wa-service.js`): tidak ada pustaka Rust yang sepadan dan matang. Risiko terbesar; pilihan: proses WA tetap terpisah (di luar "tanpa Node"), atau layanan pihak ketiga, atau menulis ulang protokolnya (tidak realistis).
+- **Cron** (`cron-runner.ts`, `src/server/cron`): penagihan, isolir, pengingat, sinkron. Harus dipindah ke Rust dengan penjadwal sendiri; kegagalan di sini berdampak langsung ke uang pelanggan.
+- **MikroTik** (`node-routeros`), **perangkat jaringan lewat SSH** (`ssh2`), **FreeRADIUS** (SQL dan perintah sistem), **OLT**, **GenieACS (TR-069)**.
+- **Payment gateway:** Xendit, Midtrans, QRIS Mandiri, termasuk webhook yang tidak boleh gagal atau diproses ganda.
+- **Notifikasi:** Firebase push (`firebase-admin`), Web Push (`web-push`), Telegram, email (`nodemailer`).
+- **Laporan dan berkas:** PDF (`jspdf`, `pdfkit`), Excel (`exceljs`, `xlsx`), gambar (`sharp`), kode QR, unggah berkas, backup.
+- **Autentikasi:** 2FA (`otpauth`), sesi NextAuth, JWT untuk agen/teknisi/kolektor/pelanggan (token di Rust baru memverifikasi cookie sesi admin; login admin tanpa 2FA).
+- **Update web** (`/api/admin/system/changelog`): sengaja belum dimigrasi (lihat langkah 0).
+
+## Batas pasti "tanpa Node"
+Frontend (`frontend/`) adalah Next.js dengan NextAuth dan SSR, jadi proses frontend tetap berjalan di runtime Node. Keputusan pemilik: frontend dan APK tidak berubah. "Tanpa Node" berarti **tanpa backend Node**, bukan tanpa Node sama sekali di server.
+
+## Urutan yang disarankan (berdasarkan risiko, bukan ukuran)
+0. **Pembaruan dari GitHub untuk instalasi Rust** (permintaan pemilik agar commit terbaru bisa langsung diuji di VM): padanan `/api/admin/system/changelog` untuk repo ini: cek commit baru di `main`, pasang biner terbaru dengan sha256, restart dengan rollback. Perlu rilis bergulir per commit dari CI.
+1. **Baca saja, tanpa efek samping:** dashboard, daftar (pelanggan, invoice, paket, router, tiket), pengaturan, laporan tampilan. Dibandingkan byte-per-byte dengan Node pada database yang sama (metode doc 33).
+2. **Autentikasi lengkap:** 2FA (`verify-2fa`), token agen/teknisi/kolektor/pelanggan, hak akses. Semua rute lain bergantung padanya.
+3. **Tulis sederhana** (CRUD data master, tiket, catatan) dengan uji tulis di database uji.
+4. **Pelanggan:** aplikasi pelanggan (37 rute), pembayaran manual, bukti bayar.
+5. **Pembayaran:** invoice, webhook gateway, penyelesaian atomik. Hanya setelah ada uji sandbox gateway dan penanganan ganda (idempotensi). Lihat juga PR R-02 di repo Node.
+6. **Jaringan:** MikroTik, RADIUS/FreeRADIUS, PPPoE/hotspot, isolir, OLT, GenieACS; diuji di staging dengan perangkat nyata, bukan produksi.
+7. **Cron dan notifikasi:** setelah rutenya ada; satu penulis per tugas (tidak boleh Node dan Rust sama-sama menjalankan cron yang sama).
+8. **WhatsApp, laporan PDF/Excel, backup, unggah.**
+
+## Syarat per tahap (tidak berubah)
+Badan identik dengan Node pada data yang sama untuk rute baca; uji tulis di database uji; tidak ada dual-write; tidak ada klaim performa tanpa pengukuran valid; tidak menyentuh produksi; frontend dan APK tidak diubah.
