@@ -1,0 +1,44 @@
+baris: 5000   contoh Nginx: /opt/rust-staging/rust-areas-get.timeout.conf.example   read timeout dugaan: 10s
+nginx: configuration file /opt/rust-staging/4d-timeout/nginx/conf/nginx.conf test is successful
+terpasang: 3 baris proxy_read_timeout: # Dua lokasi karena `proxy_read_timeout` tidak boleh memakai variabel dan batas pendek hanya boleh berlaku untuk BACA ke Rust:  proxy_read_timeout 300s;  proxy_read_timeout 10s; 
+== 1. dasar: Rust sehat pada 5.000 baris, lewat Nginx uji
+   c=1 rep=1: n=129 err=0/0 p50=108 p95=179 p99=206 max=218 ms rps=8.6 loaderCPU=1.9%
+   c=1 rep=2: n=179 err=0/0 p50=81 p95=103 p99=111 max=119 ms rps=11.9 loaderCPU=2.6%
+   c=1 rep=3: n=192 err=0/0 p50=77 p95=92 p99=102 max=105 ms rps=12.7 loaderCPU=2.7%
+   c=4 rep=1: n=227 err=0/0 p50=250 p95=442 p99=547 max=606 ms rps=15 loaderCPU=2.8%
+   c=4 rep=2: n=215 err=0/0 p50=275 p95=480 p99=525 max=615 ms rps=14.1 loaderCPU=2.2%
+   c=4 rep=3: n=240 err=0/0 p50=225 p95=412 p99=479 max=527 ms rps=15.8 loaderCPU=2.8%
+   permintaan di log: 1184, status 200: 1184, dengan fallback (dua hulu): 0
+ok   1. Rust sehat: tidak ada satu pun fallback dan semua 200
+   waktu terlama yang dicatat Nginx: 613 ms (batas baca 10000 ms)
+ok   1. waktu terlama Rust sehat < batas baca / 10 (margin 10x)
+== 2. Rust digantung (SIGSTOP): GET harus jatuh ke Node dalam < 11 s
+   percobaan 1: HTTP 200 setelah 10.52 s; hulu: 127.0.0.1:3132, 127.0.0.1:3131 504, 200
+ok   2.1. 200 dari Node, rantai Rust lalu Node
+ok   2.1. waktu < 11 s
+   percobaan 2: HTTP 200 setelah 10.16 s; hulu: 127.0.0.1:3132, 127.0.0.1:3131 504, 200
+ok   2.2. 200 dari Node, rantai Rust lalu Node
+ok   2.2. waktu < 11 s
+   percobaan 3: HTTP 200 setelah 10.16 s; hulu: 127.0.0.1:3132, 127.0.0.1:3131 504, 200
+ok   2.3. 200 dari Node, rantai Rust lalu Node
+ok   2.3. waktu < 11 s
+   Rust dilanjutkan; setelah fail_timeout GET kembali ke Rust:
+   -> HTTP 200 hulu: 127.0.0.1:3132 200
+ok   2. Rust pulih: GET kembali ke Rust saja
+== 3. tulis tidak terpengaruh (Rust digantung)
+   POST: HTTP 401 setelah 0.02 s; hulu: 127.0.0.1:3131
+ok   3. POST: hanya Node, cepat (< 2 s), tanpa Rust
+   PUT: HTTP 401 setelah 0.01 s; hulu: 127.0.0.1:3131
+ok   3. PUT: hanya Node, cepat (< 2 s), tanpa Rust
+   DELETE: HTTP 401 setelah 0.01 s; hulu: 127.0.0.1:3131
+ok   3. DELETE: hanya Node, cepat (< 2 s), tanpa Rust
+   stub Node lambat 13 s (lebih lama dari batas baca 10s), pengaturan terpasang apa adanya:
+   POST ke Node yang butuh 13 s: HTTP 201 setelah 13.03 s
+ok   3. POST yang lambat (13 s > 10 s) TIDAK dipotong: 201
+== 4. batas yang diketahui: Rust digantung DAN Node (cadangan) lebih lambat dari batas baca
+   GET: HTTP 504 setelah 20.03 s; hulu: 127.0.0.1:3132, 127.0.0.1:3131 504, 504
+PM2 aplikasi tidak berubah: salfanet-cron:0:online salfanet-wa:0:online salfanet-frontend:0:online salfanet-backend:8813:launching
+FAIL PM2 aplikasi tidak berubah
+ok   /etc/nginx tidak berubah
+lulus: 14  gagal: 1
+(dibersihkan)

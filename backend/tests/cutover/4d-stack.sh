@@ -131,7 +131,7 @@ cut_env() {
 cut_install() {
   mkdir -p "$R4D"/app/{deploy/nginx,backend,backend-rust/bin}
   cp "$NODE_COPY/deploy/update-lib.sh" "$SRC/deploy/rust-run.sh" "$SRC/deploy/rust-cutover.sh" "$R4D/app/deploy/"
-  cp "$SRC/deploy/nginx/rust-areas-get.conf.example" "$R4D/app/deploy/nginx/"
+  cp "${EXAMPLE_SRC:-$SRC/deploy/nginx/rust-areas-get.conf.example}" "$R4D/app/deploy/nginx/rust-areas-get.conf.example"
   cp "$RUST_BIN" "$R4D/app/backend-rust/bin/salfanet-api"; chmod 755 "$R4D/app/backend-rust/bin/salfanet-api"
   printf 'tag=local\nsha256=%s\n' "$(sha256sum "$RUST_BIN" | cut -d' ' -f1)" > "$R4D/app/deploy/rust-backend.version"
   : > "$R4D/app/backend/.env"
