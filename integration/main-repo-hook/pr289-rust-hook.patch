@@ -1,11 +1,11 @@
 diff --git a/.gitignore b/.gitignore
-index bd17a8ca..359ebe82 100644
+index 1a215619..359e2981 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -197,3 +197,6 @@ backend/.baileys_auth/
- # Hasil build Rust (jangan di-commit)
+@@ -196,3 +196,6 @@ backend/.baileys_auth/
+ 
+ # Hasil build lama (jangan di-commit)
  backend-rs/target/
- backend-rust/target/
 +
 +# Optional Rust backend: installed binary and its previous version (deploy/update-lib.sh)
 +backend-rust/bin/

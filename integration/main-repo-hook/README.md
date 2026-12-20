@@ -9,7 +9,7 @@
 | `backend/.env.example` | Contoh `RUST_BACKEND_ENABLED="false"`, `RUST_BACKEND_RELEASES_URL`, `RUST_BACKEND_PORT` (dikomentari). |
 | `.gitignore` | `backend-rust/bin/`. |
 
-Patch ini sama persis dengan `git diff 5a12b397^ 59a35b05` untuk keempat berkas tersebut. PR #290 dan #291 tidak mengubahnya lagi.
+Patch ini sama dengan `git diff 5a12b397^ 59a35b05` untuk keempat berkas tersebut (PR #290 dan #291 tidak mengubahnya lagi), kecuali konteks hunk `.gitignore`: PR #293 menghapus blok "Hasil build Rust" dari `.gitignore` repo Node, jadi hunk itu disesuaikan agar `git apply --check` lolos di master `b69e6ab3` dan sesudahnya. Isi yang ditambahkan (dua baris komentar dan `backend-rust/bin/`) tetap sama.
 
 ## Status
 
@@ -23,6 +23,6 @@ git apply --check /path/ke/salfanet-radius-rust/integration/main-repo-hook/pr289
 git apply        /path/ke/salfanet-radius-rust/integration/main-repo-hook/pr289-rust-hook.patch
 ```
 
-Pengait hanya berguna bila berkas yang dipakainya juga ada di instalasi: `deploy/rust-backend.sh`, `deploy/rust-backend.version`, `deploy/rust-run.sh`, `deploy/ecosystem.rust.config.js` (dari repo ini). Cara mengirimnya ke instalasi (salin ke repo Node atau unduh dari rilis repo ini) belum diputuskan. Patch dibuat terhadap master 59a35b05; jika `update-lib.sh` atau `route.ts` berubah setelahnya, `git apply --check` akan menunjukkan konflik yang perlu diselesaikan dengan tangan.
+Pengait hanya berguna bila berkas yang dipakainya juga ada di instalasi: `deploy/rust-backend.sh`, `deploy/rust-backend.version`, `deploy/rust-run.sh`, `deploy/ecosystem.rust.config.js` (dari repo ini). Cara mengirimnya ke instalasi (salin ke repo Node atau unduh dari rilis repo ini) belum diputuskan. Patch aslinya dibuat terhadap master 59a35b05 dan hunk `.gitignore` sudah disesuaikan ke `b69e6ab3` (diperiksa: `git apply --check` lolos dan `bash -n deploy/update-lib.sh` bersih di salinan repo Node pada commit itu); jika `update-lib.sh` atau `route.ts` berubah setelahnya, `git apply --check` akan menunjukkan konflik yang perlu diselesaikan dengan tangan.
 
 Bendera tetap mati secara bawaan setelah pemasangan. Pemasangan tidak mengarahkan trafik apa pun.
