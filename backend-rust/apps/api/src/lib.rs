@@ -7,6 +7,7 @@ mod apk;
 mod areas;
 mod body;
 pub mod cache;
+mod collector;
 mod error;
 mod gateway;
 mod installers;
@@ -170,6 +171,11 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/collector/auth/session",
             get(portal::collector_session),
+        )
+        .route("/api/collector/list", get(collector::list))
+        .route(
+            "/api/collector/my-collections",
+            get(collector::my_collections),
         )
         .route(
             "/api/technician/auth/login",

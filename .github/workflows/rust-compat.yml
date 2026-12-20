@@ -179,6 +179,16 @@ jobs:
           (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node portal-diff.mjs) | tee "$RUNNER_TEMP/portal-diff.txt" | tail -60
           stop_all
 
+      - name: "collector-diff.mjs: collector collection history, one database"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          DB=$(fx database)
+          start_node "$DB" 3001
+          start_rust "$DB" 3002
+          (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node collector-diff.mjs) | tee "$RUNNER_TEMP/collector-diff.txt" | tail -60
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
