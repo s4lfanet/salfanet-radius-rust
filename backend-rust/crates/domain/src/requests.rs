@@ -258,10 +258,19 @@ pub async fn suspend_requests(
             .push(" WHERE r.status = ")
             .push_bind(status.to_owned());
     }
-    query
-        .push(" ORDER BY r.requestedAt DESC LIMIT ")
-        .push_bind(limit);
-    let rows: Vec<SuspendRow> = query.build_query_as().fetch_all(pool).await?;
+    let backwards = limit < 0;
+    // The limit is an integer written into the statement, not bound: a bound
+    // value outside the signed range makes MySQL refuse the query.
+    query.push(if backwards {
+        " ORDER BY r.requestedAt ASC LIMIT "
+    } else {
+        " ORDER BY r.requestedAt DESC LIMIT "
+    });
+    query.push(limit.unsigned_abs().to_string());
+    let mut rows: Vec<SuspendRow> = query.build_query_as().fetch_all(pool).await?;
+    if backwards {
+        rows.reverse();
+    }
 
     let total: i64 = match status {
         Some(status) => {
