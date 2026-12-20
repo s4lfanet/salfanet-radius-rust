@@ -62,4 +62,23 @@ export async function seedAccess(prisma) {
       { id: 'bk_3', filename: 'db-3.sql.gz', filesize: 1234n, type: 'manual', status: 'success', method: 'both', createdAt: when(3) },
     ],
   });
+
+  // Staff lists: technicians of both account kinds (one without a phone, one inactive), sorted by name.
+  const staff = (id, role, name, extra = {}) => ({ id, username: id, password: 'unused', name, role, ...extra });
+  await prisma.adminUser.createMany({
+    data: [
+      staff('tech_z', 'TECHNICIAN', 'Zaki Teknisi ✓', { phone: '0812000111' }),
+      staff('tech_a', 'TECHNICIAN', 'Adi Teknisi'),
+      staff('tech_off', 'TECHNICIAN', 'Mati Teknisi', { isActive: false, phone: '0812000222' }),
+      staff('col_zz', 'COLLECTOR', 'Zulkifli Kolektor', { phone: '0812000333' }),
+      staff('col_aa', 'COLLECTOR', 'Ahmad Kolektor “satu”'),
+    ],
+  });
+  await prisma.technician.createMany({
+    data: [
+      { id: 'ft_b', name: 'Budi Lapangan', phoneNumber: '0813000001', createdAt: at(9), updatedAt: at(9) },
+      { id: 'ft_a', name: 'Andi Lapangan', phoneNumber: '0813000002', createdAt: at(9), updatedAt: at(9) },
+      { id: 'ft_off', name: 'Cabut Lapangan', phoneNumber: '0813000003', isActive: false, createdAt: at(9), updatedAt: at(9) },
+    ],
+  });
 }

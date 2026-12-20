@@ -17,6 +17,7 @@ mod json;
 pub mod monitoring;
 mod online;
 pub mod overview;
+pub mod people;
 pub mod period;
 pub mod qris;
 pub mod rbac;
