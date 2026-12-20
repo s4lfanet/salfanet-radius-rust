@@ -119,6 +119,12 @@ fn api_routes() -> Router<Arc<AppState>> {
         // Static siblings such as `/api/pppoe/users/export` stay on Node, so
         // the proxy must not forward them here.
         .route("/api/pppoe/users/{id}", get(admin::customer))
+        .route(
+            "/api/pppoe/users/filter-options",
+            get(admin::customer_filter_options),
+        )
+        .route("/api/admin/payment-proofs", get(admin::payment_proofs))
+        .route("/api/admin/suspend-requests", get(admin::suspend_requests))
         .route("/api/admin/auth/verify", axum::routing::post(login::verify))
         .route(
             "/api/admin/auth/pre-login",

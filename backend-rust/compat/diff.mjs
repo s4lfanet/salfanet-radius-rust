@@ -18,6 +18,7 @@ const ENDPOINTS = ['/api/pppoe/areas', '/api/pppoe/profiles', '/api/hotspot/prof
   '/api/dashboard/payment-activity', '/api/dashboard/new-customers?month=2026-01', '/api/dashboard/revenue-trend',
   '/api/dashboard/stats', '/api/dashboard/analytics', '/api/company/info',
   '/api/public/areas', '/api/public/promo-banners', '/api/public/company', '/api/public/profiles', '/api/public/payment-gateways',
+  '/api/pppoe/users/filter-options', '/api/admin/payment-proofs', '/api/admin/suspend-requests',
   '/api/settings/company', '/api/permissions/role-templates'];
 // Query strings, compared as super admin and as a role-template user.
 const VARIANTS = [
@@ -41,6 +42,8 @@ const VARIANTS = [
     'sortBy=username&sortOrder=asc', 'sortBy=name', 'sortBy=customerId&sortOrder=asc', 'sortBy=bogus&sortOrder=up',
   ].map((q) => `/api/pppoe/users?${q}`),
   ...['active=1', 'active=0'].map((q) => `/api/pppoe/installers?${q}`),
+  ...['filter=pending', 'filter=approved', 'filter=rejected', 'filter=weird', 'filter=', 'filter=APPROVED'].map((q) => `/api/admin/payment-proofs?${q}`),
+  ...['status=all', 'status=PENDING', 'status=APPROVED', 'status=REJECTED', 'status=CANCELLED', 'status=bogus', 'status=', 'limit=1', 'limit=0', 'limit=abc', 'limit=-1', 'limit=2&status=all', 'limit=9999&status=all', 'limit=3abc&status=all'].map((q) => `/api/admin/suspend-requests?${q}`),
   ...[
     'limit=2&page=2', 'limit=3abc', 'limit=0', 'page=0', 'page=abc', 'page=99', 'limit=&page=',
     'status=PAID', 'status=PENDING', 'status=UNPAID', 'status=OVERDUE', 'status=CANCELLED', 'status=all', 'status=bogus',
