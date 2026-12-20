@@ -20,6 +20,14 @@ Riwayat dibawa dari salfanet-radius pada 19 Des 2026 ([29-pemindahan-repo](docs/
 
 Pengait updater (`deploy/update-lib.sh` dan lain-lain) adalah bagian dari repo Node dan disimpan di sini hanya sebagai patch: [integration/main-repo-hook](integration/main-repo-hook/README.md).
 
+## Pasang, perbarui, hapus (server dengan panel Rust)
+Rincian dan peringatan: [deploy/README.md](deploy/README.md).
+```
+DATABASE_URL=mysql://user:pass@127.0.0.1:3306/db PUBLIC_URL=http://ALAMAT bash deploy/install-frontend-rust.sh   # pasang
+bash /opt/salfanet-rust/deploy/update-vm.sh                                                                     # perbarui
+bash /opt/salfanet-rust/deploy/uninstall-rust.sh [--yes]                                                        # hapus
+```
+
 ## Aturan keselamatan
 
 1. Tidak ada dual-write. Untuk setiap domain hanya **satu** backend yang menulis.

@@ -3,8 +3,7 @@
 # the updater uses). Only the keys listed here are read, nothing is printed, and the values are not written to the PM2
 # dump (they are read at start, not stored in the process definition).
 #
-# Used by PM2 (deploy/ecosystem.rust.config.js) and by the installer's trial run on a temporary port
-# (deploy/update-lib.sh). It listens on 127.0.0.1 only: the binary refuses any other address.
+# Used by PM2 (deploy/ecosystem.rust.config.js). It listens on 127.0.0.1 only: the binary refuses any other address.
 #
 #   RUST_API_BIND       default 127.0.0.1:<RUST_BACKEND_PORT or 3002>
 #   RUST_BACKEND_BIN    default <RUST_BACKEND_DIR or $APP_DIR/backend-rust/bin>/salfanet-api
