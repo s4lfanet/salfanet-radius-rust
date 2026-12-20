@@ -165,3 +165,72 @@ pub async fn public_payment_gateways(State(state): State<Arc<AppState>>) -> Resp
         }
     }
 }
+
+/// `GET /api/evoucher/profiles`
+pub async fn evoucher_profiles(State(state): State<Arc<AppState>>) -> Response {
+    match catalog::evoucher_profiles(&state.pool).await {
+        Ok(profiles) => Json(json!({ "profiles": profiles })).into_response(),
+        Err(error) => {
+            tracing::error!(error = ?error, "e-voucher profiles failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Failed to load profiles" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// `GET /api/public/stats`
+pub async fn stats(State(state): State<Arc<AppState>>) -> Response {
+    match catalog::public_stats(&state.pool).await {
+        Ok(stats) => Json(json!({
+            "success": true,
+            "stats": {
+                "activeUsers": stats.active_users,
+                "activeVouchers": stats.active_vouchers,
+                "uptime": 99.9,
+                "coverage": "10+ Kelurahan",
+            },
+        }))
+        .into_response(),
+        Err(error) => {
+            tracing::error!(error = ?error, "public stats failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "error": "Failed to fetch stats" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// `GET /api/permissions/role/{role}`: the template of one role. No sign-in,
+/// as in the legacy route.
+pub async fn role_permissions(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(role): axum::extract::Path<String>,
+) -> Response {
+    let role = role.to_uppercase();
+    if !salfanet_domain::rbac::ROLES.contains(&role.as_str()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "Invalid role" })),
+        )
+            .into_response();
+    }
+    match salfanet_domain::rbac::role_keys(&state.pool, &role).await {
+        Ok(permissions) => {
+            Json(json!({ "success": true, "role": role, "permissions": permissions }))
+                .into_response()
+        }
+        Err(error) => {
+            tracing::error!(error = ?error, "role permissions failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "error": "Internal server error" })),
+            )
+                .into_response()
+        }
+    }
+}

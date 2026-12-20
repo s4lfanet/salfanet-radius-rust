@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { seedCatalog } from './seed-catalog.mjs';
+import { seedAccess } from './seed-access.mjs';
 import { seedRequests } from './seed-requests.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -132,6 +133,7 @@ const hs256 = (payload, secret, exp = '7d') =>
 // Rows for the read endpoints compared by diff.mjs.
 const readers = await seedCatalog(prisma);
 await seedRequests(prisma);
+await seedAccess(prisma);
 
 const past = Math.floor(now.getTime() / 1000) - 60;
 

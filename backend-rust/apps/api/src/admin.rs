@@ -411,3 +411,18 @@ pub async fn suspend_requests(
         .map_err(failed(INTERNAL))?;
     Ok(Json(json!({ "rows": rows, "total": total })).into_response())
 }
+
+/// `GET /api/permissions`
+pub async fn permissions(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    require(&state, &headers, &["users.permissions"]).await?;
+    let grouped = salfanet_domain::rbac::grouped(&state.pool)
+        .await
+        .map_err(|error| {
+            tracing::error!(error = ?error, "permissions failed");
+            ApiError::Unsuccessful("Internal server error")
+        })?;
+    Ok(Json(json!({ "success": true, "permissions": grouped })))
+}

@@ -268,3 +268,48 @@ mod display_price_tests {
         assert_eq!(display_price(0, 11), 0);
     }
 }
+
+/// One plan in the e-voucher shop: the `select` of the legacy route.
+#[derive(Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct EvoucherProfile {
+    id: String,
+    name: String,
+    selling_price: i32,
+    speed: String,
+    validity_value: i32,
+    validity_unit: String,
+    e_voucher_access: bool,
+}
+
+/// Active hotspot plans sold as e-vouchers, cheapest first.
+pub async fn evoucher_profiles(pool: &MySqlPool) -> Result<Vec<EvoucherProfile>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, name, sellingPrice, speed, validityValue, validityUnit, eVoucherAccess
+         FROM hotspot_profiles WHERE isActive = 1 AND eVoucherAccess = 1
+         ORDER BY sellingPrice ASC",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// The marketing numbers of `GET /api/public/stats`, rounded down to tens.
+pub struct PublicStats {
+    pub active_users: i64,
+    pub active_vouchers: i64,
+}
+
+pub async fn public_stats(pool: &MySqlPool) -> Result<PublicStats, sqlx::Error> {
+    let users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pppoe_users WHERE status = 'active'")
+        .fetch_one(pool)
+        .await?;
+    let vouchers: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM hotspot_vouchers WHERE status = 'ACTIVE'")
+            .fetch_one(pool)
+            .await?;
+    Ok(PublicStats {
+        active_users: users / 10 * 10,
+        active_vouchers: vouchers / 10 * 10,
+    })
+}
