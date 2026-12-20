@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Pembaruan manual penuh di VM Rust: backend (biner dari rilis rust-edge) + frontend (repo Node pada SHA di legacy-ref.txt).
+#
+#   bash /opt/salfanet-rust/deploy/update-vm.sh            # backend lalu frontend, hanya bagian yang berubah
+#   bash /opt/salfanet-rust/deploy/update-vm.sh backend    # hanya biner Rust
+#   bash /opt/salfanet-rust/deploy/update-vm.sh frontend   # hanya frontend
+#
+# Dijalankan sebagai root di VM hasil install-frontend-rust.sh. Tidak membaca atau menampilkan sandi; berkas
+# frontend/.env dipakai ulang apa adanya. Frontend lama disimpan di $WEB_DIR.prev dan dipulihkan bila build baru gagal.
+set -euo pipefail
+
+RUST_DIR=${RUST_DIR:-/opt/salfanet-rust}
+WEB_DIR=${WEB_DIR:-/opt/salfanet-web}
+NODE_REPO=${NODE_REPO:-https://github.com/s4lfanet/salfanet-radius.git}
+WHAT=${1:-all}
+
+say()  { printf '\n== %s\n' "$*"; }
+fail() { printf 'GAGAL: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail "jalankan sebagai root"
+case "$WHAT" in all|backend|frontend) ;; *) fail "pilihan: all | backend | frontend";; esac
+
+# 1. Kode di $RUST_DIR (skrip deploy dan legacy-ref.txt) mengikuti main, kecuali ada perubahan lokal.
+say "Kode deploy ($RUST_DIR)"
+if git -C "$RUST_DIR" diff --quiet && git -C "$RUST_DIR" diff --cached --quiet; then
+  git -C "$RUST_DIR" fetch -q origin main && git -C "$RUST_DIR" checkout -q --detach origin/main
+else
+  echo "peringatan: ada perubahan lokal di $RUST_DIR; legacy-ref.txt dipakai apa adanya"
+fi
+echo "commit: $(git -C "$RUST_DIR" rev-parse --short HEAD)"
+
+# 2. Backend
+if [ "$WHAT" != frontend ]; then
+  say "Backend Rust"
+  bash "$RUST_DIR/deploy/rust-update.sh" apply
+fi
+[ "$WHAT" = backend ] && { echo; echo "Selesai (backend)."; exit 0; }
+
+# 3. Frontend
+say "Frontend"
+want=$(tr -d '[:space:]' < "$RUST_DIR/legacy-ref.txt")
+printf '%s' "$want" | grep -Eq '^[0-9a-f]{40}$' || fail "legacy-ref.txt bukan SHA 40 karakter"
+have=$(tr -d '[:space:]' < "$WEB_DIR/.salfanet-web-ref" 2>/dev/null || true)
+[ -f "$WEB_DIR/.salfanet-web-installed" ] || fail "$WEB_DIR bukan hasil install-frontend-rust.sh"
+[ -f "$WEB_DIR/frontend/.env" ] || fail "$WEB_DIR/frontend/.env tidak ada"
+if [ "$have" = "$want" ]; then echo "frontend sudah di ${want:0:7}; tidak ada yang dibangun"; echo; echo "Selesai."; exit 0; fi
+echo "frontend: ${have:0:7} -> ${want:0:7}"
+
+command -v pnpm >/dev/null && command -v pm2 >/dev/null || fail "pnpm dan pm2 harus terpasang"
+NEW="$WEB_DIR.new"; PREV="$WEB_DIR.prev"
+rm -rf "$NEW"; mkdir -p "$NEW"
+trap 'rm -rf "$NEW"' EXIT
+git -C "$NEW" init -q
+git -C "$NEW" remote add origin "$NODE_REPO"
+git -C "$NEW" fetch -q --depth 1 origin "$want" || fail "gagal mengambil repo Node pada $want"
+git -C "$NEW" checkout -q --detach FETCH_HEAD
+git -C "$NEW" remote set-url --push origin PUSH-DIBLOKIR
+cp -p "$WEB_DIR/frontend/.env" "$NEW/frontend/.env"
+touch "$NEW/.salfanet-web-installed"; printf '%s\n' "$want" > "$NEW/.salfanet-web-ref"
+echo "membangun (beberapa menit) ..."
+( cd "$NEW" && pnpm install --frozen-lockfile --filter ./frontend... && cd frontend && pnpm build ) || fail "build frontend gagal; yang berjalan tidak diubah"
+[ -f "$NEW/frontend/.next/standalone/frontend/server.js" ] || fail "build tidak menghasilkan server.js; yang berjalan tidak diubah"
+
+start_front() {  # $1 = folder web
+  pm2 delete salfanet-frontend >/dev/null 2>&1 || true
+  ( cd "$1/frontend/.next/standalone/frontend" && set -a && . "$1/frontend/.env" && set +a \
+    && PORT=3000 HOSTNAME=127.0.0.1 pm2 start server.js --name salfanet-frontend --update-env >/dev/null )
+}
+healthy_front() {
+  local i code; for i in $(seq 1 30); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/admin/login || true)
+    [ "$code" = 200 ] && return 0; sleep 2
+  done; return 1
+}
+
+pm2 delete salfanet-frontend >/dev/null 2>&1 || true
+rm -rf "$PREV"; mv "$WEB_DIR" "$PREV"; mv "$NEW" "$WEB_DIR"
+start_front "$WEB_DIR"
+if healthy_front; then
+  pm2 save >/dev/null
+  echo "frontend berjalan di ${want:0:7}; versi lama disimpan di $PREV"
+else
+  echo "GAGAL: /admin/login tidak menjawab; memulihkan frontend lama ..."
+  pm2 delete salfanet-frontend >/dev/null 2>&1 || true
+  rm -rf "$WEB_DIR.failed"; mv "$WEB_DIR" "$WEB_DIR.failed"; mv "$PREV" "$WEB_DIR"
+  start_front "$WEB_DIR"
+  healthy_front && fail "frontend baru tidak sehat; sudah dikembalikan ke ${have:0:7} (sisa build: $WEB_DIR.failed)"
+  fail "frontend baru DAN lama tidak menjawab; periksa: pm2 logs salfanet-frontend"
+fi
+echo; echo "Selesai."

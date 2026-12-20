@@ -29,6 +29,13 @@ Rute `GET /api/admin/system/info`, `GET /api/admin/system/changelog` (`?action=s
 - Tombol "Update Sekarang" memulai `rust-update.sh apply` terlepas dari proses API (diwariskan ke init), karena skrip me-restart API itu sendiri. Progres dibaca dari `/var/lib/salfanet-rust-update/status.json`; log di `/tmp/salfanet-rust-update.log`.
 - Izin: `settings.view` + SUPER_ADMIN untuk info, `settings.view` untuk changelog, `settings.edit` untuk memulai update (sama seperti Node).
 - **Belum diuji di VM.** Hanya dikompilasi, tes unit untuk pembaca pesan, dan pemisahan proses diuji di sandbox. Yang belum otomatis: frontend (Next.js) tidak ikut diperbarui oleh tombol ini.
+## Pembaruan manual penuh (backend + frontend)
+```
+bash /opt/salfanet-rust/deploy/update-vm.sh            # backend lalu frontend, hanya yang berubah
+bash /opt/salfanet-rust/deploy/update-vm.sh backend    # hanya biner
+bash /opt/salfanet-rust/deploy/update-vm.sh frontend   # hanya frontend
+```
+Skrip menarik `main` ke `/opt/salfanet-rust`, menjalankan `rust-update.sh apply`, lalu membandingkan `legacy-ref.txt` dengan `/opt/salfanet-web/.salfanet-web-ref`. Bila beda, frontend dibangun di `/opt/salfanet-web.new` (memakai `frontend/.env` yang sama), baru menggantikan yang berjalan; versi lama disimpan di `.prev` dan dipulihkan bila `/admin/login` tidak menjawab. Bila build gagal, yang berjalan tidak disentuh. **Belum diuji di VM** (sandbox tidak punya PM2/Nginx/VM); hanya diperiksa sintaksnya.
 
 ## Langkah berikutnya
 Tombol "Cek pembaruan" di panel (padanan `/api/admin/system/changelog`) dengan pemanggil ke skrip ini, dikerjakan sebagai PR terpisah setelah skrip ini terbukti di VM.
