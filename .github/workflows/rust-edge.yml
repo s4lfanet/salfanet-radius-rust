@@ -1,0 +1,151 @@
+name: Rust edge build
+
+# Build bergulir untuk uji di VM (docs/rust-migration/37): setiap push ke `main` yang mengubah backend-rust/,
+# legacy-ref.txt atau workflow ini membangun biner statis x86-64 dan menaruhnya di rilis `rust-edge` (pre-release).
+# Server mengambilnya dengan `bash deploy/rust-update.sh apply` (sha256 dan commit di --version diperiksa di sana).
+#
+# Ini BUKAN deployment otomatis: tidak ada server yang disentuh. Server hanya memasang bila pemiliknya menjalankan
+# skrip itu. Rilis bernomor `rust-v*` (rust-release.yml) tetap terpisah dan tetap draf.
+#
+# Urutan unggah: biner, sha256, lalu edge-sha.txt TERAKHIR. Skrip server membandingkan commit di `--version` dengan
+# edge-sha.txt, jadi unggahan setengah jalan ditolak, bukan dipasang.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend-rust/**'
+      - 'legacy-ref.txt'
+      - '.github/workflows/rust-edge.yml'
+  # Uji build pada PR yang mengubah workflow ini; publish hanya jalan di main.
+  pull_request:
+    paths:
+      - '.github/workflows/rust-edge.yml'
+      - 'deploy/rust-update.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Hanya satu unggahan sekaligus; push yang lebih baru membatalkan yang lama.
+concurrency:
+  group: rust-edge
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-unknown-linux-musl
+  LEGACY_REPO: s4lfanet/salfanet-radius
+  LEGACY_DIR: legacy
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend-rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned Node commit (legacy-ref.txt)
+        id: legacy
+        working-directory: .
+        run: |
+          ref=$(tr -d ' \r\n' < legacy-ref.txt)
+          if ! printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error file=legacy-ref.txt::legacy-ref.txt must hold one full 40-character commit SHA of $LEGACY_REPO, got '$ref'"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Node repository at the pinned commit (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LEGACY_REPO }}
+          ref: ${{ steps.legacy.outputs.ref }}
+          path: legacy
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            backend/prisma/schema.prisma
+          sparse-checkout-cone-mode: false
+
+      # Toolchain and components come from rust-toolchain.toml; the musl target is added to that same toolchain.
+      - name: Install the pinned toolchain and the musl target
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rust
+          key: musl
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build the static release binary
+        env:
+          SALFANET_GIT_SHA: ${{ github.sha }}
+        run: cargo build --release --locked -p salfanet-api --target "$TARGET"
+
+      - name: Verify the binary and write the checksum
+        run: |
+          sh scripts/verify-release-binary.sh \
+            "target/$TARGET/release/salfanet-api" "${{ github.sha }}" dist
+
+      - name: Check the checksum file the way an install will
+        working-directory: backend-rust/dist
+        run: sha256sum -c salfanet-api-x86_64-linux-musl.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salfanet-api-x86_64-linux-musl
+          path: |
+            backend-rust/dist/salfanet-api-x86_64-linux-musl
+            backend-rust/dist/salfanet-api-x86_64-linux-musl.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+
+  # Hanya dari main. Dari cabang lain (workflow_dispatch) build tetap diuji tetapi tidak diunggah.
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: salfanet-api-x86_64-linux-musl
+          path: dist
+      - name: Publish to the rust-edge pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          # Jangan menimpa build yang lebih baru dengan yang lebih lama.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "main sudah maju ke $head; build $SHA dilewati"; exit 0
+          fi
+          gh release view rust-edge --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create rust-edge --repo "$GITHUB_REPOSITORY" --prerelease --target main \
+              --title "Rust backend edge (build bergulir dari main)" \
+              --notes "Build otomatis dari commit terbaru main yang mengubah backend Rust. Dipakai deploy/rust-update.sh. Bukan rilis bernomor."
+          gh release upload rust-edge --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/salfanet-api-x86_64-linux-musl dist/salfanet-api-x86_64-linux-musl.sha256
+          printf '%s\n' "$SHA" > edge-sha.txt
+          gh release upload rust-edge --repo "$GITHUB_REPOSITORY" --clobber edge-sha.txt
