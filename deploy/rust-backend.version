@@ -1,6 +1,14 @@
 # Version of the Rust backend binary this commit of the application goes with. The web update installs it only when the
-# install has RUST_BACKEND_ENABLED=true and RUST_BACKEND_RELEASES_URL set. Pinned to the published release rust-v0.1.0
-# (workflow run 50486827115, built from commit 5a12b397869cdb411b6db6cae813ce5e9dbfde34): sha256 of
-# salfanet-api-x86_64-linux-musl.
-tag=rust-v0.1.0
-sha256=5615a3c86b03fcb87e554035c42bcc347da5861d95ce7da852ada86e43b0fde5
+# install has RUST_BACKEND_ENABLED=true and RUST_BACKEND_RELEASES_URL set (the updater hook is not in the Node repository
+# for now: integration/main-repo-hook).
+#
+# Release source: THIS repository (s4lfanet/salfanet-radius-rust). Set on the install:
+#   RUST_BACKEND_RELEASES_URL=https://github.com/s4lfanet/salfanet-radius-rust/releases/download
+# The old release rust-v0.1.0 in s4lfanet/salfanet-radius (sha256 5615a3c8...0fde5) is not touched and not deleted.
+#
+# PROVISIONAL sha256: of salfanet-api-x86_64-linux-musl built on the dev VM from commit fafe6b9e0582b74222db39d7efb29a4e4da7a432
+# (two builds in a row gave the same bytes; `--version` says 0.1.1 (fafe6b9e...)). The binary embeds the commit it is built from,
+# so the release workflow on the tagged commit gives a DIFFERENT sha256. After the tag: replace the value below with the one in
+# the published salfanet-api-x86_64-linux-musl.sha256, in its own PR, before anyone turns the flag on.
+tag=rust-v0.1.1
+sha256=ac26538055c2364abef4b505f649f852cc8659da5805d66fa4b4d923fcb68026
