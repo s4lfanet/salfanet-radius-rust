@@ -160,3 +160,108 @@ pub async fn public_areas(pool: &MySqlPool) -> Result<Vec<PublicArea>, sqlx::Err
         .fetch_all(pool)
         .await
 }
+
+/// One plan on the customer app's registration screen. The field order is the
+/// legacy one: Prisma's `select` order, then `ppnRate` (re-added after the
+/// spread) and `displayPrice`.
+#[derive(Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct PublicProfile {
+    id: String,
+    name: String,
+    download_speed: i32,
+    upload_speed: i32,
+    price: i32,
+    description: Option<String>,
+    #[sqlx(rename = "ppnRate")]
+    ppn_rate: i32,
+    #[sqlx(skip)]
+    display_price: i64,
+}
+
+/// What the customer pays: the price plus PPN when the plan has it. JavaScript's
+/// `Math.round` rounds halves up, which `(x + 0.5).floor()` does too.
+fn display_price(price: i32, ppn_rate: i32) -> i64 {
+    if ppn_rate > 0 {
+        let price = f64::from(price);
+        (price + (price * f64::from(ppn_rate)) / 100.0 + 0.5).floor() as i64
+    } else {
+        i64::from(price)
+    }
+}
+
+/// `GET /api/public/profiles`: active plans that are not hidden, cheapest first.
+pub async fn public_profiles(pool: &MySqlPool) -> Result<Vec<PublicProfile>, sqlx::Error> {
+    // `ppnRate` is 0 for a plan without PPN (legacy `ppnActive ? ppnRate : 0`).
+    let mut profiles: Vec<PublicProfile> = sqlx::query_as(
+        "SELECT id, name, downloadSpeed, uploadSpeed, price, description,
+                IF(ppnActive = 1, ppnRate, 0) AS ppnRate
+         FROM pppoe_profiles WHERE isActive = 1 AND hiddenFromPublic = 0
+         ORDER BY price ASC",
+    )
+    .fetch_all(pool)
+    .await?;
+    for profile in &mut profiles {
+        profile.display_price = display_price(profile.price, profile.ppn_rate);
+    }
+    Ok(profiles)
+}
+
+/// A way to pay, as the customer app lists it.
+#[derive(Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct PublicGateway {
+    id: String,
+    name: String,
+    provider: String,
+    is_active: bool,
+}
+
+/// `GET /api/public/payment-gateways`: active gateways by name, then "QRIS" last
+/// when the company has it switched on with a static code.
+pub async fn public_payment_gateways(pool: &MySqlPool) -> Result<Vec<PublicGateway>, sqlx::Error> {
+    let mut gateways: Vec<PublicGateway> = sqlx::query_as(
+        "SELECT id, name, provider, isActive FROM payment_gateways
+         WHERE isActive = 1 ORDER BY name ASC",
+    )
+    .fetch_all(pool)
+    .await?;
+    // `findFirst` with no order: the same `LIMIT 1` the other company reads use.
+    let qris: Option<(Option<bool>, Option<String>)> =
+        sqlx::query_as("SELECT qrisEnabled, qrisStaticCode FROM companies LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    // JavaScript truthiness: NULL and "" are both false.
+    if let Some((Some(true), Some(code))) = qris
+        && !code.is_empty()
+    {
+        gateways.push(PublicGateway {
+            id: "qris_own".into(),
+            name: "QRIS (semua e-wallet & m-banking)".into(),
+            provider: "qris_own".into(),
+            is_active: true,
+        });
+    }
+    Ok(gateways)
+}
+
+#[cfg(test)]
+mod display_price_tests {
+    use super::display_price;
+
+    #[test]
+    fn no_ppn_is_the_price() {
+        assert_eq!(display_price(150_000, 0), 150_000);
+    }
+
+    #[test]
+    fn ppn_is_added_and_rounded_half_up() {
+        assert_eq!(display_price(100_000, 11), 111_000);
+        // 1 + 0.5 = 1.5 rounds to 2, as Math.round does.
+        assert_eq!(display_price(10, 5), 11);
+        assert_eq!(display_price(150_000, 11), 166_500);
+        assert_eq!(display_price(0, 11), 0);
+    }
+}

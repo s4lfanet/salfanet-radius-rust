@@ -137,6 +137,11 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(admin::role_templates),
         )
         .route("/api/public/areas", get(public::areas))
+        .route("/api/public/profiles", get(public::public_profiles))
+        .route(
+            "/api/public/payment-gateways",
+            get(public::public_payment_gateways),
+        )
         .route("/api/public/promo-banners", get(public::promo_banners))
         .route("/api/public/company", get(public::public_company));
     for (name, value) in API_HEADERS {
