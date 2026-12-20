@@ -105,6 +105,11 @@ jobs:
           pnpm install --frozen-lockfile --filter ./backend...
           cd backend
           export DATABASE_URL="mysql://root@127.0.0.1:3306/$(node -p 'require(process.env.COMPAT_FIXTURES).database')"
+          # The backend refuses to load its routes in production without these (checked at build time too).
+          export NEXTAUTH_SECRET=$(node -p 'require(process.env.COMPAT_FIXTURES).secrets.nextauth')
+          export JWT_SECRET=$(node -p 'require(process.env.COMPAT_FIXTURES).secrets.portal')
+          export AGENT_JWT_SECRET=$(node -p 'require(process.env.COMPAT_FIXTURES).secrets.agent')
+          export NEXTAUTH_URL=http://127.0.0.1:3001 CRON_SECRET=compat-ci RADIUS_SERVER_IP=10.9.8.7
           pnpm exec prisma generate --schema prisma/schema.prisma
           pnpm build
 
