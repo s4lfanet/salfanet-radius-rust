@@ -1,0 +1,35 @@
+isi /var/backups/salfanet-nginx di dalam namespace sebelum: 0 berkas (folder sementara, bukan yang asli)
+mount: /var/backups/salfanet-nginx /dev/mapper/pve-vm--107--disk--0[/var/tmp/default-backup-ns.1TI77s]
+release binary sha256 (RUST_BIN, not downloaded): ac26538055c2364abef4b505f649f852cc8659da5805d66fa4b4d923fcb68026
+nginx: configuration file /opt/rust-staging/cut4c/nginx/conf/nginx.conf test is successful
+ok   r1 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r1 rollback: situs sama persis dengan asli
+ok   r2 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r2 rollback: situs sama persis dengan asli
+ok   r3 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r3 rollback: situs sama persis dengan asli
+ok   r4 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r4 rollback: situs sama persis dengan asli
+ok   r5 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r5 rollback: situs sama persis dengan asli
+ok   r6 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r6 rollback: situs sama persis dengan asli
+ok   r7 apply: GET ke Rust (GET /api/pppoe/areas -> 200, upstream 127.0.0.1:3102 200)
+ok   r7 rollback: situs sama persis dengan asli
+     Ketik PASANG untuk melanjutkan: OK: include terpasang dan Nginx dimuat ulang. Cadangan situs: /var/backups/salfanet-nginx/salfanet.cutover-4c.20261220-062535.apply
+     Cadangan situs sebelum rollback: /var/backups/salfanet-nginx/salfanet.cutover-4c.20261220-062537.rollback
+     total 28
+     drwx------ 2 root root 4096 2026-12-20 .
+     drwxr-xr-x 3 root root 4096 2026-12-20 ..
+     -rw-r--r-- 1 root root 2421 2026-12-20 salfanet.cutover-4c.20261220-062531.rollback
+     -rw-r--r-- 1 root root 2304 2026-12-20 salfanet.cutover-4c.20261220-062532.apply
+     -rw-r--r-- 1 root root 2421 2026-12-20 salfanet.cutover-4c.20261220-062534.rollback
+     -rw-r--r-- 1 root root 2304 2026-12-20 salfanet.cutover-4c.20261220-062535.apply
+     -rw-r--r-- 1 root root 2421 2026-12-20 salfanet.cutover-4c.20261220-062537.rollback
+ok   folder bawaan dibuat dengan mode 700
+ok   ada cadangan di jalur bawaan, nama salfanet.cutover-4c.<waktu>.<apply|rollback>
+ok   hanya 5 yang terbaru disimpan (bawaan NGINX_BACKUP_KEEP=5) setelah 14 cadangan
+ok   tidak ada salinan situs di folder Nginx uji (.bak-4c-*, .cutover-4c.*)
+ok   PM2 aplikasi tidak berubah
+ok   /etc/nginx tidak berubah
+lulus: 20  gagal: 0
