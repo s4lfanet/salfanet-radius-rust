@@ -9,6 +9,7 @@ pub mod cache;
 mod error;
 mod installers;
 mod internal;
+mod login;
 mod middleware;
 mod public;
 mod query;
@@ -116,6 +117,7 @@ fn api_routes() -> Router<Arc<AppState>> {
         // Static siblings such as `/api/pppoe/users/export` stay on Node, so
         // the proxy must not forward them here.
         .route("/api/pppoe/users/{id}", get(admin::customer))
+        .route("/api/admin/auth/verify", axum::routing::post(login::verify))
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(

@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+bcrypt = "0.17"
 axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
