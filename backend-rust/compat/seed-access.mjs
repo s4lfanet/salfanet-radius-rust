@@ -15,10 +15,10 @@ export async function seedAccess(prisma) {
       perm('last.view', 'ZZ_LAST'),
     ],
   });
-  // Ids that sort against the order of insertion, so the order of a template is the id order, as in the legacy query.
+  // Ids that sort against the permission ids, so a template's order shows which index the database reads it by.
   await prisma.rolePermission.createMany({
     data: [
-      ['rp_9', 'COLLECTOR', 'zeta.view'], ['rp_1', 'COLLECTOR', 'alpha.view'], ['rp_5', 'COLLECTOR', 'beta.view'], ['rp_3', 'COLLECTOR', 'mid.view'],
+      ['rp_1', 'COLLECTOR', 'zeta.view'], ['rp_9', 'COLLECTOR', 'alpha.view'], ['rp_5', 'COLLECTOR', 'beta.view'], ['rp_3', 'COLLECTOR', 'mid.view'],
       ['rp_7', 'MARKETING', 'last.view'],
     ].map(([id, role, key]) => ({ id, role, permissionId: `pa_${key}` })),
   });

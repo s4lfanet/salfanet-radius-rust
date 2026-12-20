@@ -64,13 +64,31 @@ pub async fn grouped(pool: &MySqlPool) -> Result<Grouped, sqlx::Error> {
     Ok(Grouped(groups))
 }
 
-/// Keys of the active permissions in a role's template, in the template's order.
+/// Keys of the active permissions in a role's template. The order is the one of the legacy
+/// query, which is two reads: the template rows exactly as Prisma selects them (the database
+/// picks the index, so the column list matters), then the permissions by id.
 pub async fn role_keys(pool: &MySqlPool, role: &str) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT p.`key` FROM role_permissions rp JOIN permissions p ON p.id = rp.permissionId
-         WHERE rp.role = ? AND p.isActive = 1 ORDER BY rp.id",
+    let rows: Vec<(String, String, String, NaiveDateTime)> = sqlx::query_as(
+        "SELECT id, role, permissionId, createdAt FROM role_permissions WHERE role = ?",
     )
     .bind(role)
     .fetch_all(pool)
-    .await
+    .await?;
+    let ids: Vec<(String,)> = rows.into_iter().map(|(_, _, id, _)| (id,)).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query =
+        sqlx::QueryBuilder::new("SELECT id, `key`, isActive FROM permissions WHERE id IN (");
+    let mut separated = query.separated(", ");
+    for (id,) in &ids {
+        separated.push_bind(id.clone());
+    }
+    query.push(")");
+    let found: Vec<(String, String, bool)> = query.build_query_as().fetch_all(pool).await?;
+    Ok(ids
+        .iter()
+        .filter_map(|(id,)| found.iter().find(|(pid, _, active)| pid == id && *active))
+        .map(|(_, key, _)| key.clone())
+        .collect())
 }
