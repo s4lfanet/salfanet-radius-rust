@@ -16,6 +16,7 @@ mod middleware;
 mod public;
 mod query;
 pub mod rate_limit;
+mod system;
 
 use std::{sync::Arc, time::Duration};
 
@@ -123,6 +124,11 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/pppoe/users/filter-options",
             get(admin::customer_filter_options),
         )
+        .route("/api/admin/system/info", get(system::info))
+        .route(
+            "/api/admin/system/changelog",
+            get(system::changelog).post(system::update),
+        )
         .route("/api/admin/payment-proofs", get(admin::payment_proofs))
         .route("/api/admin/suspend-requests", get(admin::suspend_requests))
         .route("/api/admin/auth/verify", axum::routing::post(login::verify))
@@ -160,6 +166,7 @@ fn api_routes() -> Router<Arc<AppState>> {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
+    system::mark_started();
     public::mark_started();
     let internal = Router::new()
         .route("/health", get(internal::health))
