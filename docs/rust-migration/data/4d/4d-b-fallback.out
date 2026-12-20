@@ -1,0 +1,67 @@
+nginx: configuration file /opt/rust-staging/4d/nginx/conf/nginx.conf test is successful
+== 0. dasar: Rust dan Node sehat
+     -> HTTP 200 | upstream: 127.0.0.1:3132 200 | log: 2026-12-20T06:22:46+07:00|GET|200|0.008|127.0.0.1:3132|200|0.007
+ok   0. GET lewat Nginx: 200 dari Rust saja
+ok   0. Node langsung (database utuh) menjawab 200
+== 1. Rust menjawab 401 (tanpa cookie): tidak ada fallback
+     -> HTTP 401 | upstream: 127.0.0.1:3132 401 | log: 2026-12-20T06:22:46+07:00|GET|401|0.000|127.0.0.1:3132|401|0.000
+ok   1. 401, hulu hanya Rust
+     -> HTTP 401 | upstream: 127.0.0.1:3132 401 | log: 2026-12-20T06:22:47+07:00|GET|401|0.000|127.0.0.1:3132|401|0.000
+ok   1. token rusak: 401, hulu hanya Rust
+     -> HTTP 401 | upstream: 127.0.0.1:3132 401 | log: 2026-12-20T06:22:47+07:00|GET|401|0.000|127.0.0.1:3132|401|0.001
+ok   1. token dibalik: 401, hulu hanya Rust
+== 2. Rust menjawab 500 (tabel pppoe_areas di database uji Rust diganti namanya): tidak ada fallback
+     -> HTTP 500 | upstream: 127.0.0.1:3132 500 | log: 2026-12-20T06:22:47+07:00|GET|500|0.003|127.0.0.1:3132|500|0.003
+ok   2. 500, hulu hanya Rust (status hulu 500)
+ok   2. pembanding: Node langsung di database utuh masih 200, jadi fallback akan terlihat sebagai 200
+ok   2. lima ulangan: tetap 500 dan Node tidak pernah dipanggil
+ok   2. skema dipulihkan: 200 lagi dari Rust
+== 3. Rust mati: GET jatuh ke Node (hulu: Rust lalu Node), tulis tidak berpindah
+     -> HTTP 200 | upstream: 127.0.0.1:3132, 127.0.0.1:3131 502, 200 | log: 2026-12-20T06:22:50+07:00|GET|200|0.008|127.0.0.1:3132, 127.0.0.1:3131|502, 200|0.000, 0.008
+ok   3. mati: 200 dari Node, rantai hulu Rust lalu Node
+     -> HTTP 200 | upstream: 127.0.0.1:3131 200 | log: 2026-12-20T06:22:51+07:00|HEAD|200|0.008|127.0.0.1:3131|200|0.009
+ok   3. HEAD dengan Rust mati: dilayani Node (200); Rust sudah ditahan di luar oleh fail_timeout
+== 4. Rust menjawab 502 / 503 / 504: fallback; 500 dan 401: bukan fallback (palsu di port Rust)
+     -> HTTP 200 | upstream: 127.0.0.1:3132, 127.0.0.1:3131 502, 200 | log: 2026-12-20T06:23:03+07:00|GET|200|0.032|127.0.0.1:3132, 127.0.0.1:3131|502, 200|0.008, 0.024
+ok   4. Rust 502: 200 dari Node, rantai Rust lalu Node
+     -> HTTP 200 | upstream: 127.0.0.1:3132, 127.0.0.1:3131 503, 200 | log: 2026-12-20T06:23:16+07:00|GET|200|0.013|127.0.0.1:3132, 127.0.0.1:3131|503, 200|0.005, 0.007
+ok   4. Rust 503: 200 dari Node, rantai Rust lalu Node
+     -> HTTP 200 | upstream: 127.0.0.1:3132, 127.0.0.1:3131 504, 200 | log: 2026-12-20T06:23:29+07:00|GET|200|0.021|127.0.0.1:3132, 127.0.0.1:3131|504, 200|0.008, 0.013
+ok   4. Rust 504: 200 dari Node, rantai Rust lalu Node
+     -> HTTP 500 | upstream: 127.0.0.1:3132 500 | log: 2026-12-20T06:23:41+07:00|GET|500|0.005|127.0.0.1:3132|500|0.005
+ok   4. Rust 500: diteruskan apa adanya, Node tidak dipanggil
+     -> HTTP 401 | upstream: 127.0.0.1:3132 401 | log: 2026-12-20T06:23:54+07:00|GET|401|0.005|127.0.0.1:3132|401|0.006
+ok   4. Rust 401: diteruskan apa adanya, Node tidak dipanggil
+     -> HTTP 404 | upstream: 127.0.0.1:3132 404 | log: 2026-12-20T06:24:07+07:00|GET|404|0.007|127.0.0.1:3132|404|0.007
+ok   4. Rust 404: diteruskan apa adanya, Node tidak dipanggil
+== 5. Rust menggantung (timeout)
+     dengan proxy_read_timeout 300s (isi contoh Nginx apa adanya): klien menunggu 8 s dan mendapat HTTP 000 (curl -m 8)
+ok   5a. dengan pengaturan contoh (read timeout 300 s) fallback BELUM terjadi dalam 8 s (dicatat apa adanya)
+     dengan read timeout 3 s (hanya di uji): HTTP 200 setelah 3 s; hulu: 127.0.0.1:3132, 127.0.0.1:3131 504, 200
+ok   5b. mekanisme timeout: 200 dari Node, rantai Rust lalu Node
+== 6. metode tulis tidak pernah ke Rust (penghitung di sisi Rust)
+     GET     -> HTTP 200 | upstream: 127.0.0.1:3132 200
+     HEAD    -> HTTP 200 | upstream: 127.0.0.1:3132 200
+     POST    -> HTTP 401 | upstream: 127.0.0.1:3131 401
+     PUT     -> HTTP 401 | upstream: 127.0.0.1:3131 401
+     DELETE  -> HTTP 401 | upstream: 127.0.0.1:3131 401
+     OPTIONS -> HTTP 204 | upstream: 127.0.0.1:3131 204
+     PATCH   -> HTTP 405 | upstream: 127.0.0.1:3131 405
+     yang DITERIMA pelayan di port Rust: GET /api/pppoe/areas;HEAD /api/pppoe/areas;
+ok   6. Rust hanya menerima GET dan HEAD
+     sama, dengan Rust mati:
+     POST    -> HTTP 401 | upstream: 127.0.0.1:3131 401
+ok   6. POST dengan Rust mati: hanya Node dicoba, tanpa Rust
+     PUT     -> HTTP 401 | upstream: 127.0.0.1:3131 401
+ok   6. PUT dengan Rust mati: hanya Node dicoba, tanpa Rust
+     DELETE  -> HTTP 401 | upstream: 127.0.0.1:3131 401
+ok   6. DELETE dengan Rust mati: hanya Node dicoba, tanpa Rust
+     OPTIONS -> HTTP 204 | upstream: 127.0.0.1:3131 204
+ok   6. OPTIONS dengan Rust mati: hanya Node dicoba, tanpa Rust
+     PATCH   -> HTTP 405 | upstream: 127.0.0.1:3131 405
+ok   6. PATCH dengan Rust mati: hanya Node dicoba, tanpa Rust
+PM2 aplikasi tidak berubah: salfanet-cron:63:online salfanet-wa:62:online salfanet-frontend:63:online salfanet-backend:63:online
+ok   PM2 aplikasi tidak berubah
+ok   /etc/nginx tidak berubah
+lulus: 27  gagal: 0
+(dibersihkan)

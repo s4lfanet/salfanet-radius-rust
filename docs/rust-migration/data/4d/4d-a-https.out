@@ -1,0 +1,67 @@
+biner: salfanet-api 0.1.1 (fafe6b9e0582b74222db39d7efb29a4e4da7a432); sha256 ac26538055c2364abef4b505f649f852cc8659da5805d66fa4b4d923fcb68026
+PM2 aplikasi sebelum: salfanet-cron:63:online salfanet-wa:62:online salfanet-frontend:63:online salfanet-backend:63:online
+nginx: configuration file /opt/rust-staging/4d/nginx/conf/nginx.conf test is successful
+| NEXTAUTH_URL | listener Nginx | backend | cookie | HTTP | hulu (addr status) | badan (sha256 12) |
+|---|---|---|---|---|---|---|
+| https | https | node | __Secure-next-auth.session-token   | 200 | 127.0.0.1:3131 200     | c00d890775a9 |
+| https | https | node | next-auth.session-token            | 401 | 127.0.0.1:3131 401     | - |
+| https | https | node | -                                  | 401 | 127.0.0.1:3131 401     | - |
+| https | http  | node | __Secure-next-auth.session-token   | 200 | 127.0.0.1:3131 200     | c00d890775a9 |
+| https | http  | node | next-auth.session-token            | 401 | 127.0.0.1:3131 401     | - |
+| https | http  | node | -                                  | 401 | 127.0.0.1:3131 401     | - |
+| https | https | rust | __Secure-next-auth.session-token   | 200 | 127.0.0.1:3132 200     | c00d890775a9 |
+ok   (NEXTAUTH_URL https, listener https, __Secure-next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| https | https | rust | next-auth.session-token            | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL https, listener https, next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| https | https | rust | -                                  | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL https, listener https, -) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| https | http  | rust | __Secure-next-auth.session-token   | 200 | 127.0.0.1:3132 200     | c00d890775a9 |
+ok   (NEXTAUTH_URL https, listener http, __Secure-next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| https | http  | rust | next-auth.session-token            | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL https, listener http, next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| https | http  | rust | -                                  | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL https, listener http, -) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| http  | https | node | __Secure-next-auth.session-token   | 401 | 127.0.0.1:3131 401     | - |
+| http  | https | node | next-auth.session-token            | 200 | 127.0.0.1:3131 200     | c00d890775a9 |
+| http  | https | node | -                                  | 401 | 127.0.0.1:3131 401     | - |
+| http  | http  | node | __Secure-next-auth.session-token   | 401 | 127.0.0.1:3131 401     | - |
+| http  | http  | node | next-auth.session-token            | 200 | 127.0.0.1:3131 200     | c00d890775a9 |
+| http  | http  | node | -                                  | 401 | 127.0.0.1:3131 401     | - |
+| http  | https | rust | __Secure-next-auth.session-token   | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL http, listener https, __Secure-next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| http  | https | rust | next-auth.session-token            | 200 | 127.0.0.1:3132 200     | c00d890775a9 |
+ok   (NEXTAUTH_URL http, listener https, next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| http  | https | rust | -                                  | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL http, listener https, -) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| http  | http  | rust | __Secure-next-auth.session-token   | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL http, listener http, __Secure-next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| http  | http  | rust | next-auth.session-token            | 200 | 127.0.0.1:3132 200     | c00d890775a9 |
+ok   (NEXTAUTH_URL http, listener http, next-auth.session-token) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+| http  | http  | rust | -                                  | 401 | 127.0.0.1:3132 401     | - |
+ok   (NEXTAUTH_URL http, listener http, -) Rust lewat Nginx: hulu pertama adalah Rust (:3132)
+
+ok   (NEXTAUTH_URL https, listener https, __Secure-next-auth.session-token) Node dan Rust sama: 200
+ok   (NEXTAUTH_URL https, listener https, next-auth.session-token) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL https, listener https, -) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL https, listener http, __Secure-next-auth.session-token) Node dan Rust sama: 200
+ok   (NEXTAUTH_URL https, listener http, next-auth.session-token) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL https, listener http, -) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL http, listener https, __Secure-next-auth.session-token) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL http, listener https, next-auth.session-token) Node dan Rust sama: 200
+ok   (NEXTAUTH_URL http, listener https, -) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL http, listener http, __Secure-next-auth.session-token) Node dan Rust sama: 401
+ok   (NEXTAUTH_URL http, listener http, next-auth.session-token) Node dan Rust sama: 200
+ok   (NEXTAUTH_URL http, listener http, -) Node dan Rust sama: 401
+ok   NEXTAUTH_URL https, listener https: cookie __Secure- diterima Rust (200)
+ok   NEXTAUTH_URL https, listener https: cookie tanpa awalan ditolak Rust dengan 401 (bukan 500)
+ok   NEXTAUTH_URL http, listener http: cookie tanpa awalan diterima Rust (200)
+ok   NEXTAUTH_URL http, listener http: cookie __Secure- ditolak Rust dengan 401 (bukan 500)
+ok   tanpa cookie: Rust 401 di semua konfigurasi
+TLS yang dipakai: New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384; Protocol : TLSv1.2;
+badan 401 (Rust): {"success":false,"error":"Unauthorized"}
+PM2 aplikasi sesudah: salfanet-cron:63:online salfanet-wa:62:online salfanet-frontend:63:online salfanet-backend:63:online
+ok   PM2 aplikasi tidak berubah
+ok   /etc/nginx tidak berubah
+ok   master Nginx aplikasi sama
+lulus: 32  gagal: 0
+(dibersihkan)
