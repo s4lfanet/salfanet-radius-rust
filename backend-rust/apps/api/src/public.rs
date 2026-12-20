@@ -114,3 +114,23 @@ pub async fn settings_company(State(state): State<Arc<AppState>>) -> Response {
         }
     }
 }
+
+static STARTED: std::sync::LazyLock<std::time::Instant> =
+    std::sync::LazyLock::new(std::time::Instant::now);
+
+/// Starts the uptime clock; called when the router is built.
+pub fn mark_started() {
+    std::sync::LazyLock::force(&STARTED);
+}
+
+/// `GET /api/health`: the legacy route answers for the app; this one for the
+/// Rust binary, so `version` is the binary's.
+pub async fn health() -> Json<serde_json::Value> {
+    Json(json!({
+        "name": "Salfanet Radius API",
+        "version": env!("CARGO_PKG_VERSION"),
+        "status": "ok",
+        "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        "uptimeSeconds": STARTED.elapsed().as_secs_f64().round() as u64,
+    }))
+}

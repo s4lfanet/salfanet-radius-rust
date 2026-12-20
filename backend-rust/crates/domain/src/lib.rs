@@ -17,5 +17,6 @@ mod json;
 mod online;
 pub mod overview;
 pub mod period;
+pub mod qris;
 pub mod role_templates;
 pub mod routers;

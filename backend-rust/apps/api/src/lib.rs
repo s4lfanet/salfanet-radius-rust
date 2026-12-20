@@ -8,6 +8,7 @@ mod areas;
 mod body;
 pub mod cache;
 mod error;
+mod gateway;
 mod installers;
 mod internal;
 mod login;
@@ -124,6 +125,11 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(login::pre_login),
         )
         .route("/api/public/apk-releases", get(apk::apk_releases))
+        .route("/api/health", get(public::health))
+        .route(
+            "/api/payment-gateway/qris-mandiri/unmatched",
+            get(gateway::qris_unmatched),
+        )
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(
@@ -143,6 +149,7 @@ fn api_routes() -> Router<Arc<AppState>> {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
+    public::mark_started();
     let internal = Router::new()
         .route("/health", get(internal::health))
         .route("/ready", get(internal::ready))
