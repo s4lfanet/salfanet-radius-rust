@@ -23,3 +23,11 @@ Frontend dari repo Node (`frontend/`), seed dari repo Node (`backend/prisma/seed
 - Frontend dan Rust harus memakai `NEXTAUTH_SECRET` yang sama, kalau tidak Rust menolak cookie sesi (401).
 - Belum diuji: 2FA, tulis selain login, beban. Tidak ada klaim kinerja.
 - `lastLogin` ditulis dengan jam UTC (`now_utc_ms`); Node memakai `nowWIB()`. Selisih belum dibandingkan.
+
+## `GET /api/public/apk-releases` (ditambahkan)
+Sumber unggahan saja: berkas di `$SALFANET_APP_DIR/frontend/public/downloads`, catatan unggahan di `$SALFANET_APK_DIR/releases.json` (bawaan `/var/data/salfanet/apk`). Versi dibaca dari `AndroidManifest.xml` di dalam APK.
+- Diuji pada APK asli (`salfanet-admin` arm64 dari rilis `apk-latest`): Rust `versionCode 2124`, `versionName 2.0.24`; pembacaan Node (`apk-meta.ts`) pada berkas yang sama: 2124 / 2.0.24. Sama.
+- Bila sumber GitHub aktif, Node bertanya ke GitHub dulu; Rust tidak, dan selalu memakai APK unggahan (perilaku Node ketika GitHub tidak terjangkau). `source` selalu `upload`.
+- `?v=` pada `url` untuk berkas tanpa catatan unggahan memakai hash ukuran+mtime; angka mtime bisa beda di digit terakhir dari Node, jadi id-nya bisa lain (fungsinya hanya pemecah cache).
+- Unggah APK (`POST`) belum ada di Rust.
+- `rust-run.sh` sekarang meneruskan `SALFANET_APP_DIR` dan `SALFANET_APK_DIR`; tanpa itu Rust mencari di `/var/www/salfanet-radius`.

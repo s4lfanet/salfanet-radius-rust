@@ -48,6 +48,7 @@ JWT_SECRET=$(secret)
 AGENT_JWT_SECRET=$(secret)
 NEXTAUTH_URL="$PUBLIC_URL"
 RUST_BACKEND_PORT=3002
+SALFANET_APP_DIR=$WEB_DIR
 EOT
 
 # 4. Frontend (Next.js standalone), dibangun dari akar workspace

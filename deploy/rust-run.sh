@@ -13,7 +13,7 @@ APP_DIR="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BIN="${RUST_BACKEND_BIN:-${RUST_BACKEND_DIR:-$APP_DIR/backend-rust/bin}/salfanet-api}"
 
 for key in DATABASE_URL NEXTAUTH_SECRET NEXTAUTH_URL JWT_SECRET AGENT_JWT_SECRET REDIS_HOST REDIS_PORT \
-           NEXT_PUBLIC_TIMEZONE RADIUS_SERVER_IP VPS_IP RUST_BACKEND_PORT; do
+           NEXT_PUBLIC_TIMEZONE RADIUS_SERVER_IP VPS_IP RUST_BACKEND_PORT SALFANET_APP_DIR SALFANET_APK_DIR; do
   [ -n "${!key:-}" ] && continue
   for f in backend/.env frontend/.env; do
     v=$(sed -n "s/^${key}=//p" "$APP_DIR/$f" 2>/dev/null | tail -1 | tr -d '"' | tr -d "'" | tr -d '\r')
