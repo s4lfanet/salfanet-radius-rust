@@ -462,3 +462,27 @@ pub async fn backup_history(
         })?;
     Ok(Json(json!({ "success": true, "history": history })))
 }
+
+/// `GET /api/admin/ont-removal-tasks/assignees`
+pub async fn ont_removal_assignees(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    require(&state, &headers, &["customers.view"]).await?;
+    let assignees = salfanet_domain::people::ont_removal_assignees(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(json!(assignees)))
+}
+
+/// `GET /api/collector/setoran/collectors`
+pub async fn setoran_collectors(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    require(&state, &headers, &["invoices.edit", "keuangan.edit"]).await?;
+    let collectors = salfanet_domain::people::active_collectors(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(json!({ "collectors": collectors })))
+}

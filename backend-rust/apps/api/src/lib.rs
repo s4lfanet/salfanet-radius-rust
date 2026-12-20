@@ -124,6 +124,14 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/pppoe/users/filter-options",
             get(admin::customer_filter_options),
         )
+        .route(
+            "/api/admin/ont-removal-tasks/assignees",
+            get(admin::ont_removal_assignees),
+        )
+        .route(
+            "/api/collector/setoran/collectors",
+            get(admin::setoran_collectors),
+        )
         .route("/api/network/incidents", get(admin::network_incidents))
         .route("/api/backup/history", get(admin::backup_history))
         .route("/api/permissions", get(admin::permissions))
