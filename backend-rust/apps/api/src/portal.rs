@@ -290,7 +290,7 @@ struct Scope {
 }
 
 /// `parseRouterIds`: the strings in a JSON array, without the empty ones.
-fn router_ids(raw: Option<String>) -> Vec<String> {
+pub(crate) fn router_ids(raw: Option<String>) -> Vec<String> {
     let Some(Value::Array(items)) = raw.and_then(|r| serde_json::from_str(&r).ok()) else {
         return Vec::new();
     };

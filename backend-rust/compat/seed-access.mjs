@@ -23,6 +23,15 @@ export async function seedAccess(prisma) {
     ].map(([id, role, key]) => ({ id, role, permissionId: `pa_${key}` })),
   });
 
+  // Collectors for /api/collector/list: one with an area and routers (one of them gone), one without a scope, one inactive.
+  await prisma.adminUser.createMany({
+    data: [
+      { id: 'col_scope', username: 'col_scope', password: 'unused', name: 'Zulkifli “✓”', email: 'z@example.invalid', phone: '62811', role: 'COLLECTOR', areaId: 'area_b', collectorRouterIds: ['nas_2', 'nas_ghost', 'nas_1', '', 4], lastLogin: at(9), createdAt: at(4), updatedAt: at(5) },
+      { id: 'col_plain', username: 'col_plain', password: 'unused', name: 'alpha', role: 'COLLECTOR', createdAt: at(3), updatedAt: at(3) },
+      { id: 'col_off', username: 'col_off', password: 'unused', name: 'Budi', role: 'COLLECTOR', isActive: false, createdAt: at(2), updatedAt: at(2) },
+    ],
+  });
+
   const plan = { costPrice: 1000, speed: '2M/2M', validityValue: 1, validityUnit: 'DAYS' };
   await prisma.hotspotProfile.createMany({
     data: [
