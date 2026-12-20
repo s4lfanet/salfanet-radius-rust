@@ -1,25 +1,25 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung otomatis dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. Data per rute: [`data/36-cakupan/rute-node.csv`](data/36-cakupan/rute-node.csv) (path, metode, jumlah baris, klien pemakai, status Rust).
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 20 Des 2026 (sore)** setelah PR #17, #18, #19 dan #23: 11 rute bertambah lengkap (status di CSV diubah menurut rute yang kini ada di `lib.rs`; angka lain tidak dihitung ulang dari kode Node). Data per rute: [`data/36-cakupan/rute-node.csv`](data/36-cakupan/rute-node.csv) (path, metode, jumlah baris, klien pemakai, status Rust).
 
 ## Jawaban singkat
-**Belum.** Rust melayani sekitar 3,5% rute Node dan jauh di bawah itu dari sisi kode. Masih banyak kode Node yang tidak ada di Rust sama sekali. Untuk panel yang hidup tanpa Node di backend, hampir semua halaman akan 404.
+**Belum.** Rust melayani sekitar 5,4% rute Node dan jauh di bawah itu dari sisi kode. Masih banyak kode Node yang tidak ada di Rust sama sekali. Untuk panel yang hidup tanpa Node di backend, hampir semua halaman akan 404.
 
 ## Angka
 | Ukuran | Nilai |
 |---|---|
 | Rute API Node (`route.ts`) | 570 (855 pasangan metode) |
-| Status Rust: lengkap / sebagian / belum | **20 / 10 / 540** |
+| Status Rust: lengkap / sebagian / belum | **31 / 10 / 529** |
 | Rute yang dipanggil klien (frontend atau APK, terdeteksi dari string `/api/...`) | 498 |
-| Dari rute terpakai itu, sudah lengkap di Rust | 18 |
-| Baris kode rute Node | 79.622 (yang lengkap di Rust: 2.109, sekitar 2,6%) |
+| Dari rute terpakai itu, sudah lengkap di Rust | 27 |
+| Baris kode rute Node | 79.622 (yang lengkap di Rust: 3.061, sekitar 3,8%) |
 | Kode server Node di luar rute (`backend/src/server`, `backend/src/lib`) | 30.959 + 13.220 baris |
 | Proses terpisah | `cron-runner.ts` (599 baris), `wa-service.js` (456 baris) |
 
 Pemakai klien: frontend 452 rute, admin_app 248, collector_app 49, customer_app 37, technician_app 32, agent_app 24. Deteksi memakai pencocokan string `/api/...` pada kode frontend dan Dart; rute yang dipanggil lewat string yang dirakit di luar pola itu bisa terlewat, dan 42 string tidak cocok dengan rute mana pun (sebagian milik NextAuth: `/api/auth/*`, milik frontend). Angka ini perkiraan, bukan bukti.
 
 ## Cakupan per grup (rute | dipakai klien | di Rust)
-`admin` 104 | 93 | 4 · `network` 67 | 50 | 1 · `customer` 37 | 33 | 0 · `pppoe` 34 | 29 | 6 · `genieacs` 29 | 25 | 0 · `settings` 27 | 25 | 1 · `collector` 24 | 24 | 0 · `technician` 23 | 22 | 0 · `hotspot` 22 | 19 | 1 · `agent` 19 | 17 | 0 · `olt` 18 | 18 | 0 · `whatsapp` 14 | 13 | 0 · `freeradius` 12 | 12 | 0 · `push` 12 | 12 | 0 · `public` 9 | 8 | 4 · `invoices` 9 | 8 | 2 · `backup` 9 | 9 | 0 · `telegram` 8 | 6 | 0 · `keuangan` 7 | 5 | 0 · `payment` 7 | 5 | 0 · `tickets` 7 | 7 | 0 · `cron` 6 | 4 | 0 · `dashboard` 6 | 5 | 5 · `payment-gateway` 5 | 5 | 1 · `sessions`, `attendance`, `upload`, `tracking`: 4–5 tiap grup, 0 di Rust · sisanya kecil.
+`admin` 104 | 93 | 8 · `network` 67 | 50 | 1 · `customer` 37 | 33 | 0 · `pppoe` 34 | 29 | 7 · `genieacs` 29 | 25 | 0 · `settings` 27 | 25 | 1 · `collector` 24 | 24 | 0 · `technician` 23 | 22 | 0 · `hotspot` 22 | 19 | 1 · `agent` 19 | 17 | 0 · `olt` 18 | 18 | 0 · `whatsapp` 14 | 13 | 0 · `freeradius` 12 | 12 | 0 · `push` 12 | 12 | 0 · dan 36 grup kecil lain (lihat CSV)
 
 ## Yang bukan rute HTTP, dan tidak ada di Rust
 Dari dependensi `backend/package.json` dan struktur kode:
@@ -30,7 +30,7 @@ Dari dependensi `backend/package.json` dan struktur kode:
 - **Notifikasi:** Firebase push (`firebase-admin`), Web Push (`web-push`), Telegram, email (`nodemailer`).
 - **Laporan dan berkas:** PDF (`jspdf`, `pdfkit`), Excel (`exceljs`, `xlsx`), gambar (`sharp`), kode QR, unggah berkas, backup.
 - **Autentikasi:** 2FA (`otpauth`), sesi NextAuth, JWT untuk agen/teknisi/kolektor/pelanggan (token di Rust baru memverifikasi cookie sesi admin; login admin tanpa 2FA).
-- **Update web** (`/api/admin/system/changelog`): sengaja belum dimigrasi (lihat langkah 0).
+- **Update web** (`/api/admin/system/changelog`, `info`): ada di Rust sejak #19 (membaca rilis `rust-edge`, bukan git), belum teruji di VM; frontend belum ikut ter-update otomatis oleh tombol itu (`deploy/update-vm.sh` melakukannya secara manual).
 
 ## Batas pasti "tanpa Node"
 Frontend (`frontend/`) adalah Next.js dengan NextAuth dan SSR, jadi proses frontend tetap berjalan di runtime Node. Keputusan pemilik: frontend dan APK tidak berubah. "Tanpa Node" berarti **tanpa backend Node**, bukan tanpa Node sama sekali di server.
