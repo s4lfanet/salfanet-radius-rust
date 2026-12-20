@@ -39,11 +39,12 @@ fi
 say "Frontend"
 want=$(tr -d '[:space:]' < "$RUST_DIR/legacy-ref.txt")
 printf '%s' "$want" | grep -Eq '^[0-9a-f]{40}$' || fail "legacy-ref.txt bukan SHA 40 karakter"
-have=$(tr -d '[:space:]' < "$WEB_DIR/.salfanet-web-ref" 2>/dev/null || true)
-[ -f "$WEB_DIR/.salfanet-web-installed" ] || fail "$WEB_DIR bukan hasil install-frontend-rust.sh"
-[ -f "$WEB_DIR/frontend/.env" ] || fail "$WEB_DIR/frontend/.env tidak ada"
+# Pemasangan dari versi pemasang yang lebih lama tidak menulis penanda; cukup folder frontend yang utuh.
+have=""; [ -f "$WEB_DIR/.salfanet-web-ref" ] && have=$(tr -d '[:space:]' < "$WEB_DIR/.salfanet-web-ref")
+[ -f "$WEB_DIR/frontend/.env" ] || fail "$WEB_DIR/frontend/.env tidak ada (bukan pemasangan frontend Rust?)"
+[ -f "$WEB_DIR/frontend/.next/standalone/frontend/server.js" ] || fail "$WEB_DIR belum berisi build frontend"
 if [ "$have" = "$want" ]; then echo "frontend sudah di ${want:0:7}; tidak ada yang dibangun"; echo; echo "Selesai."; exit 0; fi
-echo "frontend: ${have:0:7} -> ${want:0:7}"
+echo "frontend: ${have:+${have:0:7}}${have:-(tidak tercatat)} -> ${want:0:7}"
 
 command -v pnpm >/dev/null && command -v pm2 >/dev/null || fail "pnpm dan pm2 harus terpasang"
 NEW="$WEB_DIR.new"; PREV="$WEB_DIR.prev"
