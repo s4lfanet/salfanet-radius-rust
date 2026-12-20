@@ -17,6 +17,7 @@ mod public;
 mod query;
 pub mod rate_limit;
 mod system;
+mod totp;
 
 use std::{sync::Arc, time::Duration};
 
@@ -149,6 +150,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route("/api/admin/payment-proofs", get(admin::payment_proofs))
         .route("/api/admin/suspend-requests", get(admin::suspend_requests))
         .route("/api/admin/auth/verify", axum::routing::post(login::verify))
+        .route(
+            "/api/admin/auth/verify-2fa",
+            axum::routing::post(login::verify_2fa),
+        )
         .route(
             "/api/admin/auth/pre-login",
             axum::routing::post(login::pre_login),

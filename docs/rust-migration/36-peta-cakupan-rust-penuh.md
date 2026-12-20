@@ -1,6 +1,6 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 20 Des 2026 (sore)** setelah PR #17, #18, #19 dan #23: 11 rute bertambah lengkap (status di CSV diubah menurut rute yang kini ada di `lib.rs`; angka lain tidak dihitung ulang dari kode Node). Data per rute: [`data/36-cakupan/rute-node.csv`](data/36-cakupan/rute-node.csv) (path, metode, jumlah baris, klien pemakai, status Rust).
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 20 Des 2026 (malam, PR 2FA)**: `POST /api/admin/auth/verify-2fa` kini ada di Rust, dan `pre-login` untuk akun 2FA tidak lagi ditolak (menerbitkan token di `admin_two_factor_pending`); rute dari PR #24 dan #25 belum dihitung ke angka di bawah (sekitar 35 lengkap). **Sebelumnya (sore)** setelah PR #17, #18, #19 dan #23: 11 rute bertambah lengkap (status di CSV diubah menurut rute yang kini ada di `lib.rs`; angka lain tidak dihitung ulang dari kode Node). Data per rute: [`data/36-cakupan/rute-node.csv`](data/36-cakupan/rute-node.csv) (path, metode, jumlah baris, klien pemakai, status Rust).
 
 ## Jawaban singkat
 **Belum.** Rust melayani sekitar 5,4% rute Node dan jauh di bawah itu dari sisi kode. Masih banyak kode Node yang tidak ada di Rust sama sekali. Untuk panel yang hidup tanpa Node di backend, hampir semua halaman akan 404.
@@ -38,7 +38,7 @@ Frontend (`frontend/`) adalah Next.js dengan NextAuth dan SSR, jadi proses front
 ## Urutan yang disarankan (berdasarkan risiko, bukan ukuran)
 0. **Pembaruan dari GitHub untuk instalasi Rust** (permintaan pemilik agar commit terbaru bisa langsung diuji di VM): padanan `/api/admin/system/changelog` untuk repo ini: cek commit baru di `main`, pasang biner terbaru dengan sha256, restart dengan rollback. Perlu rilis bergulir per commit dari CI.
 1. **Baca saja, tanpa efek samping:** dashboard, daftar (pelanggan, invoice, paket, router, tiket), pengaturan, laporan tampilan. Dibandingkan byte-per-byte dengan Node pada database yang sama (metode doc 33).
-2. **Autentikasi lengkap:** 2FA (`verify-2fa`), token agen/teknisi/kolektor/pelanggan, hak akses. Semua rute lain bergantung padanya.
+2. **Autentikasi lengkap:** 2FA (`verify-2fa`, kini ada di Rust, PR 2FA; menunggu uji bandingnya hijau di CI), token agen/teknisi/kolektor/pelanggan, hak akses. Semua rute lain bergantung padanya.
 3. **Tulis sederhana** (CRUD data master, tiket, catatan) dengan uji tulis di database uji.
 4. **Pelanggan:** aplikasi pelanggan (37 rute), pembayaran manual, bukti bayar.
 5. **Pembayaran:** invoice, webhook gateway, penyelesaian atomik. Hanya setelah ada uji sandbox gateway dan penanganan ganda (idempotensi). Lihat juga PR R-02 di repo Node.
