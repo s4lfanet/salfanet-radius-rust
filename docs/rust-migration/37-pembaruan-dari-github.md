@@ -23,5 +23,12 @@ Frontend, database, Nginx, FreeRADIUS, MikroTik, produksi Node.
 - **Belum diuji:** dengan PM2 asli, dengan unduhan dari GitHub, dan di VM. Rilis `rust-edge` pertama baru ada setelah PR ini di-merge dan CI di `main` selesai; uji pertama di VM sekaligus menguji unduhan nyata.
 - Frontend tidak ikut diperbarui. Bila `legacy-ref.txt` berubah, frontend di VM perlu dibangun ulang dengan cara yang sama seperti pemasangan (belum diotomatiskan).
 
+## Halaman "Informasi Sistem" (panel)
+Rute `GET /api/admin/system/info`, `GET /api/admin/system/changelog` (`?action=status` untuk polling) dan `POST /api/admin/system/changelog` (`{"action":"update"}`) kini ada di Rust dan memakai bentuk JSON yang sama dengan rute Node, jadi halaman yang sudah ada langsung bekerja.
+- Versi terpasang = commit di biner itu sendiri; versi tersedia dan "ada pembaruan" = `rust-update.sh check`; daftar commit = perbandingan GitHub (`api.github.com/.../compare`).
+- Tombol "Update Sekarang" memulai `rust-update.sh apply` terlepas dari proses API (diwariskan ke init), karena skrip me-restart API itu sendiri. Progres dibaca dari `/var/lib/salfanet-rust-update/status.json`; log di `/tmp/salfanet-rust-update.log`.
+- Izin: `settings.view` + SUPER_ADMIN untuk info, `settings.view` untuk changelog, `settings.edit` untuk memulai update (sama seperti Node).
+- **Belum diuji di VM.** Hanya dikompilasi, tes unit untuk pembaca pesan, dan pemisahan proses diuji di sandbox. Yang belum otomatis: frontend (Next.js) tidak ikut diperbarui oleh tombol ini.
+
 ## Langkah berikutnya
 Tombol "Cek pembaruan" di panel (padanan `/api/admin/system/changelog`) dengan pemanggil ke skrip ini, dikerjakan sebagai PR terpisah setelah skrip ini terbukti di VM.
