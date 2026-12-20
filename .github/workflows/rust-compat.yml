@@ -1,0 +1,158 @@
+name: Rust compat (Node vs Rust, MySQL 8)
+
+# Menjalankan backend Node (repo lama, pada SHA di legacy-ref.txt) dan backend Rust berdampingan pada MySQL 8 sungguhan,
+# lalu membandingkan jawabannya: `compat/diff.mjs` (semua endpoint x semua peran, satu database) dan
+# `compat/public-diff.mjs` (rute publik, dua salinan database, termasuk kasus gagal dan kontrol negatif).
+# Ini menggantikan uji manual di VM untuk rute baca. Semua data sintetis (generate.mjs); tidak ada rahasia nyata,
+# database dibuat di service container yang hilang setelah job. Tidak ada yang dipasang atau diterbitkan.
+on:
+  pull_request:
+    paths:
+      - 'backend-rust/**'
+      - 'legacy-ref.txt'
+      - '.github/workflows/rust-compat.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend-rust/**'
+      - 'legacy-ref.txt'
+      - '.github/workflows/rust-compat.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  LEGACY_REPO: s4lfanet/salfanet-radius
+  LEGACY_DIR: legacy
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DATABASE_URL: mysql://root@127.0.0.1:3306/mysql
+      COMPAT_FIXTURES: ${{ github.workspace }}/../compat-fixtures.json
+      MARIADB_CLIENT: mysql
+      MARIADB_DUMP: mysqldump
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Pinned Node commit
+        id: legacy
+        run: |
+          ref=$(tr -d ' \r\n' < legacy-ref.txt)
+          printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::legacy-ref.txt is not a 40-char SHA"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Node repository (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LEGACY_REPO }}
+          ref: ${{ steps.legacy.outputs.ref }}
+          path: legacy
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.21.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rust
+          key: compat
+
+      - name: Build the Rust API (release, glibc)
+        working-directory: backend-rust
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p salfanet-api
+
+      - name: Fixtures and the database (generate.mjs)
+        working-directory: backend-rust/compat
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          node generate.mjs
+          node -e 'const f=require(process.env.COMPAT_FIXTURES);console.log("database:",f.database)'
+
+      - name: Build the Node backend (standalone)
+        working-directory: legacy
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm install --frozen-lockfile --filter ./backend...
+          cd backend
+          export DATABASE_URL="mysql://root@127.0.0.1:3306/$(node -p 'require(process.env.COMPAT_FIXTURES).database')"
+          pnpm exec prisma generate --schema prisma/schema.prisma
+          pnpm build
+
+      - name: Helpers
+        run: |
+          cat > "$RUNNER_TEMP/stack.sh" <<'EOS'
+          # Dipakai oleh langkah-langkah di bawah (source).
+          fx() { node -p "require(process.env.COMPAT_FIXTURES).$1"; }
+          dburl() { echo "mysql://root@127.0.0.1:3306/$1"; }
+          start_node() { # <db> <port>
+            ( cd legacy/backend && DATABASE_URL=$(dburl "$1") NEXTAUTH_URL="http://127.0.0.1:$2" NEXTAUTH_SECRET=$(fx secrets.nextauth) \
+                JWT_SECRET=$(fx secrets.portal) AGENT_JWT_SECRET=$(fx secrets.agent) RADIUS_SERVER_IP=10.9.8.7 NODE_ENV=production \
+                CRON_SECRET=compat-ci REDIS_HOST=127.0.0.1 REDIS_PORT=6399 HOSTNAME=127.0.0.1 PORT=$2 \
+                setsid nohup node .next/standalone/backend/server.js >"$RUNNER_TEMP/node-$2.log" 2>&1 < /dev/null & )
+            for i in $(seq 1 60); do curl -s -o /dev/null -m 2 "http://127.0.0.1:$2/api/auth/session" && return 0; sleep 1; done
+            echo "Node did not start on $2"; tail -30 "$RUNNER_TEMP/node-$2.log"; return 1
+          }
+          start_rust() { # <db> <port>
+            ( DATABASE_URL=$(dburl "$1") NEXTAUTH_URL="http://127.0.0.1:$2" NEXTAUTH_SECRET=$(fx secrets.nextauth) \
+                JWT_SECRET=$(fx secrets.portal) AGENT_JWT_SECRET=$(fx secrets.agent) RADIUS_SERVER_IP=10.9.8.7 \
+                REDIS_HOST=127.0.0.1 REDIS_PORT=6399 RUST_API_BIND=127.0.0.1:$2 \
+                setsid nohup backend-rust/target/release/salfanet-api >"$RUNNER_TEMP/rust-$2.log" 2>&1 < /dev/null & )
+            for i in $(seq 1 30); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$2/health" && return 0; sleep 1; done
+            echo "Rust did not start on $2"; tail -30 "$RUNNER_TEMP/rust-$2.log"; return 1
+          }
+          stop_all() { pkill -f '.next/standalone/backend/server.js' || true; pkill -f 'release/salfanet-api' || true; sleep 2; }
+          EOS
+
+      - name: "diff.mjs: every endpoint, every role, one database"
+        run: |
+          . "$RUNNER_TEMP/stack.sh"
+          DB=$(fx database)
+          start_node "$DB" 3001
+          start_rust "$DB" 3002
+          (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node diff.mjs) | tee "$RUNNER_TEMP/diff.txt" | tail -40
+          stop_all
+
+      - name: "public-diff.mjs: public routes, two databases"
+        run: |
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node public-diff.mjs) | tee "$RUNNER_TEMP/public-diff.txt" | tail -60
+          stop_all
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          for f in "$RUNNER_TEMP"/node-*.log "$RUNNER_TEMP"/rust-*.log; do echo "=== $f"; tail -40 "$f" 2>/dev/null; done
