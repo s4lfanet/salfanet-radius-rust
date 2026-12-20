@@ -118,6 +118,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         // the proxy must not forward them here.
         .route("/api/pppoe/users/{id}", get(admin::customer))
         .route("/api/admin/auth/verify", axum::routing::post(login::verify))
+        .route(
+            "/api/admin/auth/pre-login",
+            axum::routing::post(login::pre_login),
+        )
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(

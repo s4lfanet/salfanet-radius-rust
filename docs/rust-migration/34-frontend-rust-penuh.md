@@ -1,0 +1,25 @@
+# 34 — Frontend + backend Rust penuh (tanpa Node)
+
+Diuji di VM dev (Ubuntu 22.04, 4 core, 4 GB), instalasi bersih, 2026-12-20.
+
+## Susunan
+Nginx :80 → `/api/auth/*` ke frontend (NextAuth) :3000, `/api/*` ke Rust :3002, sisanya ke frontend.
+Frontend dari repo Node (`frontend/`), seed dari repo Node (`backend/prisma/seeds/seed-all.ts`). Pemasang: `deploy/install-frontend-rust.sh`.
+
+## Yang ditambahkan
+`POST /api/admin/auth/pre-login` dan `POST /api/admin/auth/verify` di Rust (`apps/api/src/login.rs`): panggilan NextAuth `authorize()`. Perilaku sama dengan Node: 400 kosong, 401 salah/tidak aktif, 403 + `requires2FA` bila 2FA aktif, 429 setelah 10 per 15 menit, 200 `{id,username,email,name,role}`. Menulis `lastLogin` dan satu baris `activity_logs` (LOGIN).
+
+## Hasil uji (sebelum/sesudah)
+| Cek | Hasil |
+|---|---|
+| `/admin/login` lewat Nginx | 200 |
+| Login `superadmin` lewat NextAuth | sesi terbentuk |
+| `/api/pppoe/areas`, `/api/pppoe/profiles`, `/api/dashboard/stats` dengan sesi | 200 |
+| `/api/customers` | 404 (belum ada di Rust) |
+
+## Batas yang jujur
+- Rust baru punya sekitar 20 endpoint (Node: 570 berkas rute). Selain yang tercatat di doc 02 (fase selesai), halaman panel akan 404.
+- `verify-2fa` belum ada: `pre-login` menolak akun 2FA (403, pesan jelas), `verify` memberi 403 `requires2FA` seperti Node. Akun 2FA tidak bisa masuk.
+- Frontend dan Rust harus memakai `NEXTAUTH_SECRET` yang sama, kalau tidak Rust menolak cookie sesi (401).
+- Belum diuji: 2FA, tulis selain login, beban. Tidak ada klaim kinerja.
+- `lastLogin` ditulis dengan jam UTC (`now_utc_ms`); Node memakai `nowWIB()`. Selisih belum dibandingkan.

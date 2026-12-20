@@ -40,11 +40,35 @@ fn invalid() -> Response {
 }
 
 pub async fn verify(
+    state: State<Arc<AppState>>,
+    peer: ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    uri: Uri,
+    bytes: Bytes,
+) -> Response {
+    handle(state, peer, headers, uri, bytes, false).await
+}
+
+/// `POST /api/admin/auth/pre-login`: the login page checks the credentials
+/// here before it calls NextAuth. No 2FA token is issued: the second step
+/// (`verify-2fa`) is not in Rust, so such an account is refused plainly.
+pub async fn pre_login(
+    state: State<Arc<AppState>>,
+    peer: ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    uri: Uri,
+    bytes: Bytes,
+) -> Response {
+    handle(state, peer, headers, uri, bytes, true).await
+}
+
+async fn handle(
     State(state): State<Arc<AppState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     uri: Uri,
     bytes: Bytes,
+    pre: bool,
 ) -> Response {
     if state.limiter.limited(
         &headers,
@@ -114,6 +138,12 @@ pub async fn verify(
     }
     let two_factor = row.try_get::<bool, _>("twoFactorEnabled").unwrap_or(false)
         && get("twoFactorSecret").is_some_and(|s| !s.is_empty());
+    if two_factor && pre {
+        return reply(
+            StatusCode::FORBIDDEN,
+            json!({ "error": "Akun dengan 2FA belum didukung oleh backend Rust" }),
+        );
+    }
     if two_factor {
         return reply(
             StatusCode::FORBIDDEN,
@@ -121,6 +151,9 @@ pub async fn verify(
         );
     }
 
+    if pre {
+        return Json(json!({ "requires2FA": false })).into_response();
+    }
     if let Err(error) = sqlx::query("UPDATE admin_users SET lastLogin = ? WHERE id = ?")
         .bind(now_utc_ms())
         .bind(&id)
