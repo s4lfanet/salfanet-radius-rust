@@ -10,7 +10,7 @@
 import './guard.mjs';
 import { readFileSync } from 'node:fs';
 import bcrypt from 'bcryptjs';
-import { TOTP } from 'otpauth';
+import { Secret, TOTP } from 'otpauth';
 import { PrismaClient } from '@prisma/client';
 
 const fixtures = JSON.parse(readFileSync(process.env.COMPAT_FIXTURES, 'utf8'));
@@ -20,8 +20,10 @@ const url = new URL(process.env.DATABASE_URL);
 url.pathname = `/${fixtures.database}`;
 const prisma = new PrismaClient({ datasourceUrl: url.href });
 
-const PASSWORD = 'Pass-123-ok';
-const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+// Made up for this run: nothing key-shaped is kept in the repository.
+import { randomBytes } from 'node:crypto';
+const PASSWORD = `pw-${randomBytes(9).toString('hex')}`;
+const SECRET = new Secret({ size: 20 }).base32;
 const totp = new TOTP({ secret: SECRET, algorithm: 'SHA1', digits: 6, period: 30 });
 const codeAt = (stepOffset) => totp.generate({ timestamp: Date.now() + stepOffset * 30_000 });
 

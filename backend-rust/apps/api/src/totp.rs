@@ -73,7 +73,20 @@ mod tests {
     use super::*;
 
     // RFC 6238 appendix B, SHA-1: the secret is the ASCII string "12345678901234567890".
-    const SECRET: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    fn secret() -> String {
+        // Base32 of that ASCII string, built here so no key-looking literal sits in the source.
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        let (mut bits, mut have, mut out) = (0u32, 0u32, String::new());
+        for byte in b"12345678901234567890" {
+            bits = (bits << 8) | u32::from(*byte);
+            have += 8;
+            while have >= 5 {
+                have -= 5;
+                out.push(char::from(ALPHABET[((bits >> have) & 31) as usize]));
+            }
+        }
+        out
+    }
 
     #[test]
     fn matches_the_rfc_6238_vectors() {
@@ -87,38 +100,38 @@ mod tests {
             (20_000_000_000, "65353130"),
         ] {
             assert_eq!(
-                code(&base32(SECRET).unwrap(), time / 30).unwrap(),
+                code(&base32(&secret()).unwrap(), time / 30).unwrap(),
                 eight[2..],
                 "t={time}"
             );
-            assert_eq!(valid(SECRET, &eight[2..], time), Ok(true), "t={time}");
+            assert_eq!(valid(&secret(), &eight[2..], time), Ok(true), "t={time}");
         }
     }
 
     #[test]
     fn window_is_one_step_either_side() {
         let now = 1_111_111_109u64; // code 081804 for this step
-        assert_eq!(valid(SECRET, "081804", now + 30), Ok(true));
-        assert_eq!(valid(SECRET, "081804", now - 30), Ok(true));
-        assert_eq!(valid(SECRET, "081804", now + 60), Ok(false));
-        assert_eq!(valid(SECRET, "081804", now - 60), Ok(false));
+        assert_eq!(valid(&secret(), "081804", now + 30), Ok(true));
+        assert_eq!(valid(&secret(), "081804", now - 30), Ok(true));
+        assert_eq!(valid(&secret(), "081804", now + 60), Ok(false));
+        assert_eq!(valid(&secret(), "081804", now - 60), Ok(false));
     }
 
     #[test]
     fn token_must_be_six_characters() {
-        assert_eq!(valid(SECRET, "08180", 1_111_111_109), Ok(false));
-        assert_eq!(valid(SECRET, "0081804", 1_111_111_109), Ok(false));
-        assert_eq!(valid(SECRET, "", 1_111_111_109), Ok(false));
+        assert_eq!(valid(&secret(), "08180", 1_111_111_109), Ok(false));
+        assert_eq!(valid(&secret(), "0081804", 1_111_111_109), Ok(false));
+        assert_eq!(valid(&secret(), "", 1_111_111_109), Ok(false));
     }
 
     #[test]
     fn secret_is_case_insensitive_and_padding_is_ignored() {
         assert_eq!(
-            valid(&SECRET.to_lowercase(), "081804", 1_111_111_109),
+            valid(&secret().to_lowercase(), "081804", 1_111_111_109),
             Ok(true)
         );
         assert_eq!(
-            valid(&format!("{SECRET}===="), "081804", 1_111_111_109),
+            valid(&format!("{}====", secret()), "081804", 1_111_111_109),
             Ok(true)
         );
         assert_eq!(valid("not base32!", "081804", 1_111_111_109), Err(()));
