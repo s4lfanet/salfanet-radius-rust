@@ -5,7 +5,8 @@
 #   node-cache    Node dengan Redis uji sendiri (cache aktif, kondisi nyata)
 #   node-nocache  Node dengan Redis tertutup (cache gagal-buka, selalu ke database; padanan adil untuk Rust)
 #   rust          biner rilis yang diuji
-# Data dummy hanya di database uji rs_4d_node dan rs_4d_rust (dibuat dan dibuang oleh skrip ini), bukan data nyata.
+# createdAt/updatedAt dummy TETAP (bukan NOW(3)): dengan NOW(3) tiap database mendapat waktu berbeda dan badan Node dan Rust
+# tidak bisa identik (doc 32). Data dummy hanya di database uji rs_4d_node dan rs_4d_rust (dibuat dan dibuang oleh skrip ini), bukan data nyata.
 #   RUST_BIN=/path/salfanet-api REPS=5 SECONDS_PER=15 CONNS=4 bash 4d-dbcost.sh      (hanya VM dev)
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
@@ -40,7 +41,7 @@ populate() { # db total
   mysqlc "$db" -e "DELETE FROM pppoe_areas WHERE id LIKE 'dummy-%'"
   base=$(mysqlc -N "$db" -e "SELECT COUNT(*) FROM pppoe_areas")
   [ "$n" -le "$base" ] && return 0
-  mysqlc "$db" -e "SET SESSION cte_max_recursion_depth=100000; INSERT INTO pppoe_areas (id,name,description,isActive,createdAt,updatedAt) WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM s WHERE n<$((n-base))) SELECT CONCAT('dummy-',n), CONCAT('Area uji ',LPAD(n,6,'0')), CONCAT('Baris uji ',n), 1, NOW(3), NOW(3) FROM s"
+  mysqlc "$db" -e "SET SESSION cte_max_recursion_depth=100000; INSERT INTO pppoe_areas (id,name,description,isActive,createdAt,updatedAt) WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM s WHERE n<$((n-base))) SELECT CONCAT('dummy-',n), CONCAT('Area uji ',LPAD(n,6,'0')), CONCAT('Baris uji ',n), 1, '2026-01-01 00:00:00.000', '2026-01-01 00:00:00.000' FROM s"
 }
 busy_pct() { # CPU seluruh VM selama 3 s, dalam persen
   local a b; a=($(head -1 /proc/stat)); sleep 3; b=($(head -1 /proc/stat))

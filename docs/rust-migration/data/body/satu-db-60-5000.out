@@ -1,0 +1,27 @@
+== 60 baris di database SATU yang sama
+  200 13493 byte  node tanpa cache
+  200 13493 byte  rust
+  200 13493 byte  node, cache kosong (mengisi)
+  200 13493 byte  node, dari cache
+--- node (tanpa cache) vs rust
+node: 13493 byte sha c00d890775a933cf
+rust: 13493 byte sha c00d890775a933cf
+byte demi byte sama: true
+--- node (tanpa cache) vs node (dari cache)
+node: 13493 byte sha c00d890775a933cf
+rust: 13493 byte sha c00d890775a933cf
+byte demi byte sama: true
+== 5000 baris di database SATU yang sama
+  200 1023981 byte  node tanpa cache
+  200 1023981 byte  rust
+  200 1023981 byte  node, cache kosong (mengisi)
+  200 1023981 byte  node, dari cache
+--- node (tanpa cache) vs rust
+node: 1023981 byte sha adc5952a0a30639a
+rust: 1023981 byte sha adc5952a0a30639a
+byte demi byte sama: true
+--- node (tanpa cache) vs node (dari cache)
+node: 1023981 byte sha adc5952a0a30639a
+rust: 1023981 byte sha adc5952a0a30639a
+byte demi byte sama: true
+(dibersihkan)

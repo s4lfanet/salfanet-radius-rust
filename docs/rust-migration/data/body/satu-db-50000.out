@@ -1,0 +1,14 @@
+== 50000 baris (database node: rs_4d_one, database rust: rs_4d_one)
+  200 10328864 byte  node tanpa cache
+  200 10328864 byte  rust
+  200 10328864 byte  node, cache kosong (mengisi)
+  200 10328864 byte  node, dari cache
+--- node (tanpa cache) vs rust
+node: 10328864 byte sha f01f7b4596767c5e
+rust: 10328864 byte sha f01f7b4596767c5e
+byte demi byte sama: true
+--- node (tanpa cache) vs node (dari cache)
+node: 10328864 byte sha f01f7b4596767c5e
+rust: 10328864 byte sha f01f7b4596767c5e
+byte demi byte sama: true
+(dibersihkan)
