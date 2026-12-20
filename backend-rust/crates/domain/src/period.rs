@@ -78,11 +78,44 @@ impl CompanyClock {
         Some((self.start_of(local(first)?)?, self.end_of(local(last)?)?))
     }
 
+    /// Like [`days`](Self::days) for the strings the legacy `parseDay` accepts: `new Date("YYYY-MM-DDT00:00:00Z")`
+    /// is valid for months 1-12 and days 1-31 and rolls a day past the month's end into the next month
+    /// (`2026-02-30` is 2 March). Four digits, a dash, two digits, a dash, two digits; nothing else.
+    pub fn days_lenient(&self, from: &str, to: &str) -> Option<(NaiveDateTime, NaiveDateTime)> {
+        Some((
+            self.start_of(lenient_day(from)?)?,
+            self.end_of(lenient_day(to)?)?,
+        ))
+    }
+
     /// Two `YYYY-MM-DD` company-local days, inclusive.
     pub fn days(&self, from: &str, to: &str) -> Option<(NaiveDateTime, NaiveDateTime)> {
         let day = |text: &str| NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
         Some((self.start_of(day(from)?)?, self.end_of(day(to)?)?))
     }
+}
+
+/// `YYYY-MM-DD` as V8 reads it inside an ISO date-time: month 1-12, day 1-31, overflow rolls on.
+pub fn lenient_day(text: &str) -> Option<NaiveDate> {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                *b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if !shaped {
+        return None;
+    }
+    let year: i32 = text.get(0..4)?.parse().ok()?;
+    let month: u32 = text.get(5..7)?.parse().ok()?;
+    let day: i64 = text.get(8..10)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(year, month, 1)?.checked_add_signed(Duration::days(day - 1))
 }
 
 #[cfg(test)]
@@ -105,5 +138,13 @@ mod tests {
         // Month 13 is January of the next year.
         assert_eq!(clock.month(2026, 13), clock.month(2027, 1));
         assert_eq!(clock.days("2026-02-30", "2026-03-01"), None);
+        // V8 rolls 30 February into March.
+        assert_eq!(
+            text(clock.days_lenient("2026-02-30", "2026-02-30")),
+            text(clock.days("2026-03-02", "2026-03-02"))
+        );
+        assert_eq!(clock.days_lenient("2026-1-5", "2026-01-05"), None);
+        assert_eq!(clock.days_lenient("2026-13-01", "2026-01-05"), None);
+        assert_eq!(clock.days_lenient("2026-01-32", "2026-01-05"), None);
     }
 }

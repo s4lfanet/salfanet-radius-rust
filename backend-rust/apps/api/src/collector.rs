@@ -22,9 +22,9 @@ use crate::{
     portal::router_ids,
 };
 
-const INTERNAL: &str = "Internal server error";
+pub(crate) const INTERNAL: &str = "Internal server error";
 
-fn iso(value: Option<NaiveDateTime>) -> Value {
+pub(crate) fn iso(value: Option<NaiveDateTime>) -> Value {
     value.map_or(Value::Null, |v| {
         json!(v.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
     })
@@ -314,7 +314,7 @@ fn cutoff_for(months: Option<i64>) -> Option<NaiveDateTime> {
     months.and_then(|m| months_before(Utc::now().naive_utc(), m))
 }
 
-fn cookie_of(headers: &HeaderMap) -> &str {
+pub(crate) fn cookie_of(headers: &HeaderMap) -> &str {
     headers
         .get(header::COOKIE)
         .and_then(|v| v.to_str().ok())
@@ -469,21 +469,8 @@ pub async fn my_settlements(
         .map(|(_, value)| value.clone())
         .filter(|d| !d.is_empty());
     let date = asked.unwrap_or_else(|| clock.today(Utc::now()).format("%Y-%m-%d").to_string());
-    // Only the padded spelling (YYYY-MM-DD) is read; "2026-1-5" is an error on the legacy side too.
-    let padded = date.len() == 10
-        && date.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        });
-    let range = if padded {
-        clock.days(&date, &date)
-    } else {
-        None
-    };
-    let Some((start, end)) = range else {
+    // The legacy parser takes YYYY-MM-DD only, but rolls 30 February into March.
+    let Some((start, end)) = clock.days_lenient(&date, &date) else {
         return Err(ApiError::Failed(INTERNAL));
     };
 

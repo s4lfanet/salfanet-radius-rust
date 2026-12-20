@@ -106,7 +106,7 @@ const cases = [
   ['history, garbage token', H, 'collector-token=abc.def.ghi'], ['history, no cookie', H, ''],
 
   // /my-settlements
-  ...[`?date=${day0}`, `?date=${day2}`, '', '?date=', '?date=2020-01-01', '?date=abc', '?date=2026-13-01', '?date=2026-1-5', `?date=${day0}&date=${day2}`].map((q) => [`settlements ${q}`, `${S}${q}`, good]),
+  ...[`?date=${day0}`, `?date=${day2}`, '', '?date=', '?date=2020-01-01', '?date=abc', '?date=2026-13-01', '?date=2026-02-30', '?date=2026-04-31', '?date=2026-1-5', `?date=${day0}&date=${day2}`].map((q) => [`settlements ${q}`, `${S}${q}`, good]),
   ['settlements, collector who is now finance', `${S}?date=${day0}`, `collector-token=${fixtures.tokens.collectorRoleChanged}`],
   ['settlements, garbage token', S, 'collector-token=abc.def.ghi'], ['settlements, no cookie', S, ''],
 

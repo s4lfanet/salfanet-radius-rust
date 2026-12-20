@@ -8,6 +8,7 @@ mod areas;
 mod body;
 pub mod cache;
 mod collector;
+mod collector_users;
 mod error;
 mod gateway;
 mod installers;
@@ -173,6 +174,7 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(portal::collector_session),
         )
         .route("/api/collector/list", get(collector::list))
+        .route("/api/collector/users", get(collector_users::users))
         .route("/api/collector/history", get(collector::history))
         .route(
             "/api/collector/my-settlements",
