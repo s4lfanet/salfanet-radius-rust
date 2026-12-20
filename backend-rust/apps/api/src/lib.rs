@@ -3,6 +3,7 @@
 
 mod activity;
 mod admin;
+mod apk;
 mod areas;
 mod body;
 pub mod cache;
@@ -122,6 +123,7 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/admin/auth/pre-login",
             axum::routing::post(login::pre_login),
         )
+        .route("/api/public/apk-releases", get(apk::apk_releases))
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(
