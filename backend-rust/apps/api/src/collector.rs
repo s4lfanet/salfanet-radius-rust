@@ -10,12 +10,14 @@ use axum::{
     http::{HeaderMap, header},
 };
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike, Utc};
+use salfanet_auth::PortalToken;
+use salfanet_domain::period::CompanyClock;
 use serde_json::{Value, json};
 use sqlx::{QueryBuilder, Row};
 
 use crate::{
     AppState,
-    admin::{failed, require},
+    admin::{admin_session, failed, require},
     error::ApiError,
     portal::router_ids,
 };
@@ -140,6 +142,86 @@ fn months_before(now: NaiveDateTime, months: i64) -> Option<NaiveDateTime> {
     )
 }
 
+/// The customers (with plan and area) behind a set of invoice rows, by id.
+async fn customers(
+    pool: &sqlx::MySqlPool,
+    invoices: &[sqlx::mysql::MySqlRow],
+) -> Result<HashMap<String, sqlx::mysql::MySqlRow>, ApiError> {
+    let mut ids: Vec<String> = invoices
+        .iter()
+        .filter_map(|r| r.try_get::<Option<String>, _>("userId").ok().flatten())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    let mut users = HashMap::new();
+    if ids.is_empty() {
+        return Ok(users);
+    }
+    let mut query = QueryBuilder::new(
+        "SELECT u.id, u.customer_id, u.phone, u.address, p.name AS profile_name, a.name AS area_name
+           FROM pppoe_users u
+           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
+           LEFT JOIN pppoe_areas a ON a.id = u.areaId
+          WHERE u.id IN (",
+    );
+    let mut list = query.separated(", ");
+    for id in &ids {
+        list.push_bind(id);
+    }
+    query.push(")");
+    for row in query
+        .build()
+        .fetch_all(pool)
+        .await
+        .map_err(failed(INTERNAL))?
+    {
+        if let Ok(Some(id)) = row.try_get::<Option<String>, _>("id") {
+            users.insert(id, row);
+        }
+    }
+    Ok(users)
+}
+
+/// Totals by month, the shape every collection report shares. `discount`
+/// counts as neither cash nor transfer.
+#[derive(Default)]
+struct Month {
+    count: u64,
+    total: i64,
+    cash: i64,
+    transfer: i64,
+}
+
+impl Month {
+    fn add(&mut self, amount: i64, method: Option<&str>) {
+        self.count += 1;
+        self.total += amount;
+        match method {
+            None | Some("") | Some("cash") => self.cash += amount,
+            Some("discount") => {}
+            Some(_) => self.transfer += amount,
+        }
+    }
+}
+
+fn months_json(monthly: HashMap<String, Month>) -> Vec<Value> {
+    let mut monthly: Vec<(String, Month)> = monthly.into_iter().collect();
+    monthly.sort_by(|a, b| b.0.cmp(&a.0));
+    monthly
+        .into_iter()
+        .map(|(month, m)| {
+            json!({
+                "month": month, "total_count": m.count, "total_amount": m.total,
+                "cash_amount": m.cash, "transfer_amount": m.transfer,
+            })
+        })
+        .collect()
+}
+
+fn month_of(paid_at: Option<NaiveDateTime>) -> String {
+    paid_at.map_or("unknown".to_owned(), |p| p.format("%Y-%m").to_string())
+}
+
 /// `GET /api/collector/my-collections?months=6`: what this collector marked
 /// paid, in total, by month and the twenty latest.
 pub async fn my_collections(
@@ -147,10 +229,7 @@ pub async fn my_collections(
     headers: HeaderMap,
     Query(query): Query<Vec<(String, String)>>,
 ) -> Result<Json<Value>, ApiError> {
-    let cookie = headers
-        .get(header::COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
+    let cookie = cookie_of(&headers);
     // The legacy check answers 401 for every failure, a broken database included.
     let Ok(collector) = state.auth.collector(cookie).await else {
         return Err(ApiError::Rejected(
@@ -159,17 +238,8 @@ pub async fn my_collections(
         ));
     };
 
-    // The first `months` wins, as `searchParams.get` has it.
-    let asked = query
-        .iter()
-        .find(|(key, _)| key == "months")
-        .map(|(_, value)| value.as_str())
-        .filter(|m| !m.is_empty())
-        .unwrap_or("6");
     // NaN months make an invalid date, which Prisma refuses: a 500.
-    let months = js_parse_int(asked).map(|m| m.min(24));
-    let cutoff = months.and_then(|m| months_before(Utc::now().naive_utc(), m));
-    let Some(cutoff) = cutoff else {
+    let Some(cutoff) = cutoff_for(months_asked(&query)) else {
         return Err(ApiError::Failed(INTERNAL));
     };
 
@@ -187,42 +257,8 @@ pub async fn my_collections(
     let text = |row: &sqlx::mysql::MySqlRow, name: &str| {
         row.try_get::<Option<String>, _>(name).ok().flatten()
     };
-    let mut user_ids: Vec<String> = invoices.iter().filter_map(|r| text(r, "userId")).collect();
-    user_ids.sort();
-    user_ids.dedup();
-    let mut users: HashMap<String, sqlx::mysql::MySqlRow> = HashMap::new();
-    if !user_ids.is_empty() {
-        let mut query = QueryBuilder::new(
-            "SELECT u.id, u.customer_id, u.phone, u.address, p.name AS profile_name, a.name AS area_name
-               FROM pppoe_users u
-               LEFT JOIN pppoe_profiles p ON p.id = u.profileId
-               LEFT JOIN pppoe_areas a ON a.id = u.areaId
-              WHERE u.id IN (",
-        );
-        let mut list = query.separated(", ");
-        for id in &user_ids {
-            list.push_bind(id);
-        }
-        query.push(")");
-        for row in query
-            .build()
-            .fetch_all(&state.pool)
-            .await
-            .map_err(failed(INTERNAL))?
-        {
-            if let Some(id) = text(&row, "id") {
-                users.insert(id, row);
-            }
-        }
-    }
+    let users = customers(&state.pool, &invoices).await?;
 
-    #[derive(Default)]
-    struct Month {
-        count: u64,
-        total: i64,
-        cash: i64,
-        transfer: i64,
-    }
     let mut monthly: HashMap<String, Month> = HashMap::new();
     let mut total = 0i64;
     let mut recent = Vec::new();
@@ -230,15 +266,10 @@ pub async fn my_collections(
         let amount = i64::from(row.try_get::<i32, _>("amount").unwrap_or(0));
         let method = text(row, "paymentMethod");
         let paid_at: Option<NaiveDateTime> = row.try_get("paidAt").ok().flatten();
-        let key = paid_at.map_or("unknown".to_owned(), |p| p.format("%Y-%m").to_string());
-        let month = monthly.entry(key).or_default();
-        month.count += 1;
-        month.total += amount;
-        match method.as_deref() {
-            None | Some("") | Some("cash") => month.cash += amount,
-            Some("discount") => {}
-            Some(_) => month.transfer += amount,
-        }
+        monthly
+            .entry(month_of(paid_at))
+            .or_default()
+            .add(amount, method.as_deref());
         total += amount;
         if index < 20 {
             let user = text(row, "userId").and_then(|id| users.get(&id));
@@ -259,16 +290,307 @@ pub async fn my_collections(
             }));
         }
     }
-    let mut monthly: Vec<(String, Month)> = monthly.into_iter().collect();
-    monthly.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(Json(json!({
         "total_count": invoices.len(),
         "total_amount": total,
-        "monthly": monthly.into_iter().map(|(month, m)| json!({
-            "month": month, "total_count": m.count, "total_amount": m.total,
-            "cash_amount": m.cash, "transfer_amount": m.transfer,
-        })).collect::<Vec<_>>(),
+        "monthly": months_json(monthly),
         "recent": recent,
+    })))
+}
+
+/// `?months=` as the legacy routes read it: the first value, `parseInt`,
+/// capped at 24, six when absent or empty. `None` is NaN.
+fn months_asked(query: &[(String, String)]) -> Option<i64> {
+    let asked = query
+        .iter()
+        .find(|(key, _)| key == "months")
+        .map(|(_, value)| value.as_str())
+        .filter(|m| !m.is_empty())
+        .unwrap_or("6");
+    js_parse_int(asked).map(|m| m.min(24))
+}
+
+fn cutoff_for(months: Option<i64>) -> Option<NaiveDateTime> {
+    months.and_then(|m| months_before(Utc::now().naive_utc(), m))
+}
+
+fn cookie_of(headers: &HeaderMap) -> &str {
+    headers
+        .get(header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+}
+
+/// `GET /api/collector/history?months=6`: a collector sees their own months;
+/// a super admin or finance user sees every active collector.
+pub async fn history(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Result<Json<Value>, ApiError> {
+    let months = months_asked(&query);
+    let cookie = cookie_of(&headers);
+    if let Ok(collector) = state.auth.collector(cookie).await {
+        let Some(cutoff) = cutoff_for(months) else {
+            return Err(ApiError::Failed(INTERNAL));
+        };
+        let rows = sqlx::query(
+            "SELECT amount, paymentMethod, paidAt FROM invoices
+              WHERE status = 'PAID' AND paid_by_id = ? AND paidAt >= ? AND paymentMethod <> 'discount'",
+        )
+        .bind(&collector.id)
+        .bind(cutoff)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+        let mut monthly: HashMap<String, Month> = HashMap::new();
+        let mut total = 0i64;
+        for row in &rows {
+            let amount = i64::from(row.try_get::<i32, _>("amount").unwrap_or(0));
+            let method = row
+                .try_get::<Option<String>, _>("paymentMethod")
+                .ok()
+                .flatten();
+            let paid_at: Option<NaiveDateTime> = row.try_get("paidAt").ok().flatten();
+            monthly
+                .entry(month_of(paid_at))
+                .or_default()
+                .add(amount, method.as_deref());
+            total += amount;
+        }
+        let mut body = json!({
+            "collector_id": collector.id,
+            "collector_name": collector.name,
+            "total_count": rows.len(),
+            "total_amount": total,
+            "monthly": months_json(monthly),
+        });
+        // `payload.username` is read from the token and left out when it has none.
+        if let PortalToken::Valid(claims) = state.auth.portal_token(cookie, "collector-token")
+            && let Some(username) = claims.get("username")
+        {
+            body["collector_username"] = username.clone();
+        }
+        return Ok(Json(body));
+    }
+
+    let admin = admin_session(&state, &headers).await?;
+    if admin.role != "SUPER_ADMIN" && admin.role != "FINANCE" {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::FORBIDDEN,
+            "Forbidden".to_owned(),
+        ));
+    }
+    let collectors: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, name, username FROM admin_users
+          WHERE role = 'COLLECTOR' AND isActive = 1 ORDER BY name ASC",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(failed(INTERNAL))?;
+    if collectors.is_empty() {
+        return Ok(Json(json!([])));
+    }
+    let Some(cutoff) = cutoff_for(months) else {
+        return Err(ApiError::Failed(INTERNAL));
+    };
+    let mut query = QueryBuilder::new(
+        "SELECT paid_by_id, amount, paymentMethod, paidAt FROM invoices
+          WHERE status = 'PAID' AND paid_by_id IN (",
+    );
+    let mut list = query.separated(", ");
+    for (id, _, _) in &collectors {
+        list.push_bind(id);
+    }
+    query.push(") AND paidAt >= ").push_bind(cutoff);
+    query.push(" AND paymentMethod <> 'discount'");
+    let rows = query
+        .build()
+        .fetch_all(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+    let result: Vec<Value> = collectors
+        .iter()
+        .map(|(id, name, username)| {
+            let mut monthly: HashMap<String, Month> = HashMap::new();
+            for row in &rows {
+                if row
+                    .try_get::<Option<String>, _>("paid_by_id")
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    != Some(id)
+                {
+                    continue;
+                }
+                let amount = i64::from(row.try_get::<i32, _>("amount").unwrap_or(0));
+                let method = row
+                    .try_get::<Option<String>, _>("paymentMethod")
+                    .ok()
+                    .flatten();
+                let paid_at: Option<NaiveDateTime> = row.try_get("paidAt").ok().flatten();
+                monthly
+                    .entry(month_of(paid_at))
+                    .or_default()
+                    .add(amount, method.as_deref());
+            }
+            json!({
+                "collector_id": id,
+                "collector_name": name,
+                "collector_username": username,
+                "monthly": months_json(monthly),
+            })
+        })
+        .collect();
+    Ok(Json(json!(result)))
+}
+
+/// `GET /api/collector/my-settlements?date=YYYY-MM-DD`: what the collector
+/// took on one company-local day, and whether an admin confirmed the setoran.
+/// A date that is not a plain `YYYY-MM-DD` day is a 500 here; the legacy
+/// route also takes a few unusual spellings that JavaScript can parse.
+pub async fn my_settlements(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Result<Json<Value>, ApiError> {
+    let Ok(collector) = state.auth.collector(cookie_of(&headers)).await else {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Unauthorized".to_owned(),
+        ));
+    };
+    let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
+        .await
+        .map_err(failed(INTERNAL))?;
+    let asked = query
+        .iter()
+        .find(|(key, _)| key == "date")
+        .map(|(_, value)| value.clone())
+        .filter(|d| !d.is_empty());
+    let date = asked.unwrap_or_else(|| clock.today(Utc::now()).format("%Y-%m-%d").to_string());
+    let Some((start, end)) = clock.days(&date, &date) else {
+        return Err(ApiError::Failed(INTERNAL));
+    };
+
+    let invoices = sqlx::query(
+        "SELECT id, invoiceNumber, amount, paymentMethod, paidAt, customerName, customerUsername, userId,
+                (collectorProof IS NOT NULL AND collectorProof <> '') AS has_proof
+           FROM invoices WHERE paid_by_id = ? AND status = 'PAID' AND paidAt >= ? AND paidAt <= ?
+          ORDER BY paidAt DESC",
+    )
+    .bind(&collector.id)
+    .bind(start)
+    .bind(end)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(failed(INTERNAL))?;
+    let text = |row: &sqlx::mysql::MySqlRow, name: &str| {
+        row.try_get::<Option<String>, _>(name).ok().flatten()
+    };
+    let amount_of =
+        |row: &sqlx::mysql::MySqlRow| i64::from(row.try_get::<i32, _>("amount").unwrap_or(0));
+
+    let mut summary = [0i64; 4];
+    for row in &invoices {
+        let amount = amount_of(row);
+        summary[0] += amount;
+        match text(row, "paymentMethod").as_deref() {
+            None | Some("") | Some("cash") => summary[1] += amount,
+            Some("discount") => summary[3] += amount,
+            Some(_) => summary[2] += amount,
+        }
+    }
+
+    let confirmation: Option<(String, NaiveDateTime)> = sqlx::query_as(
+        "SELECT confirmedBy, confirmedAt FROM collector_settlement_confirmations
+          WHERE collector_id = ? AND date = ?",
+    )
+    .bind(&collector.id)
+    .bind(&date)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(failed(INTERNAL))?;
+    let confirmed_by = match &confirmation {
+        Some((admin, _)) => {
+            let name: Option<Option<String>> =
+                sqlx::query_scalar("SELECT name FROM admin_users WHERE id = ?")
+                    .bind(admin)
+                    .fetch_optional(&state.pool)
+                    .await
+                    .map_err(failed(INTERNAL))?;
+            Some(
+                name.flatten()
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| "Admin".to_owned()),
+            )
+        }
+        None => None,
+    };
+
+    let transfers: Vec<&sqlx::mysql::MySqlRow> = invoices
+        .iter()
+        .filter(|r| text(r, "paymentMethod").as_deref() == Some("transfer"))
+        .collect();
+    let mut proofs: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
+    if !transfers.is_empty() {
+        let mut query = QueryBuilder::new(
+            "SELECT invoice_id, status, rejectReason FROM payment_proofs WHERE invoice_id IN (",
+        );
+        let mut list = query.separated(", ");
+        for row in &transfers {
+            list.push_bind(text(row, "id"));
+        }
+        query.push(")");
+        for row in query
+            .build()
+            .fetch_all(&state.pool)
+            .await
+            .map_err(failed(INTERNAL))?
+        {
+            if let Some(id) = text(&row, "invoice_id") {
+                proofs.insert(id, (text(&row, "status"), text(&row, "rejectReason")));
+            }
+        }
+    }
+    let users = customers(&state.pool, &invoices).await?;
+
+    let rows: Vec<Value> = invoices
+        .iter()
+        .map(|row| {
+            let user = text(row, "userId").and_then(|id| users.get(&id));
+            let from_user = |name: &str| user.and_then(|u| text(u, name)).unwrap_or_default();
+            let proof = text(row, "id").and_then(|id| proofs.get(&id));
+            json!({
+                "id": text(row, "id"),
+                "invoiceNumber": text(row, "invoiceNumber"),
+                "amount": amount_of(row),
+                "paymentMethod": text(row, "paymentMethod"),
+                "paidAt": iso(row.try_get("paidAt").ok().flatten()),
+                "customerName": text(row, "customerName"),
+                "customerUsername": text(row, "customerUsername"),
+                "customerId": from_user("customer_id"),
+                "phone": from_user("phone"),
+                "profileName": from_user("profile_name"),
+                "areaName": from_user("area_name"),
+                "address": from_user("address"),
+                "has_proof": row.try_get::<bool, _>("has_proof").unwrap_or(false),
+                "proof_status": proof.and_then(|p| p.0.clone()).filter(|s| !s.is_empty()),
+                "proof_reject_reason": proof.and_then(|p| p.1.clone()).filter(|s| !s.is_empty()),
+            })
+        })
+        .collect();
+    Ok(Json(json!({
+        "date": date,
+        "summary": {
+            "invoice_count": invoices.len(),
+            "total_amount": summary[0],
+            "cash_amount": summary[1],
+            "transfer_amount": summary[2],
+            "discount_amount": summary[3],
+        },
+        "invoices": rows,
+        "confirmation": confirmation.map(|(_, at)| json!({ "confirmed_by": confirmed_by, "confirmed_at": iso(Some(at)) })),
     })))
 }
 

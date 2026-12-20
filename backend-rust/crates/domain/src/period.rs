@@ -37,6 +37,11 @@ impl CompanyClock {
         Ok(Self::new(zone))
     }
 
+    /// The company-local calendar day that `instant` falls on.
+    pub fn today(&self, instant: DateTime<Utc>) -> NaiveDate {
+        self.local_date(instant)
+    }
+
     fn local_date(&self, instant: DateTime<Utc>) -> NaiveDate {
         instant.with_timezone(&self.zone).date_naive()
     }
