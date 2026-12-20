@@ -1,2 +1,5 @@
 # Checkout of the Node repository s4lfanet/salfanet-radius (LEGACY_DIR, see README.md)
 /legacy/
+
+# Biner terpasang oleh deploy/rust-update.sh / pemasang (bukan bagian repo)
+/backend-rust/bin/
