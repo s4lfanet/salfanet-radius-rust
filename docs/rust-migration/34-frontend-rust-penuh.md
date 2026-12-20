@@ -31,3 +31,8 @@ Sumber unggahan saja: berkas di `$SALFANET_APP_DIR/frontend/public/downloads`, c
 - `?v=` pada `url` untuk berkas tanpa catatan unggahan memakai hash ukuran+mtime; angka mtime bisa beda di digit terakhir dari Node, jadi id-nya bisa lain (fungsinya hanya pemecah cache).
 - Unggah APK (`POST`) belum ada di Rust.
 - `rust-run.sh` sekarang meneruskan `SALFANET_APP_DIR` dan `SALFANET_APK_DIR`; tanpa itu Rust mencari di `/var/www/salfanet-radius`.
+
+## `GET /api/health` dan `GET /api/payment-gateway/qris-mandiri/unmatched` (ditambahkan)
+- `health`: publik. `version` adalah versi biner Rust (rute Node menjawab versi aplikasi), `uptimeSeconds` dihitung sejak proses mulai.
+- `qris unmatched` (izin `settings.payment`): diuji dengan 6 baris `webhook_logs` + 4 `qris_pending` + 1 invoice di DB dev, dibandingkan dengan logika Prisma Node yang disalin dari rutenya: 4 item, JSON identik byte-per-byte (1621 byte). Tercakup: payload rusak/kosong/ber-tipe lain, kandidat kedaluwarsa, log `paid` dan log di luar 30 hari tersaring. Urutan kandidat memakai `ORDER BY id` (Node tidak mengurutkan, jadi urutan dua kandidat atau lebih bisa berbeda).
+- Tidak dimigrasi dengan sengaja: `admin/system/info` dan `admin/system/changelog` (membaca git aplikasi Node dan mengatur pembaruannya; tidak berlaku untuk deployment Rust), `freeradius/status` (memanggil `systemctl`/`ps`; ditunda).
