@@ -173,6 +173,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(portal::collector_session),
         )
         .route("/api/collector/list", get(collector::list))
+        .route(
+            "/api/collector/notifications",
+            get(collector::notifications),
+        )
         .route("/api/collector/history", get(collector::history))
         .route(
             "/api/collector/my-settlements",
