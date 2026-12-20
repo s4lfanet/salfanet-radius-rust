@@ -62,7 +62,7 @@ const canonical = (v) => (Array.isArray(v) ? v.map(canonical) : v && typeof v ==
 const claimsOf = (cookie) => {
   const token = /^[a-z-]+-token=([^;]*)/.exec(cookie)?.[1];
   if (!token || !token.includes('.')) return null;
-  const [h, p] = token.split('.').map((x) => JSON.parse(Buffer.from(x, 'base64url').toString()));
+  const [h, p] = token.split('.').slice(0, 2).map((x) => JSON.parse(Buffer.from(x, 'base64url').toString()));
   const { iat, exp, ...rest } = p;
   return { header: h.alg, lifetime: exp - iat, fresh: Math.abs(Date.now() / 1000 - iat) < 120, claims: rest };
 };
