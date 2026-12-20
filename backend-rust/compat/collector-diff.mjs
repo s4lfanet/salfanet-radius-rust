@@ -3,7 +3,7 @@
 //
 //   COMPAT_FIXTURES=… DATABASE_URL=… node collector-diff.mjs
 //
-// The invoices are dated relative to now (none within three days of a month boundary of the windows asked for), so the run
+// (The seed already holds two older collections of this collector, so 24 months count 13.) The invoices are dated relative to now (none within three days of a month boundary of the windows asked for), so the run
 // does not depend on the day it happens on.
 
 import './guard.mjs';
@@ -80,8 +80,8 @@ const need = (label, status, check) => {
 };
 need('default', 200, (j) => j.total_count === 9 && j.recent.length === 9 && j.monthly.length >= 3);
 need('months=1', 200, (j) => j.total_count === 5 && j.recent.some((r) => r.customerId === '' || r.customerId));
-need('months=24', 200, (j) => j.total_count === 11 && j.monthly[0].month > j.monthly.at(-1).month);
-need('months=999 is capped', 200, (j) => j.total_count === 11);
+need('months=24', 200, (j) => j.total_count === 13 && j.monthly[0].month > j.monthly.at(-1).month);
+need('months=999 is capped', 200, (j) => j.total_count === 13);
 need('months=0', 200, (j) => j.total_count === 0);
 need('months=-1', 200, (j) => j.total_count === 0);
 need('months=abc', 500, () => true);
