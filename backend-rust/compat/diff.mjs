@@ -61,7 +61,11 @@ const ACTORS = ['anonymous', 'super', 'finance', 'viewer', 'reader_customers', '
 // Numbers are compared as written. Keys are NOT sorted: the order of keys is
 // part of the contract (a client may read an object by position, and the text
 // is what the user sees), so a different order is a difference.
-const canonical = (text) => JSON.parse(text, (_, value, context) => (typeof value === 'number' ? `number:${context.source}` : value));
+const canonical = (text) => {
+  try { return JSON.parse(text, (_, value, context) => (typeof value === 'number' ? `number:${context.source}` : value)); }
+  // Not JSON (an unhandled error in the legacy route answers 500 with no body): compare the text itself.
+  catch { return { notJson: text }; }
+};
 
 // "online" and "permissions" are used as sets; "timestamp" is the time of the call.
 const normalise = (url, body) => {
