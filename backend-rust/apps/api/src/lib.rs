@@ -175,6 +175,8 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/collector/list", get(collector::list))
         .route("/api/collector/users", get(collector_users::users))
+        .route("/api/collector/isolir", get(collector_users::isolir))
+        .route("/api/collector/proofs", get(collector_users::proofs))
         .route("/api/collector/history", get(collector::history))
         .route(
             "/api/collector/my-settlements",
