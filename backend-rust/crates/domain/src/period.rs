@@ -55,6 +55,11 @@ impl CompanyClock {
             .checked_sub_signed(self.offset)
     }
 
+    /// The last millisecond of a company-local day (`endOfCompanyDay`).
+    pub fn end_of_day(&self, day: NaiveDate) -> Option<NaiveDateTime> {
+        self.end_of(day)
+    }
+
     /// Start of the company-local day that `instant` falls on.
     pub fn start_of_today(&self, instant: DateTime<Utc>) -> Option<NaiveDateTime> {
         self.start_of(self.local_date(instant))

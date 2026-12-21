@@ -661,10 +661,13 @@ pub async fn notifications(
     ))
 }
 
-/// The signed-in collector's id, or the legacy 401.
-async fn collector_id(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
+/// The signed-in collector, or the legacy 401.
+pub(crate) async fn signed_in(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<salfanet_auth::Collector, ApiError> {
     match state.auth.collector(cookie_of(headers)).await {
-        Ok(collector) => Ok(collector.id),
+        Ok(collector) => Ok(collector),
         Err(_) => Err(ApiError::Rejected(
             axum::http::StatusCode::UNAUTHORIZED,
             "Unauthorized".to_owned(),
@@ -679,7 +682,7 @@ pub async fn mark_notifications(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let collector = collector_id(&state, &headers).await?;
+    let collector = signed_in(&state, &headers).await?.id;
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     let all = body.get("all").is_some_and(truthy);
     let ids: Vec<&str> = body
@@ -722,7 +725,7 @@ pub async fn delete_notifications(
     headers: HeaderMap,
     Query(query): Query<Vec<(String, String)>>,
 ) -> Result<Json<Value>, ApiError> {
-    let collector = collector_id(&state, &headers).await?;
+    let collector = signed_in(&state, &headers).await?.id;
     // `searchParams.get`: the first value of a repeated name.
     let first = |name: &str| {
         query
