@@ -8,6 +8,7 @@ mod areas;
 mod body;
 pub mod cache;
 mod collector;
+mod collector_setoran;
 mod collector_users;
 mod error;
 mod gateway;
@@ -135,6 +136,11 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/collector/setoran/collectors",
             get(admin::setoran_collectors),
+        )
+        .route("/api/collector/setoran", get(collector_setoran::setoran))
+        .route(
+            "/api/collector/setoran/unassigned",
+            get(collector_setoran::unassigned),
         )
         .route("/api/network/incidents", get(admin::network_incidents))
         .route("/api/backup/history", get(admin::backup_history))
