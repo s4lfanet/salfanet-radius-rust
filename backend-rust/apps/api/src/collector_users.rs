@@ -20,7 +20,7 @@ use crate::{
     portal::router_ids,
 };
 
-type Pairs = Vec<(String, String)>;
+pub(crate) type Pairs = Vec<(String, String)>;
 
 /// `searchParams.get`: the first value of the name.
 fn first<'a>(query: &'a Pairs, name: &str) -> Option<&'a str> {
@@ -244,12 +244,72 @@ fn bank_accounts_text(raw: Option<String>) -> Option<String> {
     ))
 }
 
+/// `getCollectorScope`: the area and routers assigned to the collector, `None` when neither is set.
+pub(crate) async fn scope_of(
+    pool: &sqlx::MySqlPool,
+    collector_id: &str,
+) -> Result<Option<(Option<String>, Vec<String>)>, ApiError> {
+    let account: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT area_id, CAST(collector_router_ids AS CHAR) FROM admin_users WHERE id = ?",
+    )
+    .bind(collector_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|_| ApiError::Failed(INTERNAL))?;
+    let Some((area_id, routers)) = account else {
+        return Ok(None);
+    };
+    let area_id = area_id.filter(|a| !a.is_empty());
+    let routers = router_ids(routers);
+    Ok((area_id.is_some() || !routers.is_empty()).then_some((area_id, routers)))
+}
+
+/// `scopeWhere` as ` AND ...` conditions on `pppoe_users u`, with the portal's own Area / Router filter narrowing it.
+pub(crate) fn push_scope(
+    sql: &mut QueryBuilder<sqlx::MySql>,
+    scope: &(Option<String>, Vec<String>),
+    query: &Pairs,
+) {
+    let (area, routers) = scope;
+    if let Some(area) = area {
+        sql.push(" AND u.areaId = ").push_bind(area.clone());
+    }
+    if !routers.is_empty() {
+        sql.push(" AND u.routerId IN (");
+        let mut list = sql.separated(", ");
+        for id in routers {
+            list.push_bind(id.clone());
+        }
+        sql.push(")");
+    }
+    if let Some(area) = first(query, "areaId").filter(|v| !v.is_empty()) {
+        sql.push(" AND u.areaId = ").push_bind(area.to_owned());
+    }
+    if let Some(router) = first(query, "routerId").filter(|v| !v.is_empty()) {
+        sql.push(" AND u.routerId = ").push_bind(router.to_owned());
+    }
+}
+
 fn text(row: &MySqlRow, name: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(name).ok().flatten()
 }
 
 fn when(row: &MySqlRow, name: &str) -> Option<NaiveDateTime> {
     row.try_get::<Option<NaiveDateTime>, _>(name).ok().flatten()
+}
+
+/// `{ id, name[, price] }` of a joined row, or null when the join found nothing.
+fn nested(row: &MySqlRow, id: &str, name: &str, extra: Option<Value>) -> Value {
+    match text(row, id) {
+        None => Value::Null,
+        Some(i) => {
+            let mut v = json!({ "id": i, "name": text(row, name) });
+            if let (Some(extra), Some(o)) = (extra, v.as_object_mut()) {
+                o.insert("price".into(), extra);
+            }
+            v
+        }
+    }
 }
 
 pub async fn users(
@@ -275,21 +335,9 @@ pub async fn users(
     let invoice_filter = InvoiceFilter::parse(&query, &clock);
 
     // The collector's scope: an area, some routers, or both. Neither means no customers.
-    let account: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT area_id, CAST(collector_router_ids AS CHAR) FROM admin_users WHERE id = ?",
-    )
-    .bind(&collector.id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(fail)?;
-    let Some((area_id, routers)) = account else {
+    let Some(scope) = scope_of(&state.pool, &collector.id).await? else {
         return Ok(Json(json!({ "users": [] })));
     };
-    let area_id = area_id.filter(|a| !a.is_empty());
-    let routers = router_ids(routers);
-    if area_id.is_none() && routers.is_empty() {
-        return Ok(Json(json!({ "users": [] })));
-    }
 
     let mut sql = QueryBuilder::new(
         "SELECT u.id, u.username, u.name, u.customer_id, u.phone, u.address, u.status, u.expiredAt,
@@ -302,24 +350,7 @@ pub async fn users(
            LEFT JOIN nas r ON r.id = u.routerId
           WHERE 1 = 1",
     );
-    if let Some(area) = &area_id {
-        sql.push(" AND u.areaId = ").push_bind(area);
-    }
-    if !routers.is_empty() {
-        sql.push(" AND u.routerId IN (");
-        let mut list = sql.separated(", ");
-        for id in &routers {
-            list.push_bind(id);
-        }
-        sql.push(")");
-    }
-    // The portal's own Area / Router filter can only narrow the scope.
-    if let Some(area) = first(&query, "areaId").filter(|v| !v.is_empty()) {
-        sql.push(" AND u.areaId = ").push_bind(area.to_owned());
-    }
-    if let Some(router) = first(&query, "routerId").filter(|v| !v.is_empty()) {
-        sql.push(" AND u.routerId = ").push_bind(router.to_owned());
-    }
+    push_scope(&mut sql, &scope, &query);
     sql.push(" ORDER BY u.name ASC");
     let customers = sql.build().fetch_all(&state.pool).await.map_err(fail)?;
 
@@ -603,6 +634,221 @@ pub async fn users(
         }));
     }
     Ok(Json(json!({ "users": users })))
+}
+
+fn unauthorized() -> ApiError {
+    ApiError::Rejected(StatusCode::UNAUTHORIZED, "Unauthorized".to_owned())
+}
+
+/// `GET /api/collector/isolir`: the customers in scope whose service is suspended or isolated, with their open bills.
+pub async fn isolir(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<Pairs>,
+) -> Result<Json<Value>, ApiError> {
+    let Ok(collector) = state.auth.collector(cookie_of(&headers)).await else {
+        return Err(unauthorized());
+    };
+    let fail = |_: sqlx::Error| ApiError::Failed(INTERNAL);
+    let Some(scope) = scope_of(&state.pool, &collector.id).await? else {
+        return Ok(Json(json!({ "users": [] })));
+    };
+
+    let mut sql = QueryBuilder::new(
+        "SELECT u.id, u.username, u.name, u.customer_id, u.phone, u.address, u.areaId, u.expiredAt,
+                u.subscriptionType, u.connectionType,
+                p.id AS profile_id, p.name AS profile_name, p.price AS profile_price,
+                a.id AS area_id, a.name AS area_name, r.id AS router_id, r.name AS router_name
+           FROM pppoe_users u
+           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
+           LEFT JOIN pppoe_areas a ON a.id = u.areaId
+           LEFT JOIN nas r ON r.id = u.routerId
+          WHERE u.status IN ('suspended', 'isolated')",
+    );
+    push_scope(&mut sql, &scope, &query);
+    sql.push(" ORDER BY u.name ASC");
+    let customers = sql.build().fetch_all(&state.pool).await.map_err(fail)?;
+
+    // Every bill of these customers, oldest due date first, so the paid state is right.
+    let mut bills: Vec<Bill> = Vec::new();
+    if !customers.is_empty() {
+        let mut sql = QueryBuilder::new(
+            "SELECT id, userId, invoiceNumber, amount, status, dueDate FROM invoices
+              WHERE status <> 'CANCELLED' AND invoiceType <> 'TOPUP' AND userId IN (",
+        );
+        let mut list = sql.separated(", ");
+        for row in &customers {
+            list.push_bind(text(row, "id").unwrap_or_default());
+        }
+        sql.push(") ORDER BY dueDate ASC");
+        for row in sql.build().fetch_all(&state.pool).await.map_err(fail)? {
+            let (Some(id), Some(user_id), Some(due)) = (
+                text(&row, "id"),
+                text(&row, "userId"),
+                when(&row, "dueDate"),
+            ) else {
+                continue;
+            };
+            bills.push(Bill {
+                id,
+                user_id,
+                number: text(&row, "invoiceNumber").unwrap_or_default(),
+                amount: row.try_get::<i64, _>("amount").unwrap_or(0),
+                status: text(&row, "status").unwrap_or_default(),
+                due,
+                paid_at: None,
+                paid_by: None,
+                method: None,
+                token: None,
+            });
+        }
+    }
+
+    let users: Vec<Value> = customers
+        .iter()
+        .map(|row| {
+            let id = text(row, "id").unwrap_or_default();
+            let all: Vec<&Bill> = bills.iter().filter(|b| b.user_id == id).collect();
+            let unpaid: Vec<&&Bill> = all.iter().filter(|b| b.is_open()).collect();
+            json!({
+                "id": id,
+                "username": text(row, "username"),
+                "name": text(row, "name"),
+                "customerId": text(row, "customer_id"),
+                "phone": text(row, "phone"),
+                "address": text(row, "address"),
+                "areaId": text(row, "areaId"),
+                "expiredAt": iso(when(row, "expiredAt")),
+                "subscriptionType": text(row, "subscriptionType"),
+                "connectionType": text(row, "connectionType"),
+                "profile": nested(row, "profile_id", "profile_name", Some(json!(row.try_get::<Option<i64>, _>("profile_price").ok().flatten()))),
+                "area": nested(row, "area_id", "area_name", None),
+                "router": nested(row, "router_id", "router_name", None),
+                "is_paid": !all.is_empty() && unpaid.is_empty(),
+                "unpaid_amount": unpaid.iter().map(|b| b.amount).sum::<i64>(),
+                "unpaid_count": unpaid.len(),
+                "invoices": unpaid.iter().map(|b| json!({
+                    "id": b.id, "invoiceNumber": b.number, "amount": b.amount,
+                    "dueDate": iso(Some(b.due)), "status": b.status,
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "users": users })))
+}
+
+/// `GET /api/collector/proofs?filter=pending|approved|rejected`: transfer proofs this collector uploaded or that
+/// belong to a customer in scope, newest first.
+pub async fn proofs(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<Pairs>,
+) -> Result<Json<Value>, ApiError> {
+    let Ok(collector) = state.auth.collector(cookie_of(&headers)).await else {
+        return Err(unauthorized());
+    };
+    let fail = |_: sqlx::Error| ApiError::Failed(INTERNAL);
+    let filter = match first(&query, "filter").filter(|f| !f.is_empty()) {
+        Some(f @ ("approved" | "rejected")) => f.to_owned(),
+        _ => "pending".to_owned(),
+    };
+    let Some(scope) = scope_of(&state.pool, &collector.id).await? else {
+        return Ok(Json(json!({ "proofs": [] })));
+    };
+
+    // The scope itself, without the portal's own narrowing.
+    let mut sql = QueryBuilder::new(
+        "SELECT u.username, u.name, u.phone, u.customer_id, u.address, p.name AS profile_name, p.price AS profile_price,
+                a.name AS area_name
+           FROM pppoe_users u
+           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
+           LEFT JOIN pppoe_areas a ON a.id = u.areaId
+          WHERE 1 = 1",
+    );
+    push_scope(&mut sql, &scope, &Vec::new());
+    let area_users = sql.build().fetch_all(&state.pool).await.map_err(fail)?;
+    let mut by_username: HashMap<String, &MySqlRow> = HashMap::new();
+    for row in &area_users {
+        if let Some(name) = text(row, "username") {
+            by_username.insert(name, row);
+        }
+    }
+
+    let mut sql = QueryBuilder::new(
+        "SELECT id, invoice_id, username, amount, proofImage, status, rejectReason, reviewedAt, collector_id, createdAt
+           FROM payment_proofs WHERE status = ",
+    );
+    sql.push_bind(filter)
+        .push(" AND (collector_id = ")
+        .push_bind(collector.id.clone());
+    if !by_username.is_empty() {
+        sql.push(" OR username IN (");
+        let mut list = sql.separated(", ");
+        for name in by_username.keys() {
+            list.push_bind(name.clone());
+        }
+        sql.push(")");
+    }
+    sql.push(") ORDER BY createdAt DESC");
+    let proofs = sql.build().fetch_all(&state.pool).await.map_err(fail)?;
+
+    let mut invoices: HashMap<String, (String, Option<String>)> = HashMap::new();
+    if !proofs.is_empty() {
+        let mut sql =
+            QueryBuilder::new("SELECT id, invoiceNumber, customerName FROM invoices WHERE id IN (");
+        let mut list = sql.separated(", ");
+        for row in &proofs {
+            list.push_bind(text(row, "invoice_id").unwrap_or_default());
+        }
+        sql.push(")");
+        for row in sql.build().fetch_all(&state.pool).await.map_err(fail)? {
+            if let Some(id) = text(&row, "id") {
+                invoices.insert(
+                    id,
+                    (
+                        text(&row, "invoiceNumber").unwrap_or_default(),
+                        text(&row, "customerName"),
+                    ),
+                );
+            }
+        }
+    }
+
+    let proofs: Vec<Value> = proofs
+        .iter()
+        .map(|p| {
+            let username = text(p, "username").unwrap_or_default();
+            let invoice = text(p, "invoice_id").and_then(|id| invoices.get(&id));
+            let user = by_username.get(&username).copied();
+            let user_text = |name: &str| user.and_then(|u| text(u, name)).filter(|v| !v.is_empty());
+            let fullname = invoice
+                .and_then(|(_, customer)| customer.clone())
+                .filter(|v| !v.is_empty())
+                .or_else(|| user_text("name"))
+                .unwrap_or_else(|| username.clone());
+            json!({
+                "id": text(p, "id"),
+                "invoice_id": text(p, "invoice_id"),
+                "invoice_number": invoice.map(|(n, _)| n.clone()).filter(|n| !n.is_empty()).unwrap_or_default(),
+                "amount": p.try_get::<i64, _>("amount").unwrap_or(0),
+                "status": text(p, "status"),
+                "reject_reason": text(p, "rejectReason"),
+                "reviewed_at": iso(when(p, "reviewedAt")),
+                "proof_image": text(p, "proofImage"),
+                "submitted_at": iso(when(p, "createdAt")),
+                "fullname": fullname,
+                "username": username,
+                "phone": user_text("phone").unwrap_or_default(),
+                "customerId": user_text("customer_id").unwrap_or_default(),
+                "profileName": user_text("profile_name").unwrap_or_default(),
+                "profilePrice": user.and_then(|u| u.try_get::<Option<i64>, _>("profile_price").ok().flatten()).filter(|v| *v != 0).unwrap_or(0),
+                "areaName": user_text("area_name").unwrap_or_default(),
+                "address": user_text("address").unwrap_or_default(),
+                "is_my_upload": text(p, "collector_id").as_deref() == Some(collector.id.as_str()),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "proofs": proofs })))
 }
 
 #[cfg(test)]

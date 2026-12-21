@@ -1,4 +1,4 @@
-// GET /api/collector/users on the legacy backend and on Rust, one database: collectors with an area, routers, both,
+// GET /api/collector/users, /isolir and /proofs on the legacy backend and on Rust, one database: collectors with an area, routers, both,
 // neither and a broken list; customers with every kind of bill; every filter; and the WhatsApp text in four states
 // of the admin's templates. Tokens are signed here with the portal secret.
 //
@@ -61,6 +61,28 @@ const invoices = [
   bill('uu_9', 'PENDING', -1.5),
 ];
 await prisma.invoice.createMany({ data: invoices });
+// Suspended and isolated customers for /isolir (a stopped one stays out), and payment proofs for /proofs.
+await prisma.pppoeUser.updateMany({ where: { id: { in: ['uu_2', 'uu_3', 'uu_7'] } }, data: { status: 'suspended' } });
+await prisma.pppoeUser.updateMany({ where: { id: { in: ['uu_5', 'uu_6'] } }, data: { status: 'isolated' } });
+await prisma.pppoeUser.update({ where: { id: 'uu_1' }, data: { status: 'stop' } });
+await prisma.invoice.update({ where: { id: 'ub_1' }, data: { customerName: 'Nama di tagihan' } });
+await prisma.invoice.update({ where: { id: 'ub_3' }, data: { customerName: '' } });
+const proof = (n, username, invoiceId, status, extra = {}) => ({ id: `up_${n}`, invoiceId, username, amount: 90000 + n, proofImage: n % 2 ? `data:image/png;base64,${n}AAA` : null, status, createdAt: ago(n / 10 + 0.05), ...extra });
+await prisma.paymentProof.createMany({
+  data: [
+    proof(1, 'uu_user1', 'ub_1', 'pending', { collectorId: 'col_area_routers' }),
+    proof(2, 'uu_user2', 'ub_5', 'pending'),
+    proof(3, 'uu_user5', 'ub_30', 'pending', { collectorId: 'col_area' }),
+    proof(4, 'uu_user7', 'ub_999', 'pending'),
+    proof(5, 'uu_user7', 'ub_3', 'pending', { collectorId: 'col_area_routers' }),
+    proof(6, 'ghost_user', 'ub_2', 'pending', { collectorId: 'col_area_routers' }),
+    proof(7, 'uu_user2', 'ub_6', 'approved', { reviewedAt: ago(0.5), reviewedById: 'super', collectorId: 'col_routers' }),
+    proof(8, 'uu_user6', 'ub_31', 'rejected', { reviewedAt: ago(0.4), rejectReason: 'Buram', collectorId: 'collector' }),
+    proof(9, 'uu_user3', 'ub_7', 'rejected', { reviewedAt: ago(0.3), rejectReason: null }),
+    proof(10, 'uu_user8', 'ub_32', 'pending'),
+  ],
+});
+
 const dueDay = (n) => jakartaDay(invoices[n].dueDate);
 
 const company = await prisma.company.findFirst({ select: { id: true } });
@@ -99,11 +121,20 @@ const queries = [
   '?filter=all&dueFrom=2026-02-30&dueTo=2026-03-05', '?filter=all&dueFrom=2026-1-5', '?filter=all&dueFrom=abc&dueTo=2099-01-01', '?filter=all&paymentStatus=none&dueFrom=2099-01-01',
 ];
 const cases = [];
+const I = '/api/collector/isolir';
+const R = '/api/collector/proofs';
 const all = (phase) => {
   for (const [who, cookie] of Object.entries({ both: cookies.both, area: cookies.area, routers: cookies.routers })) {
     for (const q of queries) cases.push([`${phase} ${who} ${q}`, `${U}${q}`, cookie]);
   }
   for (const who of ['none', 'bad', 'off', 'plain', 'gone']) cases.push([`${phase} ${who}`, U, cookies[who]]);
+  if (!phase.startsWith('A')) return;
+  for (const [who, cookie] of Object.entries({ both: cookies.both, area: cookies.area, routers: cookies.routers })) {
+    for (const q of ['', '?areaId=area_c', '?areaId=area_b', '?routerId=nas_1', '?routerId=nas_3', '?areaId=area_b&routerId=nas_2', '?areaId=&routerId=']) cases.push([`isolir ${who} ${q}`, `${I}${q}`, cookie]);
+    for (const q of ['', '?filter=pending', '?filter=approved', '?filter=rejected', '?filter=bogus', '?filter=', '?filter=approved&filter=rejected']) cases.push([`proofs ${who} ${q}`, `${R}${q}`, cookie]);
+  }
+  for (const who of ['none', 'bad', 'off', 'plain', 'gone']) cases.push([`isolir ${who}`, I, cookies[who]], [`proofs ${who}`, R, cookies[who]]);
+  cases.push(['isolir, no cookie', I, ''], ['proofs, no cookie', R, ''], ['isolir, garbage token', I, 'collector-token=abc.def.ghi'], ['proofs, garbage token', R, 'collector-token=abc.def.ghi']);
 };
 const plan = [];
 const phases = [
@@ -163,6 +194,17 @@ need(`A no templates both ?filter=all&dueFrom=${dueDay(0)}&dueTo=${dueDay(0)}`, 
 need(`A no templates both ?filter=all&dueFrom=${dueDay(1)}&dueTo=${dueDay(0)}`, 200, (j) => j.users.length >= 1);
 need('A no templates both ?filter=all&dueFrom=2026-02-30&dueTo=2026-03-05', 200, (j) => Array.isArray(j.users));
 need('A no templates both ?filter=all&dueFrom=2026-1-5', 200, (j) => j.users.length === 5);
+need('isolir both ', 200, (j) => names(j).join('|') === 'Budi|Citra|Hadi'.split('|').filter((n) => n !== 'Hadi').join('|') && j.users.find((u) => u.name === 'Budi').is_paid === true && j.users.find((u) => u.name === 'Citra').is_paid === false && j.users.every((u) => u.area !== undefined));
+need('isolir area ', 200, (j) => names(j).join('|') === 'Eko|Fani' && j.users.find((u) => u.name === 'Eko').unpaid_count === 1 && j.users.find((u) => u.name === 'Fani').unpaid_count === 2 && j.users.find((u) => u.name === 'Fani').invoices[0].dueDate < j.users.find((u) => u.name === 'Fani').invoices[1].dueDate);
+need('isolir routers ', 200, (j) => names(j).includes('Budi') && !names(j).includes('Ani {{companyName}}'));
+need('isolir none', 200, (j) => j.users.length === 0);
+need('isolir, no cookie', 401, (j) => j.error === 'Unauthorized');
+need('proofs both ', 200, (j) => j.proofs.length >= 3 && j.proofs.some((p) => p.is_my_upload) && j.proofs.some((p) => !p.is_my_upload) && j.proofs.some((p) => p.fullname === 'Nama di tagihan') && j.proofs.some((p) => p.invoice_number === '') && j.proofs.every((p) => p.status === 'pending'));
+need('proofs both ?filter=approved', 200, (j) => j.proofs.length >= 1 && j.proofs.every((p) => p.status === 'approved' && typeof p.reviewed_at === 'string'));
+need('proofs both ?filter=rejected', 200, (j) => j.proofs.length >= 1 && j.proofs.every((p) => p.status === 'rejected'));
+need('proofs area ', 200, (j) => j.proofs.some((p) => p.username === 'uu_user5' && p.areaName !== '') && j.proofs.some((p) => p.profilePrice === 0 || p.profileName === ''));
+need('proofs none', 200, (j) => j.proofs.length === 0);
+need('proofs, no cookie', 401, (j) => j.error === 'Unauthorized');
 need('no cookie', 401, (j) => j.error === 'Unauthorized');
 need('admin cookie', 401, (j) => j.error === 'Unauthorized');
 const budi = parsed('A no templates both ?filter=all').users?.find((u) => u.name === 'Budi');
