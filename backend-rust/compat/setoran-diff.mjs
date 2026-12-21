@@ -107,10 +107,12 @@ const need = (label, status, check) => {
   if (!seen[label]) { failures++; console.log(`WEAK no case named ${label}`); return; }
   let ok = false;
   try { ok = seen[label].status === status && check(parsed(label)); } catch { ok = false; }
-  if (!ok) { failures++; console.log(`WEAK ${label}: legacy said ${seen[label].status} ${seen[label].body.slice(0, 500)}`); }
+  if (!ok) { failures++; const j = parsed(label);
+    const brief = Array.isArray(j) ? JSON.stringify(j.filter((c) => c.invoice_count > 0).map((c) => [c.collector_id, c.invoice_count, c.confirmed_by, c.cash_amount, c.transfer_amount, c.invoices.map((i) => [i.has_proof, i.phone, i.confirmed_by])])) : seen[label].body.slice(0, 300);
+    console.log(`WEAK ${label}: legacy said ${seen[label].status} ${brief}`); }
 };
 const mine = (j, id = 'collector') => j.find((c) => c.collector_id === id);
-need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoice_count === 3 && mine(j).confirmed_by === 'Name super'.replace('Name ', '') + '' || mine(j).confirmed_by !== null);
+need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoice_count === 3 && mine(j).confirmed_by !== null);
 need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoices.some((i) => i.has_proof) && mine(j, 'ex_collector').invoice_count === 1 && mine(j, 'col_area').transfer_amount > 0 && mine(j, 'col_area').confirmed_by === 'Admin' && mine(j).invoices.some((i) => i.phone === '62899' || i.phone === '62811'));
 need(`setoran super ?date=${d2}`, 200, (j) => mine(j).invoice_count === 3 && mine(j).confirmed_by === null && mine(j).invoices.some((i) => i.confirmed_by !== null) && mine(j, 'col_off') !== undefined);
 need(`setoran super ?date=${d3}`, 200, (j) => mine(j).invoice_count === 1 && mine(j).confirmed_by === null);
@@ -118,7 +120,7 @@ need(`setoran super ?from=${d1}&to=${d3}`, 200, (j) => mine(j).days.length === 3
 need(`setoran super ?from=${d3}&to=${d1}`, 400, (j) => j.error === 'Rentang tanggal tidak valid');
 need('setoran super ?date=bad', 400, (j) => j.error === 'Format tanggal harus YYYY-MM-DD');
 need('setoran super ?from=2026-01-01&to=2026-04-04', 400, (j) => /93/.test(j.error));
-need('setoran viewer ', 200, (j) => Array.isArray(j) || j.error);
+need('setoran viewer ', 403, (j) => j.success === false);
 need('setoran ghost', 401, () => true);
 need('setoran no cookie', 401, () => true);
 need(`unassigned super ?date=${d1}`, 200, (j) => j.count === 3 && j.invoices.every((i) => ['cash', 'transfer', null].includes(i.paymentMethod)) && j.total_amount > 0);
