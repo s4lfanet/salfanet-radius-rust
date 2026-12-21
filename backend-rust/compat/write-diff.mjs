@@ -68,7 +68,7 @@ const send = async (name, side, step) => {
   const token = step.actor ? fixtures.tokens.admin[step.actor] : null;
   const init = {
     method: step.method,
-    headers: { ...HEADERS, ...(token ? { cookie: `next-auth.session-token=${token}` } : {}), ...(step.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...HEADERS, ...(token ? { cookie: `next-auth.session-token=${token}` } : {}), ...(step.cookie ? { cookie: step.cookie } : {}), ...(step.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     signal: AbortSignal.timeout(60_000),
   };
   if (step.body !== undefined) init.body = typeof step.body === 'string' ? fill(step.body, saved) : JSON.stringify(step.body, (k, v) => (typeof v === 'string' ? fill(v, saved) : v));
@@ -85,6 +85,11 @@ export async function scenario(name, steps) {
   for (const step of steps) {
     const [a, b] = [await send(name, 'legacy', step), await send(name, 'rust', step)];
     const label = `${name}: ${step.method} ${step.path}${step.note ? ` (${step.note})` : ''}`;
+    // What the legacy side must say, so a step cannot pass by both sides failing alike.
+    if (step.expect && !Object.entries(step.expect).every(([k, v]) => (k === 'status' ? a.status : a.body?.[k]) === v)) {
+      failures++;
+      console.log(`WEAK ${label}: legacy said ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
+    }
     checkTimes('legacy', a.body, label);
     checkTimes('rust', b.body, label);
     const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved)), JSON.stringify(normalise(b, sides.rust.saved))];

@@ -199,7 +199,9 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route(
             "/api/collector/notifications",
-            get(collector::notifications),
+            get(collector::notifications)
+                .post(collector::mark_notifications)
+                .delete(collector::delete_notifications),
         )
         .route(
             "/api/collector/my-collections",

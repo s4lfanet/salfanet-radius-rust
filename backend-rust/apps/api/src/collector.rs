@@ -6,6 +6,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use axum::{
     Json,
+    body::Bytes,
     extract::{Query, State},
     http::{HeaderMap, header},
 };
@@ -18,6 +19,7 @@ use sqlx::{QueryBuilder, Row};
 use crate::{
     AppState,
     admin::{admin_session, failed, require},
+    body::truthy,
     error::ApiError,
     portal::router_ids,
 };
@@ -596,7 +598,6 @@ pub async fn my_settlements(
 }
 
 /// The bell's list: the collector's stored notifications of the last 30 days, newest first, and the unread count.
-/// Marking as read and deleting are writes and are not here yet.
 pub async fn notifications(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -657,6 +658,103 @@ pub async fn notifications(
         .collect();
     Ok(Json(
         json!({ "success": true, "unread": unread, "events": events }),
+    ))
+}
+
+/// The signed-in collector's id, or the legacy 401.
+async fn collector_id(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
+    match state.auth.collector(cookie_of(headers)).await {
+        Ok(collector) => Ok(collector.id),
+        Err(_) => Err(ApiError::Rejected(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Unauthorized".to_owned(),
+        )),
+    }
+}
+
+/// `POST /api/collector/notifications`: mark as read, `{ ids: [...] }` for some or `{ all: true }` for every
+/// unread one. An unreadable body counts as an empty one. Another collector's id matches nothing.
+pub async fn mark_notifications(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let collector = collector_id(&state, &headers).await?;
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let all = body.get("all").is_some_and(truthy);
+    let ids: Vec<&str> = body
+        .get("ids")
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(Value::as_str).take(100).collect())
+        .unwrap_or_default();
+    if !all && ids.is_empty() {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::BAD_REQUEST,
+            "ids atau all wajib diisi".to_owned(),
+        ));
+    }
+
+    let mut sql = QueryBuilder::new("UPDATE collector_notifications SET readAt = ");
+    sql.push_bind(Utc::now().naive_utc())
+        .push(" WHERE readAt IS NULL AND collectorId = ")
+        .push_bind(collector);
+    if !all {
+        sql.push(" AND id IN (");
+        let mut list = sql.separated(", ");
+        for id in ids {
+            list.push_bind(id);
+        }
+        sql.push(")");
+    }
+    let result = sql
+        .build()
+        .execute(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(
+        json!({ "success": true, "updated": result.rows_affected() }),
+    ))
+}
+
+/// `DELETE /api/collector/notifications`: `?id=` for one, or `?read=true` for every read one; `id` wins.
+pub async fn delete_notifications(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Result<Json<Value>, ApiError> {
+    let collector = collector_id(&state, &headers).await?;
+    // `searchParams.get`: the first value of a repeated name.
+    let first = |name: &str| {
+        query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    let id = first("id").filter(|v| !v.is_empty());
+    if first("read") != Some("true") && id.is_none() {
+        return Err(ApiError::Rejected(
+            axum::http::StatusCode::BAD_REQUEST,
+            "id atau read=true wajib diisi".to_owned(),
+        ));
+    }
+
+    let mut sql = QueryBuilder::new("DELETE FROM collector_notifications WHERE collectorId = ");
+    sql.push_bind(collector);
+    match id {
+        Some(id) => {
+            sql.push(" AND id = ").push_bind(id);
+        }
+        None => {
+            sql.push(" AND readAt IS NOT NULL");
+        }
+    }
+    let result = sql
+        .build()
+        .execute(&state.pool)
+        .await
+        .map_err(failed(INTERNAL))?;
+    Ok(Json(
+        json!({ "success": true, "deleted": result.rows_affected() }),
     ))
 }
 
