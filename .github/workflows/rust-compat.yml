@@ -159,17 +159,6 @@ jobs:
           (cd backend-rust/compat && node public-diff.mjs) | tee "$RUNNER_TEMP/public-diff.txt" | tail -60
           stop_all
 
-      - name: "writes-setoran.mjs: settlement confirmation and assignment, two databases"
-        run: |
-          set -o pipefail
-          . "$RUNNER_TEMP/stack.sh"
-          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wset" node clone.mjs)
-          DB=$(fx database); RDB=$(fx rustDatabase)
-          start_node "$DB" 3101
-          start_rust "$RDB" 3102
-          (cd backend-rust/compat && node writes-setoran.mjs) | tee "$RUNNER_TEMP/writes-setoran.txt" | tail -80
-          stop_all
-
       - name: "twofa-diff.mjs: two-step admin sign-in, one database"
         run: |
           set -o pipefail
@@ -218,6 +207,17 @@ jobs:
           start_node "$DB" 3001
           start_rust "$DB" 3002
           (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node setoran-diff.mjs) | tee "$RUNNER_TEMP/setoran-diff.txt" | tail -60
+          stop_all
+
+      - name: "writes-setoran.mjs: settlement confirmation and assignment, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wset" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-setoran.mjs) | tee "$RUNNER_TEMP/writes-setoran.txt" | tail -80
           stop_all
 
       - name: Logs on failure
