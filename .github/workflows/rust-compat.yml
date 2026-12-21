@@ -199,6 +199,16 @@ jobs:
           (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node users-diff.mjs) | tee "$RUNNER_TEMP/users-diff.txt" | tail -60
           stop_all
 
+      - name: "setoran-diff.mjs: admin's collector settlements, one database"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          DB=$(fx database)
+          start_node "$DB" 3001
+          start_rust "$DB" 3002
+          (cd backend-rust/compat && LEGACY_URL=http://127.0.0.1:3001 RUST_URL=http://127.0.0.1:3002 node setoran-diff.mjs) | tee "$RUNNER_TEMP/setoran-diff.txt" | tail -60
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
