@@ -112,9 +112,9 @@ const need = (label, status, check) => {
     console.log(`WEAK ${label}: legacy said ${seen[label].status} ${brief}`); }
 };
 const mine = (j, id = 'collector') => j.find((c) => c.collector_id === id);
-need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoice_count === 3 && mine(j).confirmed_by !== null);
-need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoices.some((i) => i.has_proof) && mine(j, 'ex_collector').invoice_count === 1 && mine(j, 'col_area').transfer_amount > 0 && mine(j, 'col_area').confirmed_by === 'Admin' && mine(j).invoices.some((i) => i.phone === '62899' || i.phone === '62811'));
-need(`setoran super ?date=${d2}`, 200, (j) => mine(j).invoice_count === 3 && mine(j).confirmed_by === null && mine(j).invoices.some((i) => i.confirmed_by !== null) && mine(j, 'col_off') !== undefined);
+need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoice_count === 2 && mine(j).confirmed_by !== null && !j.some((c) => c.invoices.some((i) => i.paymentMethod === null)));
+need(`setoran super ?date=${d1}`, 200, (j) => mine(j).invoices.some((i) => i.has_proof) && mine(j, 'col_area').transfer_amount > 0 && mine(j, 'col_area').confirmed_by === 'Admin' && mine(j).invoices.some((i) => i.phone === '62899' || i.phone === '62811'));
+need(`setoran super ?date=${d2}`, 200, (j) => mine(j).invoice_count === 3 && mine(j).confirmed_by !== null && mine(j).invoices.every((i) => i.confirmed_by !== null) && mine(j, 'col_off').invoice_count === 1 && mine(j, 'col_off').confirmed_by === null);
 need(`setoran super ?date=${d3}`, 200, (j) => mine(j).invoice_count === 1 && mine(j).confirmed_by === null);
 need(`setoran super ?from=${d1}&to=${d3}`, 200, (j) => mine(j).days.length === 3 && mine(j).days[0].date > mine(j).days[2].date && mine(j).confirmed_by === null);
 need(`setoran super ?from=${d3}&to=${d1}`, 400, (j) => j.error === 'Rentang tanggal tidak valid');
