@@ -188,7 +188,7 @@ fn long_date(clock: &CompanyClock, instant: NaiveDateTime) -> String {
 }
 
 /// `Number.toLocaleString('id-ID')` for a whole number: dots between thousands.
-fn thousands(value: i64) -> String {
+pub(crate) fn thousands(value: i64) -> String {
     let digits = value.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {

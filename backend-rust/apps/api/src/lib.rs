@@ -140,7 +140,16 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route("/api/collector/setoran", get(collector_setoran::setoran))
         .route(
             "/api/collector/setoran/unassigned",
-            get(collector_setoran::unassigned),
+            get(collector_setoran::unassigned).post(collector_setoran::assign),
+        )
+        .route(
+            "/api/collector/setoran/confirm",
+            axum::routing::post(collector_setoran::confirm_invoices),
+        )
+        .route(
+            "/api/collector/confirm-settlement",
+            axum::routing::post(collector_setoran::confirm_day)
+                .delete(collector_setoran::unconfirm_day),
         )
         .route("/api/network/incidents", get(admin::network_incidents))
         .route("/api/backup/history", get(admin::backup_history))
