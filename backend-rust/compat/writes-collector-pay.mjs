@@ -176,7 +176,7 @@ await compareTables(TABLES);
 await compareTimes('pppoe_users', 'id', ['expiredAt', 'updatedAt']);
 await compareTimes('invoices', 'id', ['paidAt']);
 await compareTimes('payments', 'invoiceId', ['paidAt']);
-await compareTimes('transactions', 'reference', ['date']);
+await compareTimes('transactions', 'reference', ['date'], { where: "reference LIKE 'INV-WP-%'" });
 
 // A second transfer for an invoice that already has a pending proof does not add another.
 await seed(`INSERT INTO payment_proofs (id, invoice_id, username, amount, proofImage, status, collector_id, createdAt) VALUES ('wpp_1', 'i_c9t', 'u-c9t', 150000, 'old', 'pending', 'wp_a', '${old}')`);

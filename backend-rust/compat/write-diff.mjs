@@ -165,9 +165,9 @@ export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS } = 
 
 // Columns that compareTables leaves out as `<time>`: the two sides must hold the same instant, within the tolerance.
 // Rows are matched by `key` (an id column both sides share, as seeded).
-export async function compareTimes(table, key, columns, { tolerance = TIME_TOLERANCE_MS } = {}) {
+export async function compareTimes(table, key, columns, { tolerance = TIME_TOLERANCE_MS, where = '1 = 1' } = {}) {
   const dump = async (side) => {
-    const rows = await sides[side].prisma.$queryRawUnsafe(`SELECT \`${key}\`, ${columns.map((c) => `\`${c}\``).join(', ')} FROM \`${table}\` ORDER BY \`${key}\``);
+    const rows = await sides[side].prisma.$queryRawUnsafe(`SELECT \`${key}\`, ${columns.map((c) => `\`${c}\``).join(', ')} FROM \`${table}\` WHERE ${where} ORDER BY \`${key}\``);
     return new Map(rows.map((r) => [r[key], r]));
   };
   const [a, b] = [await dump('legacy'), await dump('rust')];
