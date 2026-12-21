@@ -231,6 +231,17 @@ jobs:
           (cd backend-rust/compat && node writes-collector-notifications.mjs) | tee "$RUNNER_TEMP/writes-collector-notifications.txt" | tail -60
           stop_all
 
+      - name: "writes-collector-pay.mjs: collector marks a bill paid (database half), two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wpay" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-collector-pay.mjs) | tee "$RUNNER_TEMP/writes-collector-pay.txt" | tail -120
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

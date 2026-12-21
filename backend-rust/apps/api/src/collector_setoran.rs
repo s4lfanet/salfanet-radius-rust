@@ -367,7 +367,7 @@ pub async fn setoran(
 }
 
 /// The legacy `new Date()`: millisecond precision, which is what the DATETIME(3) columns hold.
-fn now_ms() -> NaiveDateTime {
+pub(crate) fn now_ms() -> NaiveDateTime {
     let now = Utc::now().naive_utc();
     now.with_nanosecond(now.nanosecond() / 1_000_000 * 1_000_000)
         .unwrap_or(now)
@@ -383,7 +383,7 @@ fn clip(text: &str, chars: usize) -> String {
 
 /// `notifyCollector`: the row for the collector's bell. The legacy side also sends a web push and an FCM message;
 /// those two are not in Rust yet, so a collector gets the row but no phone banner. Best effort, like the legacy one.
-async fn notify(
+pub(crate) async fn notify(
     pool: &sqlx::MySqlPool,
     collector_id: &str,
     kind: &str,

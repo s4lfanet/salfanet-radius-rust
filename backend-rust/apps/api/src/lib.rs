@@ -8,6 +8,7 @@ mod areas;
 mod body;
 pub mod cache;
 mod collector;
+mod collector_pay;
 mod collector_setoran;
 mod collector_users;
 mod error;
@@ -189,6 +190,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(portal::collector_session),
         )
         .route("/api/collector/list", get(collector::list))
+        .route(
+            "/api/collector/mark-paid",
+            axum::routing::post(collector_pay::mark_paid),
+        )
         .route("/api/collector/users", get(collector_users::users))
         .route("/api/collector/isolir", get(collector_users::isolir))
         .route("/api/collector/proofs", get(collector_users::proofs))

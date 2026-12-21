@@ -147,7 +147,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/collector/history,GET,124,collector_app,GET,lengkap,backend/src/app/api/collector/history/route.ts
 /api/collector/isolir,GET,116,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/isolir/route.ts
 /api/collector/list,GET,55,frontend,GET,lengkap,backend/src/app/api/collector/list/route.ts
-/api/collector/mark-paid,POST,408,collector_app|frontend,,belum,backend/src/app/api/collector/mark-paid/route.ts
+/api/collector/mark-paid,POST,408,collector_app|frontend,POST,sebagian,backend/src/app/api/collector/mark-paid/route.ts
 /api/collector/my-collections,GET,93,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/my-collections/route.ts
 /api/collector/my-settlements,GET,128,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/my-settlements/route.ts
 /api/collector/my-settlements/range,GET,86,collector_app|frontend,,belum,backend/src/app/api/collector/my-settlements/range/route.ts

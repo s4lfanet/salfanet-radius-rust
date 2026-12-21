@@ -163,6 +163,28 @@ export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS } = 
   }
 }
 
+// Columns that compareTables leaves out as `<time>`: the two sides must hold the same instant, within the tolerance.
+// Rows are matched by `key` (an id column both sides share, as seeded).
+export async function compareTimes(table, key, columns, { tolerance = TIME_TOLERANCE_MS } = {}) {
+  const dump = async (side) => {
+    const rows = await sides[side].prisma.$queryRawUnsafe(`SELECT \`${key}\`, ${columns.map((c) => `\`${c}\``).join(', ')} FROM \`${table}\` ORDER BY \`${key}\``);
+    return new Map(rows.map((r) => [r[key], r]));
+  };
+  const [a, b] = [await dump('legacy'), await dump('rust')];
+  const before = failures;
+  for (const [id, row] of a) {
+    const other = b.get(id);
+    if (!other) { fail(`table ${table}: ${id} only in legacy`); continue; }
+    for (const column of columns) {
+      const [x, y] = [row[column]?.getTime?.() ?? null, other[column]?.getTime?.() ?? null];
+      if (x === null || y === null) { if (x !== y) fail(`table ${table} ${id} ${column}: legacy ${row[column]} rust ${other[column]}`); continue; }
+      if (Math.abs(x - y) > tolerance) fail(`table ${table} ${id} ${column}: legacy ${row[column].toISOString()} rust ${other[column].toISOString()}`);
+    }
+  }
+  if (b.size !== a.size) fail(`table ${table}: ${a.size} rows on legacy, ${b.size} on rust`);
+  if (failures === before) console.log(`ok   ${table} ${columns.join(', ')}: ${a.size} rows, same instants within ${tolerance / 1000} s`);
+}
+
 // For the negative control: change the Rust copy directly, and take back the
 // differences that were provoked on purpose.
 export const tamper = (sql) => sides.rust.prisma.$executeRawUnsafe(sql);
