@@ -34,6 +34,7 @@ mod push;
 mod push_token;
 mod query;
 pub mod rate_limit;
+mod router_access;
 mod system;
 mod totp;
 mod whatsapp;
@@ -77,6 +78,8 @@ pub struct AppState {
     pub live: live::Sessions,
     /// `None` unless `RUST_PUSH_ENABLED=true`: no push is sent then.
     pub push: Option<Arc<salfanet_integrations::fcm::Client>>,
+    /// `RUST_ROUTER_ACCESS_ENABLED=true`: PPP secrets, hotspot users and sessions may be changed. Off otherwise.
+    pub router_access: bool,
     /// `None` unless `RUST_WHATSAPP_ENABLED=true`: nothing is sent then.
     pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
 }

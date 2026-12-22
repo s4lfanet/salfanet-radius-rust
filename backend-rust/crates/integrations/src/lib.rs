@@ -3,5 +3,6 @@
 
 pub mod fcm;
 pub mod mikrotik;
+pub mod radclient;
 pub mod systemd;
 pub mod whatsapp;

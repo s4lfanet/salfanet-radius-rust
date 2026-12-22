@@ -36,3 +36,4 @@ utoipa = "6.0.0"
 hmac = "0.13"
 sha1 = "0.11"
 uuid = { version = "1.29.3", features = ["v4"] }
+secrecy = "0.10.3"

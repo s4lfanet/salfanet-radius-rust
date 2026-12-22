@@ -42,6 +42,9 @@ pub struct Config {
     pub whatsapp_enabled: bool,
     /// Port of the legacy `wa-service.js` (Baileys) on this machine.
     pub wa_service_port: u16,
+    /// `RUST_ROUTER_ACCESS_ENABLED=true`: routes here may change PPP secrets and hotspot users on the MikroTik
+    /// routers and disconnect sessions. Off unless asked for.
+    pub router_access_enabled: bool,
     /// `None` unless `RUST_PUSH_ENABLED=true`: no push message leaves this process then.
     pub push: Option<PushConfig>,
 }
@@ -141,6 +144,7 @@ impl Config {
             redis_port,
             whatsapp_enabled: get("RUST_WHATSAPP_ENABLED").as_deref() == Some("true"),
             wa_service_port,
+            router_access_enabled: get("RUST_ROUTER_ACCESS_ENABLED").as_deref() == Some("true"),
             push,
             bind,
             database_url: require("DATABASE_URL")?.into(),
@@ -191,6 +195,14 @@ mod tests {
         assert!(load(&[("RUST_WHATSAPP_ENABLED", "true")])?.whatsapp_enabled);
         assert_eq!(load(&[])?.wa_service_port, 4000);
         assert!(load(&[("WA_SERVICE_PORT", "x")]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn router_access_is_off_unless_set_to_true() -> Result<(), ConfigError> {
+        assert!(!load(&[])?.router_access_enabled);
+        assert!(!load(&[("RUST_ROUTER_ACCESS_ENABLED", "1")])?.router_access_enabled);
+        assert!(load(&[("RUST_ROUTER_ACCESS_ENABLED", "true")])?.router_access_enabled);
         Ok(())
     }
 
