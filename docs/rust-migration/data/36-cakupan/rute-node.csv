@@ -152,8 +152,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/collector/my-settlements,GET,128,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/my-settlements/route.ts
 /api/collector/my-settlements/range,GET,86,collector_app|frontend,,belum,backend/src/app/api/collector/my-settlements/range/route.ts
 /api/collector/notifications,DELETE|GET|POST,83,collector_app|frontend,DELETE|GET|POST,lengkap,backend/src/app/api/collector/notifications/route.ts
-/api/collector/ont-removals,GET|POST,110,collector_app|frontend,,belum,backend/src/app/api/collector/ont-removals/route.ts
-/api/collector/ont-removals/:id,PATCH,71,collector_app|frontend,,belum,backend/src/app/api/collector/ont-removals/[id]/route.ts
+/api/collector/ont-removals,GET|POST,110,collector_app|frontend,GET|POST,sebagian,backend/src/app/api/collector/ont-removals/route.ts
+/api/collector/ont-removals/:id,PATCH,71,collector_app|frontend,PATCH,sebagian,backend/src/app/api/collector/ont-removals/[id]/route.ts
 /api/collector/promise,POST,183,collector_app|frontend,POST,sebagian,backend/src/app/api/collector/promise/route.ts
 /api/collector/proofs,GET,104,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/proofs/route.ts
 /api/collector/push-token,DELETE|POST,41,collector_app,,belum,backend/src/app/api/collector/push-token/route.ts

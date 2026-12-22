@@ -253,6 +253,17 @@ jobs:
           (cd backend-rust/compat && node writes-collector-promise.mjs) | tee "$RUNNER_TEMP/writes-collector-promise.txt" | tail -120
           stop_all
 
+      - name: "writes-collector-ont.mjs: collector ONT removal tasks (list, refuse, finish or cancel), two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wont" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-collector-ont.mjs) | tee "$RUNNER_TEMP/writes-collector-ont.txt" | tail -120
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

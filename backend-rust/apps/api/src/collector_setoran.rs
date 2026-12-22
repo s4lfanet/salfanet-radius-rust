@@ -383,6 +383,30 @@ fn clip(text: &str, chars: usize) -> String {
 
 /// `notifyCollector`: the row for the collector's bell. The legacy side also sends a web push and an FCM message;
 /// those two are not in Rust yet, so a collector gets the row but no phone banner. Best effort, like the legacy one.
+/// `notifyAdmins` without the pushes: the row for the admin bell. Best effort, like the legacy call.
+pub(crate) async fn notify_admins(
+    pool: &sqlx::MySqlPool,
+    kind: &str,
+    title: &str,
+    message: &str,
+    link: &str,
+) {
+    let stored = sqlx::query(
+        "INSERT INTO notifications (id, type, title, message, link, isRead, createdAt) VALUES (?, ?, ?, ?, ?, 0, ?)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(kind)
+    .bind(title)
+    .bind(message)
+    .bind(link)
+    .bind(now_ms())
+    .execute(pool)
+    .await;
+    if let Err(error) = stored {
+        tracing::warn!(%error, "could not store the admin notification");
+    }
+}
+
 pub(crate) async fn notify(
     pool: &sqlx::MySqlPool,
     collector_id: &str,
