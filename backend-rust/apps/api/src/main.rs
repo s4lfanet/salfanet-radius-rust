@@ -4,7 +4,7 @@ use anyhow::Context;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use salfanet_api::{AppState, cache::Invalidator, rate_limit::RateLimiter, router};
 use salfanet_auth::Authenticator;
-use salfanet_integrations::whatsapp;
+use salfanet_integrations::{fcm, whatsapp};
 use salfanet_platform::{config::Config, db, telemetry};
 use tokio::net::TcpListener;
 
@@ -43,6 +43,19 @@ async fn main() -> anyhow::Result<()> {
         limiter: RateLimiter::default(),
         live: Default::default(),
         cache: Invalidator::new(config.redis_host, config.redis_port),
+        push: match config.push {
+            Some(push) => Some(Arc::new(
+                fcm::Client::new(
+                    match push.account_json {
+                        Some(json) => fcm::Source::Json(json),
+                        None => fcm::Source::Directory(push.directory.into()),
+                    },
+                    push.test_url,
+                )
+                .context("push client")?,
+            )),
+            None => None,
+        },
         whatsapp: if config.whatsapp_enabled {
             Some(whatsapp::Client::new(config.wa_service_port).context("WhatsApp client")?)
         } else {

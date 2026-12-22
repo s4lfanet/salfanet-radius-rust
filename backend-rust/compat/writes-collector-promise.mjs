@@ -65,7 +65,7 @@ const promise = (userId, extra = {}, note, expect, who = A) => post({ userId, pr
 const ok = { status: 201, success: true };
 const denied = { status: 401, error: 'Unauthorized' };
 const bad = (status, error) => ({ status, error });
-const TABLES = ['payment_promises', 'pppoe_users', 'notifications', 'radcheck', 'radusergroup', 'radreply'];
+const TABLES = ['payment_promises', 'pppoe_users', 'customer_app_notices', 'notifications', 'radcheck', 'radusergroup', 'radreply'];
 
 await scenario('promise: akses dan isi', [
   post({ userId: 'p1' }, 'tanpa cookie', denied, ''),

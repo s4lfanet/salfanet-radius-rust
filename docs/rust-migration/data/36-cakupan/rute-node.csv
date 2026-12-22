@@ -200,7 +200,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/customer/referral,GET|POST,185,customer_app|frontend,,belum,backend/src/app/api/customer/referral/route.ts
 /api/customer/referral/rewards,GET,54,frontend,GET,lengkap,backend/src/app/api/customer/referral/rewards/route.ts
 /api/customer/renewal,GET|POST,446,customer_app|frontend,,belum,backend/src/app/api/customer/renewal/route.ts
-/api/customer/suspend-request,DELETE|GET|POST,167,customer_app|frontend,DELETE|GET|POST,sebagian,backend/src/app/api/customer/suspend-request/route.ts
+/api/customer/suspend-request,DELETE|GET|POST,167,customer_app|frontend,DELETE|GET|POST,lengkap,backend/src/app/api/customer/suspend-request/route.ts
 /api/customer/tickets,GET|POST,218,customer_app,GET|POST,sebagian,backend/src/app/api/customer/tickets/route.ts
 /api/customer/tickets/upload,POST,117,customer_app|frontend,,belum,backend/src/app/api/customer/tickets/upload/route.ts
 /api/customer/topup-direct,POST,317,customer_app|frontend,,belum,backend/src/app/api/customer/topup-direct/route.ts

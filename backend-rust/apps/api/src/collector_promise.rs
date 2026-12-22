@@ -5,7 +5,7 @@
 //! promise through this route stays cut off on the router until something else restores them:
 //!   - re-enabling the PPP secret on the MikroTik and kicking the session,
 //!   - the CoA disconnect,
-//!   - the web push and FCM to the customer ("Janji Bayar Tercatat") and the FCM push to the admin apps.
+//!   - the web push to the customer's browser; the phone apps do get theirs.
 
 use std::sync::Arc;
 
@@ -29,6 +29,7 @@ use crate::{
     collector_setoran::now_ms,
     error::ApiError,
     js_date::parse_js_date,
+    push::{self, notify_admins},
 };
 
 const MONTHS: [&str; 12] = [
@@ -199,25 +200,27 @@ pub async fn create(
         }
     }
 
-    let message = format!(
-        "{} mencatat janji bayar {username} sampai {}.",
-        collector.name,
-        indonesian_date(promise_date)
-    );
-    let stored = sqlx::query(
-        "INSERT INTO notifications (id, type, title, message, link, isRead, createdAt) VALUES (?, ?, ?, ?, ?, 0, ?)",
+    let until = indonesian_date(promise_date);
+    notify_admins(
+        &state,
+        "payment_promise",
+        "Janji Bayar dari Kolektor",
+        &format!(
+            "{} mencatat janji bayar {username} sampai {until}.",
+            collector.name
+        ),
+        "/admin/isolated-users",
     )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind("payment_promise")
-    .bind("Janji Bayar dari Kolektor")
-    .bind(message)
-    .bind("/admin/isolated-users")
-    .bind(now_ms())
-    .execute(&state.pool)
     .await;
-    if let Err(error) = stored {
-        tracing::warn!(%error, "could not store the admin notification");
-    }
+    push::customer_info(
+        &state,
+        &user_id,
+        "Janji Bayar Tercatat",
+        &format!(
+            "Janji bayar Anda tercatat sampai {until}. Mohon lunasi sebelum tanggal itu agar layanan tidak diisolir."
+        ),
+    )
+    .await;
 
     Ok((
         StatusCode::CREATED,
