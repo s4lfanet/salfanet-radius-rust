@@ -540,6 +540,6 @@ mod tests {
             encode("https://a/b?c=1 2"),
             "https%3A%2F%2Fa%2Fb%3Fc%3D1%202"
         );
-        assert_eq!(wa_link_number("0812-34"), "621234");
+        assert_eq!(wa_link_number("0812-34"), "6281234");
     }
 }
