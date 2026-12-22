@@ -4,8 +4,9 @@
 //! number or customer id alone opens an account; that is the legacy product's own setting.
 //!
 //! One deliberate difference. The legacy lookup strips everything but digits from what was typed and then also looks
-//! for that as a phone number, so text without a digit looks for an empty one, and with the OTP off it opens the
-//! account of any customer stored without a phone number. Here an empty number matches nobody.
+//! for that as a phone number, so with the OTP off, text without a digit opens the account of any customer stored
+//! without a phone number, and "0" or "-" that of one stored with such a filler. Here a phone number is looked for
+//! only when at least eight digits were typed. The legacy repository has the same fix in its pull request 301.
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -196,7 +197,15 @@ async fn find_customer(
     clean: &str,
     by_customer_id: bool,
 ) -> Result<Option<MySqlRow>, sqlx::Error> {
+    /// No real phone number is shorter.
+    const MIN_DIGITS: usize = 8;
     let local = format!("0{}", clean.get(2..).unwrap_or_default());
+    let by_phone = typed.chars().filter(char::is_ascii_digit).count() >= MIN_DIGITS;
+    // Trimmed: MySQL ignores trailing spaces when it compares, so "  " equals an empty column.
+    let by_customer_id = by_customer_id && !typed.trim().is_empty();
+    if !by_phone && !by_customer_id {
+        return Ok(None);
+    }
     let mut query = QueryBuilder::<MySql>::new(
         "SELECT u.id, u.username, u.customer_id, u.name, u.phone, u.email, u.status, u.expiredAt, u.balance,
                 CAST(u.subscriptionType AS CHAR) AS subscription_type, u.autoRenewal, p.id AS profile_id,
@@ -204,8 +213,8 @@ async fn find_customer(
            FROM pppoe_users u LEFT JOIN pppoe_profiles p ON p.id = u.profileId WHERE (",
     );
     let mut any = query.separated(" OR ");
-    for phone in [typed, clean, &local] {
-        if !phone.is_empty() {
+    if by_phone {
+        for phone in [typed, clean, &local] {
             any.push("u.phone = ")
                 .push_bind_unseparated(phone.to_owned());
         }

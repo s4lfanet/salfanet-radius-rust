@@ -179,7 +179,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/customer/auth/send-otp,POST,123,customer_app|frontend,POST,lengkap,backend/src/app/api/customer/auth/send-otp/route.ts
 /api/customer/auth/verify-otp,POST,106,customer_app|frontend,POST,lengkap,backend/src/app/api/customer/auth/verify-otp/route.ts
 /api/customer/auto-renewal,POST,59,customer_app,POST,lengkap,backend/src/app/api/customer/auto-renewal/route.ts
-/api/customer/dashboard,GET,269,customer_app,,belum,backend/src/app/api/customer/dashboard/route.ts
+/api/customer/dashboard,GET,269,customer_app,GET,lengkap,backend/src/app/api/customer/dashboard/route.ts
 /api/customer/invoice/regenerate-payment,POST,223,frontend,,belum,backend/src/app/api/customer/invoice/regenerate-payment/route.ts
 /api/customer/invoices,GET,153,customer_app|frontend,GET,lengkap,backend/src/app/api/customer/invoices/route.ts
 /api/customer/invoices/:id/manual-payment,POST,131,customer_app|frontend,,belum,backend/src/app/api/customer/invoices/[id]/manual-payment/route.ts
