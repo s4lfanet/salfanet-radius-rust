@@ -64,7 +64,7 @@ const TECHNICIAN: Store = Store {
 };
 
 /// `String.prototype.trim`: Unicode white space, plus the byte order mark, minus U+0085.
-fn js_trim(text: &str) -> &str {
+pub(crate) fn js_trim(text: &str) -> &str {
     text.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
 }
 

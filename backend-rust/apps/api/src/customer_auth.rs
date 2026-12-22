@@ -256,7 +256,7 @@ fn int(row: &MySqlRow, name: &str) -> Value {
 }
 
 /// A JavaScript number: `106.0` prints as `106`.
-fn float(row: &MySqlRow, name: &str) -> Value {
+pub(crate) fn float(row: &MySqlRow, name: &str) -> Value {
     match row.try_get::<Option<f64>, _>(name).ok().flatten() {
         #[allow(clippy::cast_possible_truncation)]
         Some(n) if n.fract() == 0.0 && n.abs() < 9e15 => json!(n as i64),

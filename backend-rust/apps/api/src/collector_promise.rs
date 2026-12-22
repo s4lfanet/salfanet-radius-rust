@@ -15,8 +15,9 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use chrono_tz::Asia::Jakarta;
+use salfanet_domain::period::CompanyClock;
 use serde_json::{Value, json};
 use sqlx::{MySqlPool, Row};
 
@@ -27,6 +28,7 @@ use crate::{
     collector_pay::{scope_allows, text},
     collector_setoran::now_ms,
     error::ApiError,
+    js_date::parse_js_date,
 };
 
 const MONTHS: [&str; 12] = [
@@ -35,87 +37,6 @@ const MONTHS: [&str; 12] = [
 
 fn rejected(status: StatusCode, message: &str) -> ApiError {
     ApiError::Rejected(status, message.to_owned())
-}
-
-/// `new Date(value)` for what a client can send. Strings are read as ISO 8601 (`2026-12-31`, with or without a time
-/// and an offset; a time without an offset is read as UTC, where Node reads it in the server's zone), numbers as
-/// milliseconds, `true` as 1 ms. Anything else, and any other date format, counts as an invalid date.
-fn parse_js_date(value: &Value) -> Option<DateTime<Utc>> {
-    match value {
-        Value::String(s) => parse_iso(s),
-        Value::Number(n) => {
-            let ms = n.as_f64()?;
-            if !ms.is_finite() || ms.abs() > 8.64e15 {
-                return None;
-            }
-            #[allow(clippy::cast_possible_truncation)]
-            DateTime::from_timestamp_millis(ms.trunc() as i64)
-        }
-        Value::Bool(true) => DateTime::from_timestamp_millis(1),
-        _ => None,
-    }
-}
-
-fn digits(part: &str, len: usize) -> Option<u32> {
-    if part.len() == len && part.bytes().all(|b| b.is_ascii_digit()) {
-        part.parse().ok()
-    } else {
-        None
-    }
-}
-
-fn parse_iso(s: &str) -> Option<DateTime<Utc>> {
-    let (date, rest) = match s.split_once(['T', ' ']) {
-        Some((d, r)) => (d, Some(r)),
-        None => (s, None),
-    };
-    let mut parts = date.split('-');
-    let year = digits(parts.next()?, 4)?;
-    let month = digits(parts.next()?, 2)?;
-    let day = digits(parts.next()?, 2)?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let date = NaiveDate::from_ymd_opt(i32::try_from(year).ok()?, month, day)?;
-    let Some(rest) = rest else {
-        return Some(date.and_hms_opt(0, 0, 0)?.and_utc());
-    };
-    // `Z`, `+HH:MM`, `-HH:MM` or nothing.
-    let (clock, offset_secs) = if let Some(c) = rest.strip_suffix('Z') {
-        (c, 0)
-    } else if let Some(at) = rest.rfind(['+', '-']) {
-        let (c, zone) = rest.split_at(at);
-        let sign = if zone.starts_with('-') { -1 } else { 1 };
-        let (h, m) = zone[1..].split_once(':')?;
-        (
-            c,
-            sign * (i64::from(digits(h, 2)?) * 3600 + i64::from(digits(m, 2)?) * 60),
-        )
-    } else {
-        (rest, 0)
-    };
-    let mut fields = clock.split(':');
-    let hour = digits(fields.next()?, 2)?;
-    let minute = digits(fields.next()?, 2)?;
-    let (second, millis) = match fields.next() {
-        None => (0, 0),
-        Some(sec) => {
-            let (whole, fraction) = sec.split_once('.').unwrap_or((sec, ""));
-            let frac = if fraction.is_empty() {
-                0
-            } else if fraction.bytes().all(|b| b.is_ascii_digit()) {
-                digits(&format!("{:0<3}", &fraction[..fraction.len().min(3)]), 3)?
-            } else {
-                return None;
-            };
-            (digits(whole, 2)?, frac)
-        }
-    };
-    if fields.next().is_some() {
-        return None;
-    }
-    let local = date.and_hms_milli_opt(hour, minute, second, millis)?;
-    Some(DateTime::from_naive_utc_and_offset(local, Utc) - chrono::Duration::seconds(offset_secs))
 }
 
 /// `toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })`
@@ -154,7 +75,10 @@ pub async fn create(
             "Lokasi GPS wajib diisi — aktifkan izin lokasi di perangkat Anda",
         ));
     };
-    let Some(promise_date) = parse_js_date(date_field) else {
+    let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
+        .await
+        .map_err(fail)?;
+    let Some(promise_date) = parse_js_date(date_field, clock.offset()) else {
         return Err(rejected(StatusCode::BAD_REQUEST, "Invalid promiseDate"));
     };
     if promise_date <= Utc::now() {
@@ -394,57 +318,25 @@ async fn restore_radius(pool: &MySqlPool, user: &sqlx::mysql::MySqlRow) -> Resul
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use chrono::TimeDelta;
+
     use super::*;
-
-    fn ms(text: &str) -> i64 {
-        parse_iso(text).unwrap().timestamp_millis()
-    }
-
-    #[test]
-    fn reads_iso_dates_like_javascript() {
-        assert_eq!(ms("2026-12-31"), 1_798_675_200_000);
-        assert_eq!(ms("2026-12-31T00:00:00Z"), 1_798_675_200_000);
-        assert_eq!(ms("2026-12-31T07:00:00+07:00"), 1_798_675_200_000);
-        assert_eq!(ms("2026-12-30T17:00:00-07:00"), 1_798_675_200_000);
-        assert_eq!(ms("2026-12-31T00:00:00.5Z"), 1_798_675_200_500);
-        assert_eq!(ms("2026-12-31T00:00:00.123456Z"), 1_798_675_200_123);
-        assert_eq!(ms("2026-12-31 00:00"), 1_798_675_200_000);
-        for bad in [
-            "",
-            "besok",
-            "31-12-2026",
-            "2026-13-01",
-            "2026-12-31T25:00",
-            "2026-12-31T00:00:00X",
-        ] {
-            assert!(parse_iso(bad).is_none(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn numbers_and_other_types() {
-        assert_eq!(
-            parse_js_date(&json!(1_798_675_200_000_i64))
-                .unwrap()
-                .timestamp(),
-            1_798_675_200
-        );
-        assert_eq!(parse_js_date(&json!(true)).unwrap().timestamp_millis(), 1);
-        assert!(parse_js_date(&json!(1e20)).is_none());
-        assert!(parse_js_date(&json!({})).is_none());
-    }
 
     #[test]
     fn formats_the_date_like_id_id() {
-        let at = parse_iso("2026-12-05T20:00:00Z").unwrap();
+        let at = parse_js_date(&json!("2026-12-05T20:00:00Z"), TimeDelta::zero()).unwrap();
         // 20:00 UTC is already the 6th in Jakarta.
         assert_eq!(indonesian_date(at), "06 Des 2026");
         assert_eq!(
-            indonesian_date(parse_iso("2027-08-17T03:00:00Z").unwrap()),
+            indonesian_date(
+                parse_js_date(&json!("2027-08-17T03:00:00Z"), TimeDelta::zero()).unwrap()
+            ),
             "17 Agu 2027"
         );
         assert_eq!(
-            indonesian_date(parse_iso("2027-05-02T03:00:00Z").unwrap()),
+            indonesian_date(
+                parse_js_date(&json!("2027-05-02T03:00:00Z"), TimeDelta::zero()).unwrap()
+            ),
             "02 Mei 2027"
         );
     }

@@ -3,11 +3,10 @@
 // date by nature, so steps that echo it say so with `future` and the date check skips that one field.
 // Known gaps: the legacy side also re-enables the router secret, kicks the session, sends the CoA, and pushes to the
 // customer and the admins; Rust does none of it. Nothing here can show those, so nothing here claims them.
-// A time without an offset ("2099-01-05T10:00:00") is read in the server's zone by Node and as UTC by Rust; the
-// compared steps always give an offset or a bare date so that both read it alike.
+// A time without an offset is local time: Node runs on Jakarta time here, and so is the company.
 import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
-import { compareTables, finish, scenario, seed } from './write-diff.mjs';
+import { compareTables, compareTimes, finish, scenario, seed } from './write-diff.mjs';
 
 const fixtures = JSON.parse(readFileSync(process.env.COMPAT_FIXTURES, 'utf8'));
 const mint = (id) => new SignJWT({ id, role: 'collector', type: 'admin_user' }).setProtectedHeader({ alg: 'HS256' })
@@ -121,11 +120,12 @@ await scenario('promise: tercatat', [
   promise('p9', { invoiceId: 'i_p9', promiseDate: '2099-06-07T01:02:03.456Z' }, 'milidetik', ok),
   promise('p10', { latitude: 0, longitude: 0 }, 'GPS nol', ok),
   promise('p11', { latitude: -6.123456789012, longitude: 106.5 }, 'GPS banyak desimal', ok),
-  promise('p12', { promiseDate: '2099-01-05 10:00:00Z' }, 'spasi pemisah', ok),
+  promise('p12', { promiseDate: '2099-01-05 10:00:00' }, 'spasi pemisah, tanpa zona: waktu setempat', ok),
   promise('p13', { invoiceId: '' , notes: '' }, 'tagihan dan catatan kosong', ok),
   promise('p14', {}, 'kolektor router saja, pelanggan di routernya', ok, await as('pr_r')),
   promise('p15', {}, 'status blocked tetap', ok),
   promise('p8', {}, 'area lain tetap ditolak', { status: 403 }),
 ]);
 await compareTables(TABLES);
+await compareTimes('payment_promises', 'pppoe_user_id', ['promiseDate'], { where: "pppoe_user_id <> 'p6'" });
 await finish();

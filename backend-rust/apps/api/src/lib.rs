@@ -17,11 +17,14 @@ mod collector_setoran;
 mod collector_users;
 mod customer_auth;
 mod customer_dashboard;
+mod customer_notices;
 mod customer_reads;
+mod customer_requests;
 mod error;
 mod gateway;
 mod installers;
 mod internal;
+mod js_date;
 pub mod live;
 mod login;
 mod middleware;
@@ -245,6 +248,20 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(customer_auth::logout),
         )
         .route("/api/customer/me", get(customer_auth::me))
+        .route(
+            "/api/customer/tickets",
+            get(customer_requests::tickets).post(customer_requests::create_ticket),
+        )
+        .route(
+            "/api/customer/suspend-request",
+            get(customer_requests::suspension)
+                .post(customer_requests::request_suspension)
+                .delete(customer_requests::cancel_suspension),
+        )
+        .route(
+            "/api/customer/notifications",
+            get(customer_notices::list).patch(customer_notices::mark_read),
+        )
         .route(
             "/api/customer/dashboard",
             get(customer_dashboard::dashboard),

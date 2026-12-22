@@ -346,6 +346,17 @@ jobs:
           (cd backend-rust/compat && node customer-dashboard-diff.mjs) | tee "$RUNNER_TEMP/customer-dashboard.txt" | tail -60
           stop_all
 
+      - name: "writes-customer-requests.mjs: customer tickets, pause requests and bell, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wcreq" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-customer-requests.mjs) | tee "$RUNNER_TEMP/writes-customer-requests.txt" | tail -150
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
