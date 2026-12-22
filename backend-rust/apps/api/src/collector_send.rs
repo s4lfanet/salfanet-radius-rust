@@ -13,7 +13,7 @@ use axum::{
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use salfanet_domain::period::CompanyClock;
 use serde_json::json;
-use sqlx::{MySqlPool, Row, mysql::MySqlRow};
+use sqlx::{Row, mysql::MySqlRow};
 
 use crate::{
     AppState,
@@ -23,7 +23,7 @@ use crate::{
     collector_setoran::now_ms,
     collector_users::{MONTHS, bank_accounts_text, long_date, render, thousands},
     error::ApiError,
-    whatsapp::send_message,
+    whatsapp::{send_message, template},
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -280,19 +280,6 @@ async fn message_for(
             ("companyPhone", company_phone),
         ],
     )))
-}
-
-/// `getTemplate`: an unreadable or empty template counts as none.
-async fn template(pool: &MySqlPool, kind: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>(
-        "SELECT message FROM whatsapp_templates WHERE type = ? AND isActive = 1 LIMIT 1",
-    )
-    .bind(kind)
-    .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten()
-    .filter(|m| !m.is_empty())
 }
 
 /// `toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })` in company time.

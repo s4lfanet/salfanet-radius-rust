@@ -73,7 +73,7 @@ const send = async (name, side, step) => {
   const token = step.actor ? fixtures.tokens.admin[step.actor] : null;
   const init = {
     method: step.method,
-    headers: { ...HEADERS, ...(token ? { cookie: `next-auth.session-token=${token}` } : {}), ...(step.cookie ? { cookie: step.cookie } : {}), ...(step.authorization ? { authorization: step.authorization } : {}), ...(step.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...HEADERS, ...(token ? { cookie: `next-auth.session-token=${token}` } : {}), ...(step.cookie ? { cookie: step.cookie } : {}), ...(step.authorization ? { authorization: fill(step.authorization, saved) } : {}), ...step.headers, ...(step.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     signal: AbortSignal.timeout(60_000),
   };
   if (step.body !== undefined) init.body = typeof step.body === 'string' ? fill(step.body, saved) : JSON.stringify(step.body, (k, v) => (typeof v === 'string' ? fill(v, saved) : v));
@@ -203,6 +203,11 @@ export const check = (label, legacy, rust) => {
   if (x !== y) fail(`${label}\n  legacy: ${x.slice(0, 1200)}\n  rust:   ${y.slice(0, 1200)}`);
   else console.log(`ok   ${label}`);
 };
+// One value per side, for steps that need what a backend made itself: `{{variable}}`.
+export const remember = async (variable, sql) => {
+  for (const side of Object.values(sides)) side.saved[variable] = String(Object.values((await side.prisma.$queryRawUnsafe(sql))[0] ?? { none: '' })[0]);
+};
+export const bases = { legacy: sides.legacy.base, rust: sides.rust.base };
 export const weak = (label) => { failures++; console.log(`WEAK ${label}`); };
 export const failureCount = () => failures;
 export const forgive = (count) => { failures -= count; };

@@ -313,6 +313,17 @@ jobs:
           (cd backend-rust/compat && node writes-push-tokens.mjs) | tee "$RUNNER_TEMP/writes-push-tokens.txt" | tail -150
           stop_all
 
+      - name: "writes-customer-auth.mjs: customer sign-in, OTP over a stand-in gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wcust" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RUST_WHATSAPP_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-customer-auth.mjs) | tee "$RUNNER_TEMP/writes-customer-auth.txt" | tail -220
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

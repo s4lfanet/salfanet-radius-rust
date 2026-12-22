@@ -2041,6 +2041,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "flate2",
+ "getrandom 0.4.3",
  "hmac",
  "if-addrs",
  "metrics",
