@@ -2,9 +2,8 @@
 //!
 //! Only the database half of the legacy route is here: the invoice, its proof, payment and ledger rows, the
 //! customer's new expiry and status, the admin's bell, cancelled ONT tasks and the RADIUS rows of a customer who
-//! was cut off. Not in Rust yet, so a customer who pays through this route gets none of it:
-//!   - re-enabling the PPP secret or hotspot user on the MikroTik and kicking the session,
-//!   - the CoA disconnect (and the radacct row it closes),
+//! was cut off. With `RUST_ROUTER_ACCESS_ENABLED=true` it also gives the access back on the router
+//! (`router_access`). Not in Rust yet:
 //!   - the WhatsApp and e-mail messages, and the account info sent after a first bill,
 //!   - every web push to a browser; the phone apps do get theirs.
 
@@ -30,6 +29,7 @@ use crate::{
     error::ApiError,
     portal::router_ids,
     push::{self, notify_admins},
+    router_access,
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -557,9 +557,24 @@ pub async fn mark_paid(
         cancel_ont_tasks(&state, &customer_username).await;
     }
     if was_disabled && let Some(plan) = &plan {
-        let restored = restore_radius(&state.pool, &customer, &plan.group).await;
-        if let Err(error) = restored {
-            tracing::warn!(%error, "RADIUS restore after a collector payment failed");
+        match restore_radius(&state.pool, &customer, &plan.group).await {
+            Ok(()) => {
+                router_access::reopen(
+                    &state,
+                    router_access::Customer {
+                        username: &customer.username,
+                        password: &customer.password,
+                        group: &plan.group,
+                        router_id: customer.router_id.as_deref(),
+                        hotspot_if_typed: Some(&customer.id),
+                    },
+                )
+                .await;
+                router_access::disconnect(&state, &customer.username).await;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "RADIUS restore after a collector payment failed");
+            }
         }
     }
 

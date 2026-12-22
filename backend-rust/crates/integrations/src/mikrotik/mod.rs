@@ -4,6 +4,7 @@
 //! MIT project cannot link. The legacy backend also uses the unencrypted API
 //! for the calls ported so far.
 
+pub mod access;
 mod wire;
 
 use std::{
@@ -117,6 +118,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
                 _ => return Err(Error::Protocol("unknown reply")),
             }
         }
+    }
+
+    /// A command with its attributes (`=name=value`) and filters (`?name=value`).
+    async fn command(&mut self, words: &[&str]) -> Result<Vec<Record>, Error> {
+        Ok(self.run(words).await?.rows)
     }
 
     /// Rows returned by a command such as `/ppp/active/print`.

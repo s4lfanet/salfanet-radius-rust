@@ -43,6 +43,7 @@ async fn main() -> anyhow::Result<()> {
         limiter: RateLimiter::default(),
         live: Default::default(),
         cache: Invalidator::new(config.redis_host, config.redis_port),
+        router_access: config.router_access_enabled,
         push: match config.push {
             Some(push) => Some(Arc::new(
                 fcm::Client::new(
