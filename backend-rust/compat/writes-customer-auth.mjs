@@ -102,15 +102,15 @@ await scenario('login tanpa OTP', [
   post('auth/bypass-login', { phone: '089911110001' }, 'berhasil', st(200, { 'user.subscriptionType': 'PREPAID' })),
   post('auth/bypass-login', { phone: '089911110002' }, 'alamat dari x-real-ip', st(200), { headers: { 'x-forwarded-for': '', 'x-real-ip': '198.51.99.1' } }),
 ]);
-await session('basi', 'ca_1', { token: 'sesi-basi', expires: old, verified: 1 });
-await session('belum', 'ca_1', { token: 'sesi-belum', expires: later });
-await session('hantu', 'ca_hilang', { token: 'sesi-hantu', expires: later, verified: 1 });
-await session('dua', 'ca_2', { token: 'sesi-dua', expires: later, verified: 1 });
+await session('basi', 'ca_1', { token: 'casesi-basi', expires: old, verified: 1 });
+await session('belum', 'ca_1', { token: 'casesi-belum', expires: later });
+await session('hantu', 'ca_hilang', { token: 'casesi-hantu', expires: later, verified: 1 });
+await session('dua', 'ca_2', { token: 'casesi-dua', expires: later, verified: 1 });
 await scenario('profil dan keluar', [
   me('', 'tanpa token', st(401, { error: 'Unauthorized' })), me('Bearer salah', 'token salah', st(401, { error: 'Invalid or expired token' })),
   me('Bearer {{tok1}}', 'sesi yang dihapus login baru', st(401)), me('Bearer {{tok2}}', 'sesi baru', st(200, { 'user.longitude': 106, 'user.autoRenewal': true })),
-  me('{{tok2}}', 'tanpa Bearer', st(200)), me('Bearer sesi-basi', 'kedaluwarsa', st(401)), me('Bearer sesi-belum', 'belum terverifikasi', st(401)),
-  me('Bearer sesi-hantu', 'pelanggan dihapus', st(404, { error: 'User not found' })), me('Bearer sesi-dua', 'data minim', st(200, { 'user.profile': null })),
+  me('{{tok2}}', 'tanpa Bearer', st(200)), me('Bearer casesi-basi', 'kedaluwarsa', st(401)), me('Bearer casesi-belum', 'belum terverifikasi', st(401)),
+  me('Bearer casesi-hantu', 'pelanggan dihapus', st(404, { error: 'User not found' })), me('Bearer casesi-dua', 'data minim', st(200, { 'user.profile': null })),
   post('auth/logout', undefined, 'tanpa token', st(200, { message: 'Logged out' })), post('auth/logout', undefined, 'tanpa Bearer: tidak keluar', st(200), { authorization: '{{tok2}}' }),
   me('Bearer {{tok2}}', 'masih masuk', st(200)), post('auth/logout', undefined, 'keluar', st(200), { authorization: 'Bearer {{tok2}}' }), me('Bearer {{tok2}}', 'sudah keluar', st(401)),
 ]);
