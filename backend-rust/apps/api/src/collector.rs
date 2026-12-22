@@ -128,8 +128,9 @@ fn js_parse_int(text: &str) -> Option<i64> {
 }
 
 /// `new Date(now)` followed by `setMonth(getMonth() - months)`: a day that the
-/// target month lacks rolls into the next month. The legacy server's own time
-/// zone decides this in JavaScript; here it is UTC.
+/// target month lacks rolls into the next month. It works on the wall-clock
+/// fields of the zone it is given; [`cutoff_for`] passes company time, which is
+/// the legacy server's zone in the shipped deployment.
 fn months_before(now: NaiveDateTime, months: i64) -> Option<NaiveDateTime> {
     let total = i64::from(now.year()) * 12 + i64::from(now.month0()) - months;
     let year = i32::try_from(total.div_euclid(12)).ok()?;
@@ -241,7 +242,10 @@ pub async fn my_collections(
     };
 
     // NaN months make an invalid date, which Prisma refuses: a 500.
-    let Some(cutoff) = cutoff_for(months_asked(&query)) else {
+    let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
+        .await
+        .map_err(failed(INTERNAL))?;
+    let Some(cutoff) = cutoff_for(&clock, months_asked(&query)) else {
         return Err(ApiError::Failed(INTERNAL));
     };
 
@@ -312,8 +316,13 @@ fn months_asked(query: &[(String, String)]) -> Option<i64> {
     js_parse_int(asked).map(|m| m.min(24))
 }
 
-fn cutoff_for(months: Option<i64>) -> Option<NaiveDateTime> {
-    months.and_then(|m| months_before(Utc::now().naive_utc(), m))
+/// `now` is UTC; the month arithmetic is done on the wall clock `offset` ahead of it.
+fn cutoff_at(now: NaiveDateTime, offset: chrono::TimeDelta, months: i64) -> Option<NaiveDateTime> {
+    months_before(now.checked_add_signed(offset)?, months)?.checked_sub_signed(offset)
+}
+
+fn cutoff_for(clock: &CompanyClock, months: Option<i64>) -> Option<NaiveDateTime> {
+    months.and_then(|m| cutoff_at(Utc::now().naive_utc(), clock.offset(), m))
 }
 
 pub(crate) fn cookie_of(headers: &HeaderMap) -> &str {
@@ -333,7 +342,10 @@ pub async fn history(
     let months = months_asked(&query);
     let cookie = cookie_of(&headers);
     if let Ok(collector) = state.auth.collector(cookie).await {
-        let Some(cutoff) = cutoff_for(months) else {
+        let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
+            .await
+            .map_err(failed(INTERNAL))?;
+        let Some(cutoff) = cutoff_for(&clock, months) else {
             return Err(ApiError::Failed(INTERNAL));
         };
         let rows = sqlx::query(
@@ -393,7 +405,10 @@ pub async fn history(
     if collectors.is_empty() {
         return Ok(Json(json!([])));
     }
-    let Some(cutoff) = cutoff_for(months) else {
+    let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
+        .await
+        .map_err(failed(INTERNAL))?;
+    let Some(cutoff) = cutoff_for(&clock, months) else {
         return Err(ApiError::Failed(INTERNAL));
     };
     let mut query = QueryBuilder::new(
@@ -789,5 +804,13 @@ mod tests {
         assert_eq!(months_before(at(2026, 3, 31), 1), Some(at(2026, 3, 3)));
         assert_eq!(months_before(at(2026, 1, 15), 2), Some(at(2025, 11, 15)));
         assert_eq!(months_before(at(2026, 1, 15), -1), Some(at(2026, 2, 15)));
+        // 30 Nov 20:00 UTC is already 1 Dec in Jakarta: one month back is 1 Nov there, 31 Oct in UTC.
+        let night =
+            |y, m, d| NaiveDate::from_ymd_opt(y, m, d).and_then(|d| d.and_hms_opt(20, 0, 0));
+        let jakarta = chrono::TimeDelta::hours(7);
+        assert_eq!(
+            cutoff_at(night(2026, 11, 30).unwrap_or_default(), jakarta, 1),
+            night(2026, 10, 31)
+        );
     }
 }

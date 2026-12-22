@@ -37,6 +37,11 @@ impl CompanyClock {
         Ok(Self::new(zone))
     }
 
+    /// How far the company's wall clock is ahead of UTC.
+    pub fn offset(&self) -> Duration {
+        self.offset
+    }
+
     /// The company-local calendar day that `instant` falls on.
     pub fn today(&self, instant: DateTime<Utc>) -> NaiveDate {
         self.local_date(instant)

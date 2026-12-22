@@ -12,7 +12,8 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
 };
-use chrono::{Datelike, NaiveDateTime, Utc};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Utc};
+use salfanet_domain::period::CompanyClock;
 use serde_json::{Value, json};
 use sqlx::{MySqlPool, QueryBuilder, Row, mysql::MySqlRow};
 
@@ -120,6 +121,16 @@ async fn reconcile(pool: &MySqlPool, usernames: Option<&[String]>) -> Result<(),
     Ok(())
 }
 
+/// `new Date(y, m - 1, 1).toISOString().slice(0, 7)`: local midnight on the first of the previous month, read as
+/// UTC. East of Greenwich that instant is still in the month before it, so the legacy "last month" is two months back
+/// in Jakarta. Copied as is, so that both backends show the same figure.
+fn legacy_last_month(clock: &CompanyClock, today: NaiveDate) -> Option<String> {
+    let previous = today.with_day(1)?.pred_opt()?.with_day(1)?;
+    let day = previous.format("%Y-%m-%d").to_string();
+    let (start, _) = clock.days(&day, &day)?;
+    Some(start.format("%Y-%m").to_string())
+}
+
 /// `GET /api/collector/ont-removals`
 pub async fn list(
     State(state): State<Arc<AppState>>,
@@ -161,16 +172,13 @@ pub async fn list(
         }
     }
 
+    let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
+        .await
+        .map_err(fail)?;
     let now = Utc::now();
     let this_month = now.format("%Y-%m").to_string();
-    let last_month = {
-        let (year, month) = if now.month() == 1 {
-            (now.year() - 1, 12)
-        } else {
-            (now.year(), now.month() - 1)
-        };
-        format!("{year:04}-{month:02}")
-    };
+    let last_month =
+        legacy_last_month(&clock, clock.today(now)).ok_or(ApiError::Failed(INTERNAL))?;
     let done_in = |month: &str| {
         tasks
             .iter()
@@ -436,7 +444,15 @@ pub async fn update(
 
 #[cfg(test)]
 mod tests {
-    use super::clip80;
+    use super::{CompanyClock, NaiveDate, clip80, legacy_last_month};
+
+    #[test]
+    fn last_month_is_read_the_legacy_way() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap_or_default();
+        let month = |zone| legacy_last_month(&CompanyClock::new(zone), today);
+        assert_eq!(month(chrono_tz::Asia::Jakarta).as_deref(), Some("2026-10"));
+        assert_eq!(month(chrono_tz::UTC).as_deref(), Some("2026-11"));
+    }
 
     #[test]
     fn clips_by_utf16_units_like_slice() {

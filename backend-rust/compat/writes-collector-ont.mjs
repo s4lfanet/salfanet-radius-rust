@@ -141,12 +141,14 @@ await task('lt_other', 'u-a2', 'oc2', { created: ago(1.2) });                 //
 await task('lt_d1', 'u-s1', 'oc3', { status: 'COMPLETED', created: ago(20), done: ago(1 / 24), notes: 'dicabut', doneBy: 'oc3', role: 'collector' });
 await task('lt_d2', 'u-s4', 'oc3', { status: 'COMPLETED', created: ago(60), done: sql(month(1)), doneBy: 'tech_1', role: 'technician' });
 await task('lt_d3', 'u-s4', 'oc3', { status: 'COMPLETED', created: ago(90), done: sql(month(2)), doneBy: 'oc3', role: 'collector' });
+// A second task finished two months back: the legacy server in Jakarta counts that month as "last month".
+await task('lt_d4', 'u-s4', 'oc3', { status: 'COMPLETED', created: ago(91), done: sql(month(2)), doneBy: 'oc3', role: 'collector' });
 await task('lt_c1', 'u-s3', 'oc3', { status: 'CANCELLED', created: ago(10), cancel: 'tidak ketemu', by: 'oc3', cancelledAt: ago(9) });
 await task('lt_nu', 'u-nocust', 'oc3', { status: 'CANCELLED', created: ago(11), cancel: 'x', by: 'system', cancelledAt: ago(9) });
 for (let i = 0; i < 105; i++) await task(`lm_${String(i).padStart(3, '0')}`, 'u-many', 'oc2', { created: sql(Date.now() - (40 + i) * 3_600_000) });
 const get = (note, who, expect = { status: 200 }) => ({ method: 'GET', path: PATH, cookie: who, note, expect });
 await scenario('ont-removals: daftar', [
-  get('kolektor oc3: campuran', await as('oc3')),
+  get('kolektor oc3: campuran', await as('oc3'), { status: 200, lastMonth: 2 }),
   get('kolektor oc3 lagi: tidak berubah', await as('oc3')),
   get('kolektor oc2: 105 tugas, dipotong 100', await as('oc2')),
   get('kolektor oc1: hasil ubah tugas', A),
