@@ -15,6 +15,7 @@ mod collector_promise;
 mod collector_send;
 mod collector_setoran;
 mod collector_users;
+mod customer_auth;
 mod error;
 mod gateway;
 mod installers;
@@ -214,6 +215,31 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/collector/send-invoice",
             axum::routing::post(collector_send::send_invoice),
         )
+        .route(
+            "/api/customer/login",
+            axum::routing::post(customer_auth::mobile_login),
+        )
+        .route(
+            "/api/customer/auth/login",
+            axum::routing::post(customer_auth::login),
+        )
+        .route(
+            "/api/customer/auth/bypass-login",
+            axum::routing::post(customer_auth::bypass_login),
+        )
+        .route(
+            "/api/customer/auth/send-otp",
+            axum::routing::post(customer_auth::send_otp),
+        )
+        .route(
+            "/api/customer/auth/verify-otp",
+            axum::routing::post(customer_auth::verify_otp),
+        )
+        .route(
+            "/api/customer/auth/logout",
+            axum::routing::post(customer_auth::logout),
+        )
+        .route("/api/customer/me", get(customer_auth::me))
         .route(
             "/api/admin/push-token",
             axum::routing::post(push_token::admin).delete(push_token::remove_admin),

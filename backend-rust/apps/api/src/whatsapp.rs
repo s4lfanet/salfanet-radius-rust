@@ -5,7 +5,7 @@ use salfanet_integrations::whatsapp::{Client, Provider, clean_phone};
 use serde_json::json;
 use sqlx::{MySqlPool, Row};
 
-use crate::{collector_pay::text, collector_setoran::now_ms};
+use crate::{collector_pay::text, collector_setoran::now_ms, collector_users::render};
 
 /// The error is the text the legacy code throws, which some routes pass on to the client.
 pub(crate) async fn send_message(
@@ -55,6 +55,52 @@ pub(crate) async fn send_message(
         }
     }
     Err(format!("All WhatsApp providers failed. Last error: {last}"))
+}
+
+/// `sendOtpMessage`: the admin's "otp-login" template, signed with the company's own name.
+pub(crate) async fn send_otp(
+    pool: &MySqlPool,
+    client: &Client,
+    phone: &str,
+    code: &str,
+    minutes: i64,
+) -> Result<(), String> {
+    const DEFAULT: &str = "Kode OTP Anda: {{otpCode}}\n\nBerlaku {{expiryMinutes}} menit.\nJangan bagikan kode ini kepada siapapun.\n\n- {{companyName}}";
+    let template = template(pool, "otp-login").await;
+    let company: Option<Option<String>> = sqlx::query_scalar("SELECT name FROM companies LIMIT 1")
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "could not read the company name");
+            "Internal server error".to_owned()
+        })?;
+    let company = company
+        .flatten()
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Layanan Internet".to_owned());
+    let message = render(
+        template.as_deref().unwrap_or(DEFAULT),
+        &[
+            ("otpCode", code.to_owned()),
+            ("expiryMinutes", minutes.to_string()),
+            ("companyName", company),
+        ],
+    );
+    send_message(pool, client, phone, &message).await
+}
+
+/// `getTemplate`: an unreadable or empty template counts as none.
+pub(crate) async fn template(pool: &MySqlPool, kind: &str) -> Option<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT message FROM whatsapp_templates WHERE type = ? AND isActive = 1 LIMIT 1",
+    )
+    .bind(kind)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .filter(|m| !m.is_empty())
 }
 
 /// A row that cannot be written never stops the sending.

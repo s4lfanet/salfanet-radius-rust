@@ -12,7 +12,6 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::Utc;
 use salfanet_auth::AuthError;
 use serde_json::{Value, json};
 use sqlx::{MySql, QueryBuilder};
@@ -23,6 +22,7 @@ use crate::{
     body::{Body, truthy},
     collector::{INTERNAL, cookie_of, signed_in},
     collector_setoran::now_ms,
+    customer_auth::session_customer,
     error::ApiError,
     query::Params,
 };
@@ -72,7 +72,7 @@ fn failed() -> ApiError {
     ApiError::Message(INTERNAL.to_owned())
 }
 
-fn authorization(headers: &HeaderMap) -> &str {
+pub(crate) fn authorization(headers: &HeaderMap) -> &str {
     headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -109,22 +109,11 @@ async fn agent_id(state: &AppState, headers: &HeaderMap) -> Result<String, ApiEr
     }
 }
 
-/// This route's own check, stricter than the shared one: the first "Bearer " is cut out as written, and the session
-/// must be verified.
 async fn customer_id(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
-    let token = authorization(headers).replacen("Bearer ", "", 1);
-    if token.is_empty() {
-        return Err(ApiError::Unauthorized);
-    }
-    sqlx::query_scalar(
-        "SELECT userId FROM customer_sessions WHERE token = ? AND verified = 1 AND expiresAt >= ? LIMIT 1",
-    )
-    .bind(token)
-    .bind(Utc::now().naive_utc())
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| failed())?
-    .ok_or(ApiError::Unauthorized)
+    session_customer(&state.pool, headers)
+        .await
+        .map_err(|_| failed())?
+        .map_err(|_| ApiError::Unauthorized)
 }
 
 /// `{ token, platform? }`
