@@ -34,11 +34,11 @@ use crate::{
 const DAY_MS: i64 = 86_400_000;
 const INCOME_CATEGORY: &str = "Pembayaran PPPoE";
 
-fn text(row: &MySqlRow, name: &str) -> Option<String> {
+pub(crate) fn text(row: &MySqlRow, name: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(name).ok().flatten()
 }
 
-fn when(row: &MySqlRow, name: &str) -> Option<NaiveDateTime> {
+pub(crate) fn when(row: &MySqlRow, name: &str) -> Option<NaiveDateTime> {
     row.try_get::<Option<NaiveDateTime>, _>(name).ok().flatten()
 }
 
@@ -193,24 +193,48 @@ async fn is_first_period(
     })
 }
 
-/// `inScope`: the collector's area and routers against the customer's.
-fn in_scope(area: Option<&str>, routers: &[String], customer: &Customer) -> bool {
+pub(crate) fn scope_matches(
+    area: Option<&str>,
+    routers: &[String],
+    user_area: Option<&str>,
+    user_router: Option<&str>,
+) -> bool {
     let area = area.filter(|a| !a.is_empty());
     if area.is_none() && routers.is_empty() {
         return false;
     }
     if let Some(a) = area
-        && customer.area_id.as_deref() != Some(a)
+        && user_area != Some(a)
     {
         return false;
     }
     if !routers.is_empty() {
-        return customer
-            .router_id
-            .as_ref()
-            .is_some_and(|r| routers.contains(r));
+        return user_router.is_some_and(|r| routers.iter().any(|x| x == r));
     }
     true
+}
+
+/// `getCollectorScope` + `inScope` for a customer's area and router.
+pub(crate) async fn scope_allows(
+    pool: &MySqlPool,
+    collector_id: &str,
+    user_area: Option<&str>,
+    user_router: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let account = sqlx::query(
+        "SELECT area_id, CAST(collector_router_ids AS CHAR) AS routers FROM admin_users WHERE id = ?",
+    )
+    .bind(collector_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(account.is_some_and(|row| {
+        scope_matches(
+            text(&row, "area_id").as_deref(),
+            &router_ids(text(&row, "routers")),
+            user_area,
+            user_router,
+        )
+    }))
 }
 
 /// `POST /api/collector/mark-paid`
@@ -286,20 +310,14 @@ pub async fn mark_paid(
     });
 
     // A collector may only settle bills of customers in their own area and routers.
-    let account = sqlx::query(
-        "SELECT area_id, CAST(collector_router_ids AS CHAR) AS routers FROM admin_users WHERE id = ?",
+    let allowed = scope_allows(
+        &state.pool,
+        &collector.id,
+        customer.area_id.as_deref(),
+        customer.router_id.as_deref(),
     )
-    .bind(&collector.id)
-    .fetch_optional(&state.pool)
     .await
     .map_err(fail)?;
-    let allowed = account.is_some_and(|row| {
-        in_scope(
-            text(&row, "area_id").as_deref(),
-            &router_ids(text(&row, "routers")),
-            &customer,
-        )
-    });
     if !allowed {
         return Err(rejected(
             StatusCode::FORBIDDEN,
@@ -753,6 +771,15 @@ mod tests {
             area_id: area.map(str::to_owned),
             router_id: router.map(str::to_owned),
         }
+    }
+
+    fn in_scope(area: Option<&str>, routers: &[String], customer: &Customer) -> bool {
+        scope_matches(
+            area,
+            routers,
+            customer.area_id.as_deref(),
+            customer.router_id.as_deref(),
+        )
     }
 
     #[test]
