@@ -67,6 +67,8 @@ const denied = { status: 401, error: 'Unauthorized' };
 const bad = (status, error) => ({ status, error });
 const ok = { status: 200, success: true };
 const TABLES = ['ont_removal_tasks', 'notifications', 'collector_notifications'];
+// The list cancels several stale tasks at once, so their bell rows can share a millisecond.
+const LOOP = { unordered: ['collector_notifications'] };
 
 await scenario('ont-removals: akses', [
   { method: 'GET', path: PATH, cookie: '', note: 'GET tanpa cookie', expect: denied },
@@ -81,7 +83,7 @@ await scenario('ont-removals: akses', [
   patch('pt_c1', { action: 'complete' }, 'PATCH cookie admin', denied, `next-auth.session-token=${fixtures.tokens.admin.super}`),
   patch('pt_c1', { action: 'complete' }, 'PATCH kolektor yang kini finance', denied, `collector-token=${fixtures.tokens.collectorRoleChanged}`),
 ]);
-await compareTables(TABLES);
+await compareTables(TABLES, LOOP);
 
 await scenario('ont-removals: ubah tugas, ditolak', [
   patch('pt_c1', '{', 'JSON rusak', bad(500, 'Internal server error')),
@@ -108,7 +110,7 @@ await scenario('ont-removals: ubah tugas, ditolak', [
   patch('pt_gone', { action: 'cancel', notes: 'x' }, 'pelanggan sudah dihapus', { status: 400 }),
   patch('pt_case', { action: 'complete' }, 'status ISOLATED huruf besar bukan terisolir', { status: 400 }),
 ]);
-await compareTables(TABLES);
+await compareTables(TABLES, LOOP);
 
 const long = 'é'.repeat(100);
 await scenario('ont-removals: ubah tugas, berhasil', [
@@ -123,7 +125,7 @@ await scenario('ont-removals: ubah tugas, berhasil', [
   patch('pt_x3', { action: 'complete', notes: 'ok', extra: 1 }, 'bidang lain diabaikan', ok),
   patch('pt_x1', { action: 'cancel', notes: 'lagi' }, 'batal lagi', bad(400, 'Tugas sudah dibatalkan: tidak ada orang')),
 ]);
-await compareTables(TABLES);
+await compareTables(TABLES, LOOP);
 await compareTimes('ont_removal_tasks', 'id', ['completedAt', 'cancelledAt', 'updatedAt'], { where: "id LIKE 'pt\\_%'" });
 
 // The list: tasks of the signed-in collector, newest first with the open ones on top, and the whole table is
@@ -150,6 +152,6 @@ await scenario('ont-removals: daftar', [
   get('kolektor oc1: hasil ubah tugas', A),
   get('kolektor tanpa tugas', await as('oc_empty')),
 ]);
-await compareTables(TABLES);
+await compareTables(TABLES, LOOP);
 await compareTimes('ont_removal_tasks', 'id', ['completedAt', 'cancelledAt', 'updatedAt'], { where: "id LIKE 'lt\\_%'" });
 await finish();
