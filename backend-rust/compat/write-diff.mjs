@@ -107,8 +107,9 @@ const TIME_TOLERANCE_MS = 60_000;
 // content, three more things are compared:
 //   - createdAt / updatedAt of the same row are within the tolerance,
 //   - a row has been modified (updatedAt after createdAt) on both sides or neither,
-//   - the rows come in the same order when sorted by createdAt.
-export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS } = {}) {
+//   - the rows come in the same order when sorted by createdAt, except for the tables named in `unordered`: rows one
+//     request makes in a loop can share a millisecond, and their order then depends on timing alone.
+export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS, unordered = [] } = {}) {
   const dump = async (side) => {
     const rows = {};
     for (const table of tables) {
@@ -158,8 +159,8 @@ export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS } = 
     });
     const [ox, oy] = [[...a[table]].sort(byCreated).map((r) => r.key), [...b[table]].sort(byCreated).map((r) => r.key)];
     const at = ox.findIndex((key, i) => key !== oy[i]);
-    if (at >= 0) fail(`table ${table} order by createdAt differs at row ${at}\n  legacy: ${ox[at].slice(0, 300)}\n  rust:   ${oy[at].slice(0, 300)}`);
-    if (failures === before) console.log(`ok   table ${table}: ${x.length} rows identical, same order, times within ${tolerance / 1000} s`);
+    if (at >= 0 && !unordered.includes(table)) fail(`table ${table} order by createdAt differs at row ${at}\n  legacy: ${ox[at].slice(0, 300)}\n  rust:   ${oy[at].slice(0, 300)}`);
+    if (failures === before) console.log(`ok   table ${table}: ${x.length} rows identical, ${unordered.includes(table) ? 'order not checked' : 'same order'}, times within ${tolerance / 1000} s`);
   }
 }
 
