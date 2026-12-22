@@ -1,6 +1,6 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
-//! Only `pppoe_auto_isolir` is in Rust so far; every other job of the legacy list is answered with 501, never with
+//! Only `pppoe_auto_isolir` and `auto_stop` are in Rust so far; every other job of the legacy list is answered with 501, never with
 //! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true` and `RUST_ROUTER_ACCESS_ENABLED=true`:
 //! the legacy backend runs the same jobs, and isolating a customer only in the database would leave the router open.
 
@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::MySqlPool;
 
-use crate::{AppState, admin, auto_isolir, collector_setoran::now_ms, error::ApiError};
+use crate::{AppState, admin, auto_isolir, auto_stop, collector_setoran::now_ms, error::ApiError};
 
 const INTERNAL: &str = "Internal server error";
 const LOCK_TTL: Duration = Duration::from_secs(30 * 60);
@@ -61,6 +61,50 @@ const JOBS: [&str; 32] = [
 
 fn known(job: &str) -> bool {
     JOBS.contains(&job)
+}
+
+/// The jobs this backend runs.
+#[derive(Clone, Copy)]
+enum Job {
+    Isolir,
+    Stop,
+}
+
+impl Job {
+    fn parse(job: &str) -> Option<Self> {
+        match job {
+            "pppoe_auto_isolir" => Some(Self::Isolir),
+            "auto_stop" => Some(Self::Stop),
+            _ => None,
+        }
+    }
+
+    async fn run(self, state: &AppState) -> Result<Done, sqlx::Error> {
+        Ok(match self {
+            Self::Isolir => {
+                let outcome = auto_isolir::run(state).await?;
+                Done {
+                    label: "Auto Isolir PPPoE",
+                    errors: outcome.errors.len(),
+                    result: outcome.json(),
+                }
+            }
+            Self::Stop => {
+                let outcome = auto_stop::run(state).await?;
+                Done {
+                    label: "Auto Stop",
+                    errors: outcome.errors.len(),
+                    result: outcome.json(),
+                }
+            }
+        })
+    }
+}
+
+struct Done {
+    label: &'static str,
+    errors: usize,
+    result: Value,
 }
 
 fn refused(status: StatusCode, message: &str) -> (StatusCode, Json<Value>) {
@@ -111,12 +155,12 @@ pub async fn run(
             &format!("Unknown job type: {job}"),
         ));
     }
-    if job != "pppoe_auto_isolir" {
+    let Some(runner) = Job::parse(&job) else {
         return Ok(refused(
             StatusCode::NOT_IMPLEMENTED,
             &format!("Job {job} belum ada di backend Rust"),
         ));
-    }
+    };
     if !state.cron_enabled || !state.router_access {
         return Ok(refused(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -126,7 +170,7 @@ pub async fn run(
 
     // The cron runner holds its own lock and writes its own history row.
     if by_secret {
-        let result = auto_isolir::run(&state).await.map_err(failed)?;
+        let result = runner.run(&state).await.map_err(failed)?;
         return Ok(completed(&result));
     }
     let Some(owner) = acquire(&state.pool, &job).await.map_err(failed)? else {
@@ -135,7 +179,7 @@ pub async fn run(
             &format!("Job {job} is already running (lock held)"),
         ));
     };
-    let outcome = recorded(&state, &job).await;
+    let outcome = recorded(&state, &job, runner).await;
     release(&state.pool, &job, &owner).await;
     Ok(completed(&outcome.map_err(failed)?))
 }
@@ -145,10 +189,9 @@ fn failed(error: sqlx::Error) -> ApiError {
     ApiError::Unsuccessful(INTERNAL)
 }
 
-fn completed(result: &auto_isolir::Outcome) -> (StatusCode, Json<Value>) {
-    let errors = result.errors.len();
-    let summary = if errors > 0 {
-        format!(": {errors} error")
+fn completed(done: &Done) -> (StatusCode, Json<Value>) {
+    let summary = if done.errors > 0 {
+        format!(": {} error", done.errors)
     } else {
         String::new()
     };
@@ -156,14 +199,14 @@ fn completed(result: &auto_isolir::Outcome) -> (StatusCode, Json<Value>) {
         StatusCode::OK,
         Json(json!({
             "success": true,
-            "message": format!("Auto Isolir PPPoE completed{summary}"),
-            "result": result.json(),
+            "message": format!("{} completed{summary}", done.label),
+            "result": done.result,
         })),
     )
 }
 
 /// A manual run, with its `cron_history` row.
-async fn recorded(state: &AppState, job: &str) -> Result<auto_isolir::Outcome, sqlx::Error> {
+async fn recorded(state: &AppState, job: &str, runner: Job) -> Result<Done, sqlx::Error> {
     let started = now_ms();
     let interrupted = sqlx::query(
         "UPDATE cron_history SET status = 'error', completedAt = ?,
@@ -195,13 +238,13 @@ async fn recorded(state: &AppState, job: &str) -> Result<auto_isolir::Outcome, s
     .bind(started)
     .execute(&state.pool)
     .await?;
-    let outcome = auto_isolir::run(state).await;
+    let outcome = runner.run(state).await;
     let ended = now_ms();
     let (status, result, error) = match &outcome {
         Ok(done) => (
             "success",
             Some(
-                done.json()
+                done.result
                     .to_string()
                     .chars()
                     .take(1000)
