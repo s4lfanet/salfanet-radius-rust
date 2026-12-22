@@ -26,6 +26,7 @@ pub async fn enable_ppp_secret(
     username: &str,
     password: &str,
     profile: &str,
+    comment: Option<&str>,
 ) -> Result<(), Error> {
     within(async {
         let mut session = connect(endpoint).await?;
@@ -54,16 +55,22 @@ pub async fn enable_ppp_secret(
         if existing.is_some() && !password.is_empty() {
             words.push(format!("=password={password}"));
         }
+        // Like the legacy service, only a new secret gets the comment.
+        if let (None, Some(comment)) = (existing, comment) {
+            words.push(format!("=comment={comment}"));
+        }
         send(&mut session, &words).await
     })
     .await
 }
 
-/// Enables the hotspot user of a customer with the given password, or adds it when the router has none.
-pub async fn enable_hotspot_user(
+/// Sets the hotspot user of a customer to enabled or disabled, or adds it when the router has none.
+pub async fn set_hotspot_user(
     endpoint: &Endpoint,
     username: &str,
     password: &str,
+    disabled: bool,
+    comment: Option<&str>,
 ) -> Result<(), Error> {
     within(async {
         let mut session = connect(endpoint).await?;
@@ -71,20 +78,52 @@ pub async fn enable_hotspot_user(
         let users = session
             .command(&["/ip/hotspot/user/print", &filter])
             .await?;
-        let words = match users.first() {
+        let disabled = format!("=disabled={}", if disabled { "yes" } else { "no" });
+        let password = format!("=password={password}");
+        let mut words = match users.first() {
             Some(row) => vec![
                 "/ip/hotspot/user/set".to_owned(),
                 format!("=.id={}", id(row).ok_or(Error::Protocol("row without id"))?),
-                "=disabled=no".to_owned(),
-                format!("=password={password}"),
+                disabled,
+                password,
             ],
             None => vec![
                 "/ip/hotspot/user/add".to_owned(),
                 format!("=name={username}"),
-                format!("=password={password}"),
-                "=disabled=no".to_owned(),
+                password,
+                disabled,
             ],
         };
+        if let Some(comment) = comment {
+            words.push(format!("=comment={comment}"));
+        }
+        send(&mut session, &words).await
+    })
+    .await
+}
+
+/// Puts an address on a firewall address list unless it is there already.
+pub async fn add_to_address_list(
+    endpoint: &Endpoint,
+    list: &str,
+    address: &str,
+) -> Result<(), Error> {
+    within(async {
+        let mut session = connect(endpoint).await?;
+        let of_list = format!("?list={list}");
+        let of_address = format!("?address={address}");
+        let found = session
+            .command(&["/ip/firewall/address-list/print", &of_list, &of_address])
+            .await?;
+        if !found.is_empty() {
+            return Ok(());
+        }
+        let words = [
+            "/ip/firewall/address-list/add".to_owned(),
+            format!("=list={list}"),
+            format!("=address={address}"),
+            "=comment=auto-isolated".to_owned(),
+        ];
         send(&mut session, &words).await
     })
     .await

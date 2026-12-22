@@ -38,12 +38,12 @@ pub(crate) async fn reopen(state: &AppState, customer: Customer<'_>) {
             tokio::spawn(async move {
                 let (enabled, kicked) = if hotspot {
                     tokio::join!(
-                        access::enable_hotspot_user(&endpoint, &username, &password),
+                        access::set_hotspot_user(&endpoint, &username, &password, false, None),
                         access::kick_hotspot(&endpoint, &username)
                     )
                 } else {
                     tokio::join!(
-                        access::enable_ppp_secret(&endpoint, &username, &password, &group),
+                        access::enable_ppp_secret(&endpoint, &username, &password, &group, None),
                         access::kick_ppp(&endpoint, &username)
                     )
                 };
@@ -88,7 +88,10 @@ async fn local_router(
     Ok(endpoint(pool, router_id).await?.map(|e| (e, hotspot)))
 }
 
-async fn endpoint(pool: &MySqlPool, router_id: &str) -> Result<Option<Endpoint>, sqlx::Error> {
+pub(crate) async fn endpoint(
+    pool: &MySqlPool,
+    router_id: &str,
+) -> Result<Option<Endpoint>, sqlx::Error> {
     let found = online::endpoints(pool, [router_id.to_owned()]).await?;
     Ok(found.into_iter().next().map(|(_, endpoint)| endpoint))
 }

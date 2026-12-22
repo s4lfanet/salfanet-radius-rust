@@ -44,6 +44,8 @@ async fn main() -> anyhow::Result<()> {
         live: Default::default(),
         cache: Invalidator::new(config.redis_host, config.redis_port),
         router_access: config.router_access_enabled,
+        cron_enabled: config.cron_enabled,
+        cron_secret: config.cron_secret,
         push: match config.push {
             Some(push) => Some(Arc::new(
                 fcm::Client::new(
