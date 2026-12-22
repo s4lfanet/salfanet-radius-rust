@@ -10,12 +10,12 @@ Fondasi dan delapan endpoint baca. Belum ada trafik yang dialihkan; backend Node
 | `crates/platform` | Konfigurasi env, pool MySQL, logging |
 | `crates/auth` | Verifikasi token yang diterbitkan backend lama, dan permission |
 | `crates/domain` | Query dan bentuk response |
-| `crates/integrations` | Klien RouterOS API dan penyedia WhatsApp |
+| `crates/integrations` | Klien RouterOS API, penyedia WhatsApp, dan FCM |
 | `compat/` | Membuat token dan data dengan library backend lama untuk diuji Rust |
 
 ## Konfigurasi
 
-`DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL` wajib; `JWT_SECRET`, `AGENT_JWT_SECRET`, `RUST_API_BIND`, `RUST_LOG` opsional. `RUST_WHATSAPP_ENABLED=true` mengizinkan pengiriman WhatsApp (bawaan mati); `WA_SERVICE_PORT` (bawaan 4000) untuk penyedia Baileys. Nama dan urutan fallback sama dengan `backend/.env`.
+`DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL` wajib; `JWT_SECRET`, `AGENT_JWT_SECRET`, `RUST_API_BIND`, `RUST_LOG` opsional. `RUST_WHATSAPP_ENABLED=true` mengizinkan pengiriman WhatsApp (bawaan mati); `WA_SERVICE_PORT` (bawaan 4000) untuk penyedia Baileys. `RUST_PUSH_ENABLED=true` mengizinkan push FCM ke aplikasi HP (bawaan mati); service account dibaca dari `FIREBASE_SERVICE_ACCOUNT_JSON` atau `FIREBASE_CONFIG_DIR` (bawaan `/var/data/salfanet/firebase`), sama dengan Node. Nama dan urutan fallback sama dengan `backend/.env`.
 
 ## Endpoint yang menggantikan backend lama
 

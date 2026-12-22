@@ -30,6 +30,7 @@ mod login;
 mod middleware;
 mod portal;
 mod public;
+mod push;
 mod push_token;
 mod query;
 pub mod rate_limit;
@@ -74,6 +75,8 @@ pub struct AppState {
     pub cache: cache::Invalidator,
     /// What each router last said about its PPP sessions.
     pub live: live::Sessions,
+    /// `None` unless `RUST_PUSH_ENABLED=true`: no push is sent then.
+    pub push: Option<Arc<salfanet_integrations::fcm::Client>>,
     /// `None` unless `RUST_WHATSAPP_ENABLED=true`: nothing is sent then.
     pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
 }

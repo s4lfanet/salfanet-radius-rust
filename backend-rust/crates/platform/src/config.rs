@@ -10,6 +10,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3002";
 const DEFAULT_REDIS_HOST: &str = "127.0.0.1";
 const DEFAULT_REDIS_PORT: u16 = 6379;
 const DEFAULT_WA_SERVICE_PORT: u16 = 4000;
+const DEFAULT_FIREBASE_DIR: &str = "/var/data/salfanet/firebase";
 const MIN_AGENT_SECRET_LEN: usize = 32;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -41,6 +42,20 @@ pub struct Config {
     pub whatsapp_enabled: bool,
     /// Port of the legacy `wa-service.js` (Baileys) on this machine.
     pub wa_service_port: u16,
+    /// `None` unless `RUST_PUSH_ENABLED=true`: no push message leaves this process then.
+    pub push: Option<PushConfig>,
+}
+
+/// Where the Firebase service account is, as in the legacy `firebase-config.service.ts`.
+#[derive(Debug)]
+pub struct PushConfig {
+    /// `FIREBASE_SERVICE_ACCOUNT_JSON`; wins over the file.
+    pub account_json: Option<SecretString>,
+    /// Holds `service-account.json`, uploaded in the admin panel.
+    pub directory: String,
+    /// `RUST_PUSH_TEST_URL`: a stand-in for Google on this machine. Any other address is refused, because the
+    /// signed requests would go there.
+    pub test_url: Option<String>,
 }
 
 #[derive(Debug)]
@@ -93,6 +108,22 @@ impl Config {
                 reason: "expected a port number",
             })?,
         };
+        let test_url = get("RUST_PUSH_TEST_URL");
+        if test_url
+            .as_deref()
+            .is_some_and(|url| !url.starts_with("http://127.0.0.1:"))
+        {
+            return Err(ConfigError::Invalid {
+                name: "RUST_PUSH_TEST_URL",
+                reason: "must be http://127.0.0.1:<port>",
+            });
+        }
+        let push = (get("RUST_PUSH_ENABLED").as_deref() == Some("true")).then(|| PushConfig {
+            account_json: get("FIREBASE_SERVICE_ACCOUNT_JSON").map(SecretString::from),
+            directory: get("FIREBASE_CONFIG_DIR")
+                .unwrap_or_else(|| DEFAULT_FIREBASE_DIR.to_owned()),
+            test_url,
+        });
         let nextauth = require("NEXTAUTH_SECRET")?;
         let portal = get("JWT_SECRET").unwrap_or_else(|| nextauth.clone());
         let agent = get("AGENT_JWT_SECRET").unwrap_or_else(|| nextauth.clone());
@@ -110,6 +141,7 @@ impl Config {
             redis_port,
             whatsapp_enabled: get("RUST_WHATSAPP_ENABLED").as_deref() == Some("true"),
             wa_service_port,
+            push,
             bind,
             database_url: require("DATABASE_URL")?.into(),
             auth: AuthSecrets {
@@ -159,6 +191,24 @@ mod tests {
         assert!(load(&[("RUST_WHATSAPP_ENABLED", "true")])?.whatsapp_enabled);
         assert_eq!(load(&[])?.wa_service_port, 4000);
         assert!(load(&[("WA_SERVICE_PORT", "x")]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn push_is_off_unless_set_to_true_and_only_tests_on_this_machine() -> Result<(), ConfigError> {
+        assert!(load(&[])?.push.is_none());
+        let on = load(&[("RUST_PUSH_ENABLED", "true")])?;
+        assert_eq!(
+            on.push.map(|p| p.directory).as_deref(),
+            Some(DEFAULT_FIREBASE_DIR)
+        );
+        for url in [
+            "https://evil.example",
+            "http://127.0.0.1.evil.example:80",
+            "http://127.0.0.1@evil.example",
+        ] {
+            assert!(load(&[("RUST_PUSH_TEST_URL", url)]).is_err(), "{url}");
+        }
         Ok(())
     }
 

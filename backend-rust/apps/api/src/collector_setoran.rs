@@ -21,6 +21,7 @@ use crate::{
     collector::{INTERNAL, iso},
     collector_users::{Pairs, thousands},
     error::ApiError,
+    push::notify,
 };
 
 const MAX_RANGE_DAYS: i64 = 93;
@@ -377,62 +378,6 @@ fn rupiah(value: i64) -> String {
     format!("Rp {}", thousands(value))
 }
 
-fn clip(text: &str, chars: usize) -> String {
-    text.chars().take(chars).collect()
-}
-
-/// `notifyCollector`: the row for the collector's bell. The legacy side also sends a web push and an FCM message;
-/// those two are not in Rust yet, so a collector gets the row but no phone banner. Best effort, like the legacy one.
-/// `notifyAdmins` without the pushes: the row for the admin bell. Best effort, like the legacy call.
-pub(crate) async fn notify_admins(
-    pool: &sqlx::MySqlPool,
-    kind: &str,
-    title: &str,
-    message: &str,
-    link: &str,
-) {
-    let stored = sqlx::query(
-        "INSERT INTO notifications (id, type, title, message, link, isRead, createdAt) VALUES (?, ?, ?, ?, ?, 0, ?)",
-    )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(kind)
-    .bind(title)
-    .bind(message)
-    .bind(link)
-    .bind(now_ms())
-    .execute(pool)
-    .await;
-    if let Err(error) = stored {
-        tracing::warn!(%error, "could not store the admin notification");
-    }
-}
-
-pub(crate) async fn notify(
-    pool: &sqlx::MySqlPool,
-    collector_id: &str,
-    kind: &str,
-    title: &str,
-    message: &str,
-    link: &str,
-) {
-    let stored = sqlx::query(
-        "INSERT INTO collector_notifications (id, collectorId, type, title, message, link, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(collector_id)
-    .bind(clip(kind, 40))
-    .bind(clip(title, 160))
-    .bind(clip(message, 500))
-    .bind(clip(link, 200))
-    .bind(now_ms())
-    .execute(pool)
-    .await;
-    if let Err(error) = stored {
-        tracing::warn!(%error, "could not store the collector notification");
-    }
-}
-
 #[derive(Clone, Copy)]
 enum Notice {
     Confirmed,
@@ -440,7 +385,7 @@ enum Notice {
 }
 
 /// `notifyCollectorsOfPayments`: one notification per collector for a batch of payments.
-async fn notify_payments(pool: &sqlx::MySqlPool, rows: &[(String, i64)], notice: Notice) {
+async fn notify_payments(state: &AppState, rows: &[(String, i64)], notice: Notice) {
     let mut by_collector: std::collections::BTreeMap<&str, (i64, i64)> =
         std::collections::BTreeMap::new();
     for (collector, amount) in rows {
@@ -468,7 +413,7 @@ async fn notify_payments(pool: &sqlx::MySqlPool, rows: &[(String, i64)], notice:
             ),
         };
         notify(
-            pool,
+            state,
             collector,
             kind,
             title,
@@ -616,7 +561,7 @@ pub async fn confirm_invoices(
     tx.commit().await.map_err(fail)?;
 
     notify_payments(
-        &state.pool,
+        &state,
         &changing,
         if confirm {
             Notice::Confirmed
@@ -704,7 +649,7 @@ async fn set_day_confirmation(
         .map_err(fail)?;
     }
     notify_payments(
-        &state.pool,
+        state,
         &affected,
         if confirm {
             Notice::Confirmed
@@ -871,7 +816,7 @@ pub async fn assign(
         rupiah(amount)
     );
     notify(
-        &state.pool,
+        &state,
         &collector,
         "payment_assigned",
         "Pembayaran dicatat ke Anda",

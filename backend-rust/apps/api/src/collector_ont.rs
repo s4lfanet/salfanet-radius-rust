@@ -1,7 +1,6 @@
 //! `/api/collector/ont-removals`: the "cabut ONT" tasks an admin gave to a collector.
 //!
-//! Database half only. Not in Rust yet: the web push to a technician who shares a task, the web push and FCM to the
-//! collector, and the push to the admin apps; every notice here is the row for the bell and nothing more.
+//! Not in Rust yet: the web push to the browsers of the technician and the collector.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -15,14 +14,15 @@ use axum::{
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Utc};
 use salfanet_domain::period::CompanyClock;
 use serde_json::{Value, json};
-use sqlx::{MySqlPool, QueryBuilder, Row, mysql::MySqlRow};
+use sqlx::{QueryBuilder, Row, mysql::MySqlRow};
 
 use crate::{
     AppState,
     body::Body,
     collector::{INTERNAL, iso, signed_in},
-    collector_setoran::{notify, notify_admins, now_ms},
+    collector_setoran::now_ms,
     error::ApiError,
+    push::{self, notify_admins},
 };
 
 /// A customer can only have their ONT pulled while the service is cut off.
@@ -42,9 +42,10 @@ fn date(row: &MySqlRow, name: &str) -> Option<NaiveDateTime> {
 
 /// `reconcileOntTasks`: cancel pending tasks whose customer is no longer cut off (paid, re-activated, or deleted).
 /// `usernames` narrows it to those customers' tasks.
-async fn reconcile(pool: &MySqlPool, usernames: Option<&[String]>) -> Result<(), sqlx::Error> {
+async fn reconcile(state: &AppState, usernames: Option<&[String]>) -> Result<(), sqlx::Error> {
+    let pool = &state.pool;
     let mut query = QueryBuilder::new(
-        "SELECT id, username, assigned_collector_id FROM ont_removal_tasks WHERE status = 'PENDING'",
+        "SELECT id, username, assigned_technician_id, assigned_collector_id FROM ont_removal_tasks WHERE status = 'PENDING'",
     );
     if let Some(names) = usernames {
         query.push(" AND username IN (");
@@ -102,21 +103,11 @@ async fn reconcile(pool: &MySqlPool, usernames: Option<&[String]>) -> Result<(),
     update.build().execute(pool).await?;
 
     for task in stale {
-        let Some(collector) = text(task, "assigned_collector_id").filter(|c| !c.is_empty()) else {
-            continue;
-        };
         let username = text(task, "username").unwrap_or_default();
-        notify(
-            pool,
-            &collector,
-            "ont-task-cancelled",
-            "Tugas Cabut ONT Dibatalkan",
-            &format!(
-                "Tugas cabut ONT untuk {username} dibatalkan otomatis karena pelanggan berlangganan kembali."
-            ),
-            "/collector/ont",
-        )
-        .await;
+        let message = format!(
+            "Tugas cabut ONT untuk {username} dibatalkan otomatis karena pelanggan berlangganan kembali."
+        );
+        push::ont_task_cancelled(state, task, &message).await;
     }
     Ok(())
 }
@@ -138,7 +129,7 @@ pub async fn list(
 ) -> Result<Json<Value>, ApiError> {
     let collector = signed_in(&state, &headers).await?;
     let fail = |_: sqlx::Error| ApiError::Failed(INTERNAL);
-    reconcile(&state.pool, None).await.map_err(fail)?;
+    reconcile(&state, None).await.map_err(fail)?;
 
     let tasks = sqlx::query(
         "SELECT id, username, assigned_technician_id, reason, status, createdAt, completedAt, completedNotes,
@@ -337,7 +328,7 @@ pub async fn update(
     let username = text(&task, "username").unwrap_or_default();
 
     // The customer may have paid or been re-activated since the task was made.
-    reconcile(&state.pool, Some(std::slice::from_ref(&username)))
+    reconcile(&state, Some(std::slice::from_ref(&username)))
         .await
         .map_err(fail)?;
     let current = sqlx::query(TASK)
@@ -423,7 +414,7 @@ pub async fn update(
         )
     };
     notify_admins(
-        &state.pool,
+        &state,
         "ont_task_update",
         title,
         &message,
