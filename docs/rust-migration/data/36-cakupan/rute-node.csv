@@ -143,7 +143,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/collector/auth/logout,POST,8,collector_app|frontend,POST,lengkap,backend/src/app/api/collector/auth/logout/route.ts
 /api/collector/auth/session,GET,71,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/auth/session/route.ts
 /api/collector/confirm-settlement,DELETE|POST,67,admin_app,,belum,backend/src/app/api/collector/confirm-settlement/route.ts
-/api/collector/dashboard,GET,101,collector_app|frontend,,belum,backend/src/app/api/collector/dashboard/route.ts
+/api/collector/dashboard,GET,101,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/dashboard/route.ts
 /api/collector/history,GET,124,collector_app,GET,lengkap,backend/src/app/api/collector/history/route.ts
 /api/collector/isolir,GET,116,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/isolir/route.ts
 /api/collector/list,GET,55,frontend,GET,lengkap,backend/src/app/api/collector/list/route.ts

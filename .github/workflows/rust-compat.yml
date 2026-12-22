@@ -275,6 +275,17 @@ jobs:
           (cd backend-rust/compat && node writes-collector-push.mjs) | tee "$RUNNER_TEMP/writes-collector-push.txt" | tail -60
           stop_all
 
+      - name: "collector-dashboard-diff.mjs: collector month and day figures, Node on Jakarta time, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cdash" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          TZ=Asia/Jakarta start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node collector-dashboard-diff.mjs) | tee "$RUNNER_TEMP/collector-dashboard.txt" | tail -60
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

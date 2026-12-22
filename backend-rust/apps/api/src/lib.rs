@@ -8,6 +8,7 @@ mod areas;
 mod body;
 pub mod cache;
 mod collector;
+mod collector_dashboard;
 mod collector_ont;
 mod collector_pay;
 mod collector_promise;
@@ -200,6 +201,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/collector/ont-removals/{id}",
             axum::routing::patch(collector_ont::update),
+        )
+        .route(
+            "/api/collector/dashboard",
+            get(collector_dashboard::dashboard),
         )
         .route(
             "/api/collector/push-token",
