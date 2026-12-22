@@ -290,6 +290,18 @@ jobs:
           (cd backend-rust/compat && node collector-dashboard-diff.mjs) | tee "$RUNNER_TEMP/collector-dashboard.txt" | tail -60
           stop_all
 
+      - name: "writes-collector-send.mjs: collector sends a bill over WhatsApp to a stand-in gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wsend" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RUST_WHATSAPP_ENABLED=true start_rust "$RDB" 3102
+          start_rust "$RDB" 3103
+          (cd backend-rust/compat && RUST_OFF_URL=http://127.0.0.1:3103 node writes-collector-send.mjs) | tee "$RUNNER_TEMP/writes-collector-send.txt" | tail -250
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

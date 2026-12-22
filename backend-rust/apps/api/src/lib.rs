@@ -13,6 +13,7 @@ mod collector_ont;
 mod collector_pay;
 mod collector_promise;
 mod collector_push;
+mod collector_send;
 mod collector_setoran;
 mod collector_users;
 mod error;
@@ -27,6 +28,7 @@ mod query;
 pub mod rate_limit;
 mod system;
 mod totp;
+mod whatsapp;
 
 use std::{sync::Arc, time::Duration};
 
@@ -63,6 +65,8 @@ pub struct AppState {
     pub limiter: rate_limit::RateLimiter,
     /// Deletes the legacy Redis cache keys that Rust writes make stale (ADR 020).
     pub cache: cache::Invalidator,
+    /// `None` unless `RUST_WHATSAPP_ENABLED=true`: nothing is sent then.
+    pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
 }
 
 /// Headers `backend/next.config.ts` puts on every `/api` response.
@@ -205,6 +209,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/collector/dashboard",
             get(collector_dashboard::dashboard),
+        )
+        .route(
+            "/api/collector/send-invoice",
+            axum::routing::post(collector_send::send_invoice),
         )
         .route(
             "/api/collector/push-token",

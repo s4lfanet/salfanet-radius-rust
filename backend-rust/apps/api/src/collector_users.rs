@@ -157,7 +157,7 @@ fn js_replace_all(text: &str, token: &str, value: &str) -> String {
     out
 }
 
-fn render(template: &str, variables: &[(&str, String)]) -> String {
+pub(crate) fn render(template: &str, variables: &[(&str, String)]) -> String {
     let mut rendered = template.to_owned();
     for (key, value) in variables {
         rendered = js_replace_all(&rendered, &format!("{{{{{key}}}}}"), value);
@@ -165,7 +165,7 @@ fn render(template: &str, variables: &[(&str, String)]) -> String {
     rendered
 }
 
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "Januari",
     "Februari",
     "Maret",
@@ -181,7 +181,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// `toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone })`.
-fn long_date(clock: &CompanyClock, instant: NaiveDateTime) -> String {
+pub(crate) fn long_date(clock: &CompanyClock, instant: NaiveDateTime) -> String {
     let day = clock.today(DateTime::from_naive_utc_and_offset(instant, Utc));
     let month = MONTHS.get(day.month0() as usize).copied().unwrap_or("");
     format!("{} {} {}", day.day(), month, day.year())
@@ -201,7 +201,7 @@ pub(crate) fn thousands(value: i64) -> String {
 }
 
 /// `formatBankAccountsForWA`. `None` is what a thrown error becomes: the caller then has no reminder context.
-fn bank_accounts_text(raw: Option<String>) -> Option<String> {
+pub(crate) fn bank_accounts_text(raw: Option<String>) -> Option<String> {
     let Some(raw) = raw else {
         return Some(String::new());
     };
