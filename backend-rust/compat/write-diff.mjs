@@ -86,7 +86,7 @@ export async function scenario(name, steps) {
     const [a, b] = [await send(name, 'legacy', step), await send(name, 'rust', step)];
     const label = `${name}: ${step.method} ${step.path}${step.note ? ` (${step.note})` : ''}`;
     // What the legacy side must say, so a step cannot pass by both sides failing alike.
-    if (step.expect && !Object.entries(step.expect).every(([k, v]) => (k === 'status' ? a.status : a.body?.[k]) === v)) {
+    if (step.expect && !Object.entries(step.expect).every(([k, v]) => (k === 'status' ? a.status : k.split('.').reduce((o, part) => o?.[part], a.body)) === v)) {
       failures++;
       console.log(`WEAK ${label}: legacy said ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
     }
