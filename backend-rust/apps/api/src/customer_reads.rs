@@ -29,25 +29,25 @@ use crate::{
 /// Where the legacy routes show the engine's own error text.
 const INTERNAL: &str = "Internal server error";
 
-type Reply = Result<Response, Response>;
+pub(crate) type Reply = Result<Response, Response>;
 
 fn reply(status: StatusCode, body: Value) -> Response {
     (status, Json(body)).into_response()
 }
 
-fn ok(body: Value) -> Reply {
+pub(crate) fn ok(body: Value) -> Reply {
     Ok(reply(StatusCode::OK, body))
 }
 
 /// The routes fall in two families: one says `error`, the other `message`.
 #[derive(Clone, Copy)]
-enum Says {
+pub(crate) enum Says {
     Error,
     Message,
 }
 
 impl Says {
-    fn refuse(self, status: StatusCode, text: &str) -> Response {
+    pub(crate) fn refuse(self, status: StatusCode, text: &str) -> Response {
         let key = match self {
             Self::Error => "error",
             Self::Message => "message",
@@ -55,7 +55,7 @@ impl Says {
         reply(status, json!({ "success": false, key: text }))
     }
 
-    fn failed(self) -> Response {
+    pub(crate) fn failed(self) -> Response {
         match self {
             Self::Error => self.refuse(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL),
             Self::Message => reply(
@@ -65,7 +65,7 @@ impl Says {
         }
     }
 
-    fn sql(self) -> impl Fn(sqlx::Error) -> Response {
+    pub(crate) fn sql(self) -> impl Fn(sqlx::Error) -> Response {
         move |error| {
             tracing::error!(%error, "customer query failed");
             self.failed()
@@ -73,7 +73,11 @@ impl Says {
     }
 
     /// The customer id of the token.
-    async fn signed_in(self, state: &AppState, headers: &HeaderMap) -> Result<String, Response> {
+    pub(crate) async fn signed_in(
+        self,
+        state: &AppState,
+        headers: &HeaderMap,
+    ) -> Result<String, Response> {
         session_customer(&state.pool, headers)
             .await
             .map_err(self.sql())?
@@ -109,14 +113,14 @@ async fn account(pool: &MySqlPool, id: &str) -> Result<Option<MySqlRow>, sqlx::E
     .await
 }
 
-fn int(row: &MySqlRow, name: &str) -> i64 {
+pub(crate) fn int(row: &MySqlRow, name: &str) -> i64 {
     row.try_get::<Option<i32>, _>(name)
         .ok()
         .flatten()
         .map_or(0, i64::from)
 }
 
-fn filled(row: &MySqlRow, name: &str) -> Option<String> {
+pub(crate) fn filled(row: &MySqlRow, name: &str) -> Option<String> {
     text(row, name).filter(|v| !v.is_empty())
 }
 
@@ -446,7 +450,7 @@ pub async fn payment_history(State(state): State<Arc<AppState>>, headers: Header
 
 /// `new Date(year, month, 1)` in company time, as UTC. The legacy route uses the zone of its server process, which is
 /// the same in the shipped deployment.
-fn month_start(clock: &CompanyClock, now: DateTime<Utc>) -> Option<NaiveDateTime> {
+pub(crate) fn month_start(clock: &CompanyClock, now: DateTime<Utc>) -> Option<NaiveDateTime> {
     let first = clock.today(now).with_day(1)?.format("%Y-%m-%d").to_string();
     clock.days(&first, &first).map(|(start, _)| start)
 }

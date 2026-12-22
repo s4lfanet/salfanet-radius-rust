@@ -41,6 +41,7 @@ async fn main() -> anyhow::Result<()> {
             None => chrono_tz::Asia::Jakarta,
         },
         limiter: RateLimiter::default(),
+        live: Default::default(),
         cache: Invalidator::new(config.redis_host, config.redis_port),
         whatsapp: if config.whatsapp_enabled {
             Some(whatsapp::Client::new(config.wa_service_port).context("WhatsApp client")?)

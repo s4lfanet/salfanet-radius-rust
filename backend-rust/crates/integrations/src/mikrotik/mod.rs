@@ -162,6 +162,66 @@ fn first_of(mut row: Record, preferred: &str, other: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// One row of `/ppp/active/print`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PppSession {
+    pub username: String,
+    pub address: Option<String>,
+    pub uptime_seconds: i64,
+}
+
+/// The PPP sessions of one router. Unlike [`active_ppp_users`] a router that cannot be asked is an error, for callers
+/// that must tell "offline" from "unknown".
+pub async fn ppp_sessions(endpoint: &Endpoint) -> Result<Vec<PppSession>, Error> {
+    let work = async {
+        let mut session = connect(endpoint).await?;
+        let rows = tokio::time::timeout(PRINT_DEADLINE, session.print("/ppp/active/print"))
+            .await
+            .map_err(|_| Error::Timeout)??;
+        Ok(rows
+            .into_iter()
+            .filter_map(|mut row| {
+                Some(PppSession {
+                    address: row.remove("address").filter(|a| !a.is_empty()),
+                    uptime_seconds: uptime_seconds(row.get("uptime").map_or("", String::as_str)),
+                    username: first_of(row, "name", "user")?,
+                })
+            })
+            .collect())
+    };
+    tokio::time::timeout(ROUTER_DEADLINE, work)
+        .await
+        .map_err(|_| Error::Timeout)?
+}
+
+/// `1w2d3h4m5s` in seconds; each unit counts once, at its first place.
+fn uptime_seconds(text: &str) -> i64 {
+    let mut total: i64 = 0;
+    let mut seen = Vec::new();
+    let mut digits = String::new();
+    for c in text.chars() {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        let unit: i64 = match c {
+            'w' => 604_800,
+            'd' => 86_400,
+            'h' => 3600,
+            'm' => 60,
+            's' => 1,
+            _ => 0,
+        };
+        if unit > 0 && !digits.is_empty() && !seen.contains(&c) {
+            seen.push(c);
+            let count: i64 = digits.parse().unwrap_or(0);
+            total = total.saturating_add(count.saturating_mul(unit));
+        }
+        digits.clear();
+    }
+    total
+}
+
 async fn active_ppp_names(endpoint: &Endpoint) -> Result<HashSet<String>, Error> {
     let work = async {
         let rows = connect(endpoint).await?.print("/ppp/active/print").await?;
@@ -308,6 +368,19 @@ mod tests {
     use tokio::io::DuplexStream;
 
     use super::*;
+
+    #[test]
+    fn uptimes() {
+        for (text, seconds) in [
+            ("1w2d3h4m5s", 604_800 + 2 * 86_400 + 3 * 3600 + 4 * 60 + 5),
+            ("2h15m", 8100),
+            ("30s", 30),
+            ("", 0),
+            ("abc", 0),
+        ] {
+            assert_eq!(uptime_seconds(text), seconds, "{text}");
+        }
+    }
 
     /// Plays the router: for each expected command word, sends the replies.
     async fn router(mut stream: DuplexStream, script: Vec<(&str, Vec<Vec<&str>>)>) {

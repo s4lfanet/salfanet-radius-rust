@@ -186,16 +186,18 @@ for (const [path, body] of [['auth/login', { phone: '62111' }], ['login', { iden
   await scenario('batas percobaan', Array.from({ length: 11 }, (_, i) => post(path, body, `ke-${i + 1}`, st(i < 10 ? (path === 'auth/verify-otp' ? 400 : 404) : 429), { headers })));
 }
 
-// The deliberate difference, with the OTP off and one customer stored without a phone number.
+// The deliberate difference, with the OTP off: fillers in the phone column are not phone numbers.
 await customer('ca_kosong', '');
-for (const [path, body] of [['auth/login', { identifier: 'abc' }], ['login', { identifier: 'abc' }], ['auth/bypass-login', { phone: 'abc' }]]) {
+const FILLERS = [['auth/login', { identifier: 'abc' }, 'ca_kosong'], ['login', { identifier: 'abc' }, 'ca_kosong'], ['auth/bypass-login', { phone: 'abc' }, 'ca_kosong'], ['auth/login', { identifier: '   ' }, 'ca_kosong'], ['auth/login', { identifier: '0' }, 'ca_nol'], ['auth/bypass-login', { phone: '-' }, 'ca_strip']];
+for (const [path, body, owner] of FILLERS) {
+  if (owner !== 'ca_kosong') { await seed(`DELETE FROM pppoe_users WHERE id IN ('ca_kosong', 'ca_nol', 'ca_strip')`); await customer(owner, owner === 'ca_nol' ? '0' : '-'); }
   const send = async (base) => {
     const response = await fetch(`${base}/api/customer/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...fresh() }, body: JSON.stringify(body) });
     return [response.status, (await response.json()).user?.id];
   };
   const [legacy, rust] = [await send(bases.legacy), await send(bases.rust)];
-  if (legacy[0] !== 200 || legacy[1] !== 'ca_kosong') weak(`${path} "abc": legacy answered ${legacy}, expected to open ca_kosong`);
-  check(`beda sengaja, ${path} "abc": Node membuka akun tanpa nomor (${legacy[0]}), Rust menolak`, [404, undefined], rust);
+  if (legacy[0] !== 200 || legacy[1] !== owner) weak(`${path} ${JSON.stringify(body)}: legacy answered ${legacy}, expected to open ${owner}`);
+  check(`beda sengaja, ${path} ${JSON.stringify(body)}: Node membuka ${owner} (${legacy[0]}), Rust menolak`, [404, undefined], rust);
 }
 gate.closeAllConnections();
 gate.close();

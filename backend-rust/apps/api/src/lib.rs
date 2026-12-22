@@ -16,11 +16,13 @@ mod collector_send;
 mod collector_setoran;
 mod collector_users;
 mod customer_auth;
+mod customer_dashboard;
 mod customer_reads;
 mod error;
 mod gateway;
 mod installers;
 mod internal;
+pub mod live;
 mod login;
 mod middleware;
 mod portal;
@@ -67,6 +69,8 @@ pub struct AppState {
     pub limiter: rate_limit::RateLimiter,
     /// Deletes the legacy Redis cache keys that Rust writes make stale (ADR 020).
     pub cache: cache::Invalidator,
+    /// What each router last said about its PPP sessions.
+    pub live: live::Sessions,
     /// `None` unless `RUST_WHATSAPP_ENABLED=true`: nothing is sent then.
     pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
 }
@@ -241,6 +245,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(customer_auth::logout),
         )
         .route("/api/customer/me", get(customer_auth::me))
+        .route(
+            "/api/customer/dashboard",
+            get(customer_dashboard::dashboard),
+        )
         .route(
             "/api/customer/profile",
             get(customer_reads::profile).patch(customer_reads::update_profile),

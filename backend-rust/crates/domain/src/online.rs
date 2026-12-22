@@ -62,7 +62,7 @@ pub(crate) async fn usernames(
 }
 
 /// The routers among `router_ids` that have an address and a login.
-pub(crate) async fn endpoints(
+pub async fn endpoints(
     pool: &MySqlPool,
     router_ids: impl IntoIterator<Item = String>,
 ) -> Result<Vec<(String, Endpoint)>, sqlx::Error> {
