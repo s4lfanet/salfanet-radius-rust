@@ -149,7 +149,7 @@ await scenario('mark-paid: akses dan isi', [
   pay('i_c1', { paymentMethod: 'transfer', collectorProof: 7 }, 'bukti angka', { status: 500, error: 'Internal server error' }),
   pay('i_c1', { collectorProof: ['x'] }, 'bukti larik', { status: 500, error: 'Internal server error' }),
 ]);
-const TABLES = ['invoices', 'payments', 'payment_proofs', 'transactions', 'transaction_categories', 'pppoe_users', 'notifications', 'collector_notifications', 'ont_removal_tasks', 'radcheck', 'radusergroup', 'radreply'];
+const TABLES = ['invoices', 'payments', 'payment_proofs', 'transactions', 'transaction_categories', 'pppoe_users', 'customer_app_notices', 'notifications', 'collector_notifications', 'ont_removal_tasks', 'radcheck', 'radusergroup', 'radreply'];
 await compareTables(TABLES);
 
 await scenario('mark-paid: bayar', [

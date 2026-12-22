@@ -5,8 +5,8 @@
 //! was cut off. Not in Rust yet, so a customer who pays through this route gets none of it:
 //!   - re-enabling the PPP secret or hotspot user on the MikroTik and kicking the session,
 //!   - the CoA disconnect (and the radacct row it closes),
-//!   - the WhatsApp, push and e-mail messages, and the account info sent after a first bill,
-//!   - the technician's web push for a cancelled ONT task.
+//!   - the WhatsApp and e-mail messages, and the account info sent after a first bill,
+//!   - every web push to a browser; the phone apps do get theirs.
 
 use std::sync::Arc;
 
@@ -25,10 +25,11 @@ use crate::{
     AppState,
     body::{Body, truthy},
     collector::{INTERNAL, signed_in},
-    collector_setoran::{notify, now_ms},
+    collector_setoran::now_ms,
     collector_users::thousands,
     error::ApiError,
     portal::router_ids,
+    push::{self, notify_admins},
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -528,26 +529,32 @@ pub async fn mark_paid(
     tx.commit().await.map_err(fail)?;
 
     // What follows is best effort in the legacy route too: the bill is paid whatever happens here.
-    let stored = sqlx::query(
-        "INSERT INTO notifications (id, type, title, message, link, isRead, createdAt) VALUES (?, ?, ?, ?, ?, 0, ?)",
+    notify_admins(
+        &state,
+        "payment_received",
+        "Pembayaran Diterima",
+        &format!(
+            "{display_name} - Pembayaran Rp {} diterima lewat collector_{method}",
+            thousands(amount)
+        ),
+        &format!("/admin/invoices?id={invoice_id}"),
     )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind("payment_received")
-    .bind("Pembayaran Diterima")
-    .bind(format!(
-        "{display_name} - Pembayaran Rp {} diterima lewat collector_{method}",
-        thousands(amount)
-    ))
-    .bind(format!("/admin/invoices?id={invoice_id}"))
-    .bind(now_ms())
-    .execute(&state.pool)
     .await;
-    if let Err(error) = stored {
-        tracing::warn!(%error, "could not store the admin notification");
-    }
+    push::payment_success(
+        &state,
+        &customer.id,
+        &push::Settled {
+            invoice: &number,
+            amount,
+            plan: plan.as_ref().map(|p| p.name.as_str()),
+            expires: new_expiry,
+        },
+        &clock,
+    )
+    .await;
 
     if !customer_username.is_empty() {
-        cancel_ont_tasks(&state.pool, &customer_username).await;
+        cancel_ont_tasks(&state, &customer_username).await;
     }
     if was_disabled && let Some(plan) = &plan {
         let restored = restore_radius(&state.pool, &customer, &plan.group).await;
@@ -567,9 +574,10 @@ pub async fn mark_paid(
 }
 
 /// `cancelPendingOntTasksForPaidUser`: nobody should be sent to pull the ONT of a customer who has just paid.
-async fn cancel_ont_tasks(pool: &MySqlPool, username: &str) {
+async fn cancel_ont_tasks(state: &AppState, username: &str) {
+    let pool = &state.pool;
     let tasks = sqlx::query(
-        "SELECT assigned_collector_id FROM ont_removal_tasks WHERE username = ? AND status = 'PENDING'",
+        "SELECT assigned_technician_id, assigned_collector_id FROM ont_removal_tasks WHERE username = ? AND status = 'PENDING'",
     )
     .bind(username)
     .fetch_all(pool)
@@ -595,19 +603,10 @@ async fn cancel_ont_tasks(pool: &MySqlPool, username: &str) {
         return;
     }
     for task in &tasks {
-        if let Some(collector) = text(task, "assigned_collector_id") {
-            notify(
-                pool,
-                &collector,
-                "ont-task-cancelled",
-                "Tugas Cabut ONT Dibatalkan",
-                &format!(
-                    "Tugas cabut ONT untuk {username} dibatalkan otomatis karena pelanggan melunasi tagihan."
-                ),
-                "/collector/ont",
-            )
-            .await;
-        }
+        let message = format!(
+            "Tugas cabut ONT untuk {username} dibatalkan otomatis karena pelanggan melunasi tagihan."
+        );
+        push::ont_task_cancelled(state, task, &message).await;
     }
 }
 

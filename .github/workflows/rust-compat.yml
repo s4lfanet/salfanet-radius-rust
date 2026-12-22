@@ -357,6 +357,17 @@ jobs:
           (cd backend-rust/compat && node writes-customer-requests.mjs) | tee "$RUNNER_TEMP/writes-customer-requests.txt" | tail -150
           stop_all
 
+      - name: "push-fcm-check.mjs: the phone pushes of Rust against a stand-in for Google (Rust alone)"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cfcm" node clone.mjs)
+          RDB=$(fx rustDatabase)
+          export FIREBASE_CONFIG_DIR="$RUNNER_TEMP/firebase"
+          RUST_PUSH_ENABLED=true RUST_PUSH_TEST_URL=http://127.0.0.1:3401 start_rust "$RDB" 3102
+          (cd backend-rust/compat && DATABASE_URL="$(dburl "$RDB")" RUST_URL=http://127.0.0.1:3102 node push-fcm-check.mjs) | tee "$RUNNER_TEMP/push-fcm.txt"
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

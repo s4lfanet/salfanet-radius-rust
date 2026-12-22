@@ -1,7 +1,6 @@
 //! What a customer asks of the provider: trouble tickets and a pause of the subscription.
 //!
-//! The database half only. Not in Rust yet: the push to the admin apps and the web push to the technicians; the
-//! admin's bell row is written.
+//! Not in Rust yet: the web push to the technicians' browsers when a ticket is made.
 
 use std::sync::Arc;
 
@@ -24,10 +23,10 @@ use crate::{
     collector::iso,
     collector_ont::clip80,
     collector_pay::{text, when},
-    collector_setoran::notify_admins,
     customer_auth::{float, session_customer},
     customer_reads::{Reply, Says, filled},
     js_date::parse_js_date,
+    push::{Audience, Message, notify_admins, send},
     push_token::js_trim,
     query::Params,
 };
@@ -291,7 +290,7 @@ pub async fn create_ticket(
     .map_err(&fail)?;
 
     notify_admins(
-        &state.pool,
+        &state,
         "new_ticket",
         "Tiket Baru dari Pelanggan",
         &format!(
@@ -301,6 +300,20 @@ pub async fn create_ticket(
         &format!("/admin/tickets/{id}"),
     )
     .await;
+    send(
+        &state,
+        Audience::AllTechnicians,
+        Message {
+            title: "🎫 Tiket Baru dari Pelanggan".to_owned(),
+            body: format!(
+                "{}: \"{subject}\" (#{number})",
+                name.as_deref().unwrap_or("Pelanggan")
+            ),
+            url: Some("/technician/tickets".to_owned()),
+            tag: Some("new-ticket".to_owned()),
+            data: Vec::new(),
+        },
+    );
 
     let row = sqlx::query(
         "SELECT t.*, c.id AS category_id, c.name AS category_name, c.description AS category_description,
@@ -458,7 +471,7 @@ pub async fn request_suspension(
         .unwrap_or_else(|| "Pelanggan".to_owned());
     let why = reason.map_or_else(String::new, |r| format!(": {}", clip80(r)));
     notify_admins(
-        &state.pool,
+        &state,
         "suspend_request",
         "Permintaan Suspend Baru",
         &format!("{name} meminta cuti langganan{why}"),
