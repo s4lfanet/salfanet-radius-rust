@@ -12,7 +12,6 @@ mod collector_dashboard;
 mod collector_ont;
 mod collector_pay;
 mod collector_promise;
-mod collector_push;
 mod collector_send;
 mod collector_setoran;
 mod collector_users;
@@ -24,6 +23,7 @@ mod login;
 mod middleware;
 mod portal;
 mod public;
+mod push_token;
 mod query;
 pub mod rate_limit;
 mod system;
@@ -215,8 +215,24 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(collector_send::send_invoice),
         )
         .route(
+            "/api/admin/push-token",
+            axum::routing::post(push_token::admin).delete(push_token::remove_admin),
+        )
+        .route(
+            "/api/agent/push-token",
+            axum::routing::post(push_token::agent).delete(push_token::remove_agent),
+        )
+        .route(
             "/api/collector/push-token",
-            axum::routing::post(collector_push::register).delete(collector_push::remove),
+            axum::routing::post(push_token::collector).delete(push_token::remove_collector),
+        )
+        .route(
+            "/api/customer/push-token",
+            axum::routing::post(push_token::customer).delete(push_token::remove_customer),
+        )
+        .route(
+            "/api/technician/push-token",
+            axum::routing::post(push_token::technician).delete(push_token::remove_technician),
         )
         .route(
             "/api/collector/promise",

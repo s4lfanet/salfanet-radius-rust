@@ -68,7 +68,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/admin/profile/2fa,DELETE|GET|POST,113,admin_app|frontend,,belum,backend/src/app/api/admin/profile/2fa/route.ts
 /api/admin/push-config,DELETE|GET|POST,81,frontend,,belum,backend/src/app/api/admin/push-config/route.ts
 /api/admin/push-notifications,,2,admin_app,,belum,backend/src/app/api/admin/push-notifications/route.ts
-/api/admin/push-token,DELETE|POST,39,admin_app,,belum,backend/src/app/api/admin/push-token/route.ts
+/api/admin/push-token,DELETE|POST,39,admin_app,DELETE|POST,lengkap,backend/src/app/api/admin/push-token/route.ts
 /api/admin/referrals,GET,87,admin_app|frontend,,belum,backend/src/app/api/admin/referrals/route.ts
 /api/admin/referrals/:id,POST,132,admin_app|frontend,,belum,backend/src/app/api/admin/referrals/[id]/route.ts
 /api/admin/referrals/config,GET|PUT,97,admin_app|frontend,,belum,backend/src/app/api/admin/referrals/config/route.ts
@@ -115,7 +115,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/agent/login,POST,153,agent_app|frontend,,belum,backend/src/app/api/agent/login/route.ts
 /api/agent/logout,POST,21,agent_app,,belum,backend/src/app/api/agent/logout/route.ts
 /api/agent/notifications,DELETE|GET|PUT,140,agent_app|frontend,,belum,backend/src/app/api/agent/notifications/route.ts
-/api/agent/push-token,DELETE|POST,41,agent_app,,belum,backend/src/app/api/agent/push-token/route.ts
+/api/agent/push-token,DELETE|POST,41,agent_app,DELETE|POST,lengkap,backend/src/app/api/agent/push-token/route.ts
 /api/agent/record-sales,POST,110,,,belum,backend/src/app/api/agent/record-sales/route.ts
 /api/agent/sessions,GET,365,agent_app|frontend,,belum,backend/src/app/api/agent/sessions/route.ts
 /api/agent/tickets,GET|POST,147,agent_app|frontend,,belum,backend/src/app/api/agent/tickets/route.ts
@@ -196,7 +196,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/customer/payments,GET|POST,316,frontend,,belum,backend/src/app/api/customer/payments/route.ts
 /api/customer/payments/:id/proof,POST,142,frontend,,belum,backend/src/app/api/customer/payments/[id]/proof/route.ts
 /api/customer/profile,GET|PATCH,106,,,belum,backend/src/app/api/customer/profile/route.ts
-/api/customer/push-token,DELETE|POST,66,customer_app,,belum,backend/src/app/api/customer/push-token/route.ts
+/api/customer/push-token,DELETE|POST,66,customer_app,DELETE|POST,lengkap,backend/src/app/api/customer/push-token/route.ts
 /api/customer/referral,GET|POST,185,customer_app|frontend,,belum,backend/src/app/api/customer/referral/route.ts
 /api/customer/referral/rewards,GET,54,frontend,,belum,backend/src/app/api/customer/referral/rewards/route.ts
 /api/customer/renewal,GET|POST,446,customer_app|frontend,,belum,backend/src/app/api/customer/renewal/route.ts
@@ -522,7 +522,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/technician/ont-removal-tasks,GET,74,frontend|technician_app,,belum,backend/src/app/api/technician/ont-removal-tasks/route.ts
 /api/technician/ont-removal-tasks/:id,PATCH,86,frontend|technician_app,,belum,backend/src/app/api/technician/ont-removal-tasks/[id]/route.ts
 /api/technician/profile,GET|PUT,103,frontend|technician_app,,belum,backend/src/app/api/technician/profile/route.ts
-/api/technician/push-token,DELETE|POST,53,technician_app,,belum,backend/src/app/api/technician/push-token/route.ts
+/api/technician/push-token,DELETE|POST,53,technician_app,DELETE|POST,lengkap,backend/src/app/api/technician/push-token/route.ts
 /api/technician/sessions,GET,154,frontend,,belum,backend/src/app/api/technician/sessions/route.ts
 /api/technician/tickets,GET|PATCH,217,frontend|technician_app,,belum,backend/src/app/api/technician/tickets/route.ts
 /api/technician/upload,POST,93,frontend|technician_app,,belum,backend/src/app/api/technician/upload/route.ts

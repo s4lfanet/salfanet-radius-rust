@@ -302,6 +302,17 @@ jobs:
           (cd backend-rust/compat && RUST_OFF_URL=http://127.0.0.1:3103 node writes-collector-send.mjs) | tee "$RUNNER_TEMP/writes-collector-send.txt" | tail -250
           stop_all
 
+      - name: "writes-push-tokens.mjs: admin, agent, customer and technician apps keep their push token, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wptok" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-push-tokens.mjs) | tee "$RUNNER_TEMP/writes-push-tokens.txt" | tail -150
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
