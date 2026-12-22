@@ -73,7 +73,7 @@ const send = async (name, side, step) => {
   const token = step.actor ? fixtures.tokens.admin[step.actor] : null;
   const init = {
     method: step.method,
-    headers: { ...HEADERS, ...(token ? { cookie: `next-auth.session-token=${token}` } : {}), ...(step.cookie ? { cookie: step.cookie } : {}), ...(step.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...HEADERS, ...(token ? { cookie: `next-auth.session-token=${token}` } : {}), ...(step.cookie ? { cookie: step.cookie } : {}), ...(step.authorization ? { authorization: step.authorization } : {}), ...(step.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     signal: AbortSignal.timeout(60_000),
   };
   if (step.body !== undefined) init.body = typeof step.body === 'string' ? fill(step.body, saved) : JSON.stringify(step.body, (k, v) => (typeof v === 'string' ? fill(v, saved) : v));
