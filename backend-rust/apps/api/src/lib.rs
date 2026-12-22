@@ -8,6 +8,7 @@ mod areas;
 mod body;
 pub mod cache;
 mod collector;
+mod collector_ont;
 mod collector_pay;
 mod collector_promise;
 mod collector_setoran;
@@ -191,6 +192,14 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(portal::collector_session),
         )
         .route("/api/collector/list", get(collector::list))
+        .route(
+            "/api/collector/ont-removals",
+            get(collector_ont::list).post(collector_ont::create),
+        )
+        .route(
+            "/api/collector/ont-removals/{id}",
+            axum::routing::patch(collector_ont::update),
+        )
         .route(
             "/api/collector/promise",
             axum::routing::post(collector_promise::create),
