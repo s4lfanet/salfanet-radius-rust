@@ -9,6 +9,7 @@ use secrecy::SecretString;
 const DEFAULT_BIND: &str = "127.0.0.1:3002";
 const DEFAULT_REDIS_HOST: &str = "127.0.0.1";
 const DEFAULT_REDIS_PORT: u16 = 6379;
+const DEFAULT_WA_SERVICE_PORT: u16 = 4000;
 const MIN_AGENT_SECRET_LEN: usize = 32;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -35,6 +36,11 @@ pub struct Config {
     /// `REDIS_URL` (ADR 021), and this follows it so both talk to the same Redis.
     pub redis_host: String,
     pub redis_port: u16,
+    /// `RUST_WHATSAPP_ENABLED=true`: routes here may send WhatsApp messages. Off unless asked for, so a Rust backend
+    /// started beside the live one cannot message customers.
+    pub whatsapp_enabled: bool,
+    /// Port of the legacy `wa-service.js` (Baileys) on this machine.
+    pub wa_service_port: u16,
 }
 
 #[derive(Debug)]
@@ -80,6 +86,13 @@ impl Config {
                 reason: "expected a port number",
             })?,
         };
+        let wa_service_port = match get("WA_SERVICE_PORT") {
+            None => DEFAULT_WA_SERVICE_PORT,
+            Some(text) => text.parse().map_err(|_| ConfigError::Invalid {
+                name: "WA_SERVICE_PORT",
+                reason: "expected a port number",
+            })?,
+        };
         let nextauth = require("NEXTAUTH_SECRET")?;
         let portal = get("JWT_SECRET").unwrap_or_else(|| nextauth.clone());
         let agent = get("AGENT_JWT_SECRET").unwrap_or_else(|| nextauth.clone());
@@ -95,6 +108,8 @@ impl Config {
             timezone: get("NEXT_PUBLIC_TIMEZONE"),
             redis_host: get("REDIS_HOST").unwrap_or_else(|| DEFAULT_REDIS_HOST.to_owned()),
             redis_port,
+            whatsapp_enabled: get("RUST_WHATSAPP_ENABLED").as_deref() == Some("true"),
+            wa_service_port,
             bind,
             database_url: require("DATABASE_URL")?.into(),
             auth: AuthSecrets {
@@ -134,6 +149,16 @@ mod tests {
         assert_eq!(config.auth.agent.expose_secret(), SECRET);
         assert!(config.auth.secure_cookies);
         assert_eq!(config.bind.port(), 3002);
+        Ok(())
+    }
+
+    #[test]
+    fn whatsapp_is_off_unless_set_to_true() -> Result<(), ConfigError> {
+        assert!(!load(&[])?.whatsapp_enabled);
+        assert!(!load(&[("RUST_WHATSAPP_ENABLED", "1")])?.whatsapp_enabled);
+        assert!(load(&[("RUST_WHATSAPP_ENABLED", "true")])?.whatsapp_enabled);
+        assert_eq!(load(&[])?.wa_service_port, 4000);
+        assert!(load(&[("WA_SERVICE_PORT", "x")]).is_err());
         Ok(())
     }
 

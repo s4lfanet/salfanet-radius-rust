@@ -11,10 +11,13 @@ workspace = true
 [dependencies]
 encoding_rs = "0.8.44"
 md-5 = "0.11.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
 secrecy = "0.10.3"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt", "process"] }
 tracing = "0.1.44"
+url = "2.5.9"
 
 [dev-dependencies]
 secrecy = "0.10.3"

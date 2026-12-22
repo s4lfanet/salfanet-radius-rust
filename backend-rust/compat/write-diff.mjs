@@ -34,13 +34,18 @@ const fill = (text, saved) => text.replace(/\{\{(\w+)\}\}/g, (_, name) => saved[
 // generated id is only checked for being one.
 const GENERATED_ID = /\b(?:c[a-z0-9]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/g;
 
+// Random values other than ids that a script expects on both sides, such as payment tokens: [pattern, name].
+const masks = [];
+export const mask = (pattern, name) => masks.push([pattern, name]);
+export const masked = (text) => masks.reduce((t, [pattern, name]) => t.replace(pattern, name), text);
+
 const normalise = (value, saved) => {
   const names = Object.entries(saved);
   const walk = (v) => {
     if (typeof v === 'string') {
       if (ISO.test(v)) return '<time>';
       return names
-        .reduce((text, [name, id]) => text.split(id).join(`{{${name}}}`), v)
+        .reduce((text, [name, id]) => text.split(id).join(`{{${name}}}`), masked(v))
         .replace(GENERATED_ID, '<id>');
     }
     if (Array.isArray(v)) return v.map(walk);
@@ -90,6 +95,8 @@ export async function scenario(name, steps) {
       failures++;
       console.log(`WEAK ${label}: legacy said ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
     }
+    // `statusOnly`: the legacy body quotes the text of an engine or library error.
+    if (step.statusOnly) for (const side of [a, b]) side.body = null;
     checkTimes('legacy', a.body, label, step.future);
     checkTimes('rust', b.body, label, step.future);
     const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved)), JSON.stringify(normalise(b, sides.rust.saved))];
@@ -191,6 +198,12 @@ export async function compareTimes(table, key, columns, { tolerance = TIME_TOLER
 export const tamper = (sql) => sides.rust.prisma.$executeRawUnsafe(sql);
 // Rows both backends must start from: the same statement on both copies.
 export const seed = (sql) => Promise.all([sides.legacy.prisma.$executeRawUnsafe(sql), sides.rust.prisma.$executeRawUnsafe(sql)]);
+export const check = (label, legacy, rust) => {
+  const [x, y] = [legacy, rust].map((v) => masked(JSON.stringify(v)));
+  if (x !== y) fail(`${label}\n  legacy: ${x.slice(0, 1200)}\n  rust:   ${y.slice(0, 1200)}`);
+  else console.log(`ok   ${label}`);
+};
+export const weak = (label) => { failures++; console.log(`WEAK ${label}`); };
 export const failureCount = () => failures;
 export const forgive = (count) => { failures -= count; };
 
