@@ -248,7 +248,7 @@ pub async fn create(
 }
 
 /// The first 80 UTF-16 units, like `String.slice(0, 80)` (a pair is never split).
-fn clip80(text: &str) -> String {
+pub(crate) fn clip80(text: &str) -> String {
     let mut units = 0;
     let mut out = String::new();
     for c in text.chars() {

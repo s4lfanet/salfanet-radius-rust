@@ -186,7 +186,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/customer/invoices/payment,GET,86,customer_app,,belum,backend/src/app/api/customer/invoices/payment/route.ts
 /api/customer/login,POST,148,,POST,lengkap,backend/src/app/api/customer/login/route.ts
 /api/customer/me,GET,80,customer_app|frontend,GET,lengkap,backend/src/app/api/customer/me/route.ts
-/api/customer/notifications,GET|PATCH,290,customer_app|frontend,,belum,backend/src/app/api/customer/notifications/route.ts
+/api/customer/notifications,GET|PATCH,290,customer_app|frontend,GET|PATCH,lengkap,backend/src/app/api/customer/notifications/route.ts
 /api/customer/notifications/:id/read,POST,31,,POST,lengkap,backend/src/app/api/customer/notifications/[id]/read/route.ts
 /api/customer/ont,GET,364,,,belum,backend/src/app/api/customer/ont/route.ts
 /api/customer/ont/reboot,POST,112,customer_app|frontend,,belum,backend/src/app/api/customer/ont/reboot/route.ts
@@ -200,8 +200,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/customer/referral,GET|POST,185,customer_app|frontend,,belum,backend/src/app/api/customer/referral/route.ts
 /api/customer/referral/rewards,GET,54,frontend,GET,lengkap,backend/src/app/api/customer/referral/rewards/route.ts
 /api/customer/renewal,GET|POST,446,customer_app|frontend,,belum,backend/src/app/api/customer/renewal/route.ts
-/api/customer/suspend-request,DELETE|GET|POST,167,customer_app|frontend,,belum,backend/src/app/api/customer/suspend-request/route.ts
-/api/customer/tickets,GET|POST,218,customer_app,,belum,backend/src/app/api/customer/tickets/route.ts
+/api/customer/suspend-request,DELETE|GET|POST,167,customer_app|frontend,DELETE|GET|POST,sebagian,backend/src/app/api/customer/suspend-request/route.ts
+/api/customer/tickets,GET|POST,218,customer_app,GET|POST,sebagian,backend/src/app/api/customer/tickets/route.ts
 /api/customer/tickets/upload,POST,117,customer_app|frontend,,belum,backend/src/app/api/customer/tickets/upload/route.ts
 /api/customer/topup-direct,POST,317,customer_app|frontend,,belum,backend/src/app/api/customer/topup-direct/route.ts
 /api/customer/topup-request,POST,132,customer_app|frontend,,belum,backend/src/app/api/customer/topup-request/route.ts

@@ -86,7 +86,10 @@ impl Says {
 }
 
 /// `verifyCustomerToken`: any failure, a deleted customer included, is a plain "Unauthorized".
-async fn known_customer(state: &AppState, headers: &HeaderMap) -> Result<MySqlRow, Response> {
+pub(crate) async fn known_customer(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<MySqlRow, Response> {
     let refused = || Says::Error.refuse(StatusCode::UNAUTHORIZED, "Unauthorized");
     let Ok(Ok(id)) = session_customer(&state.pool, headers).await else {
         return Err(refused());
