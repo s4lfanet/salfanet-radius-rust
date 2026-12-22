@@ -368,6 +368,20 @@ jobs:
           (cd backend-rust/compat && DATABASE_URL="$(dburl "$RDB")" RUST_URL=http://127.0.0.1:3102 node push-fcm-check.mjs) | tee "$RUNNER_TEMP/push-fcm.txt"
           stop_all
 
+      - name: "router-access-diff.mjs: access given back on stand-in routers and a stand-in radclient, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_crtr" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          mkdir -p "$RUNNER_TEMP/standin" "$RUNNER_TEMP/radclient"
+          install -m 755 backend-rust/compat/radclient-standin.sh "$RUNNER_TEMP/standin/radclient"
+          export PATH="$RUNNER_TEMP/standin:$PATH" RADCLIENT_LOGS="$RUNNER_TEMP/radclient"
+          RADCLIENT_LOG="$RADCLIENT_LOGS/legacy" start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node router-access-diff.mjs) | tee "$RUNNER_TEMP/router-access.txt" | tail -80
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

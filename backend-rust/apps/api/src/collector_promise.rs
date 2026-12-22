@@ -1,10 +1,8 @@
 //! `POST /api/collector/promise`: a collector records a customer's promise to pay, with the GPS fix of the visit.
 //!
 //! Only the database half of the legacy route is here: the promise row, the customer's status back to active, the
-//! RADIUS rows of an isolated customer and the admin's bell. Not in Rust yet, so an isolated customer who gets a
-//! promise through this route stays cut off on the router until something else restores them:
-//!   - re-enabling the PPP secret on the MikroTik and kicking the session,
-//!   - the CoA disconnect,
+//! RADIUS rows of an isolated customer and the admin's bell. With `RUST_ROUTER_ACCESS_ENABLED=true` it also gives
+//! the access back on the router (`router_access`). Not in Rust yet:
 //!   - the web push to the customer's browser; the phone apps do get theirs.
 
 use std::sync::Arc;
@@ -30,6 +28,7 @@ use crate::{
     error::ApiError,
     js_date::parse_js_date,
     push::{self, notify_admins},
+    router_access,
 };
 
 const MONTHS: [&str; 12] = [
@@ -195,8 +194,27 @@ pub async fn create(
             .await
             .map_err(fail)?;
         // The rest is best effort in the legacy route: the promise stands whatever happens here.
-        if let Err(error) = restore_radius(&state.pool, &user).await {
-            tracing::warn!(%error, "RADIUS restore after a promise failed");
+        match restore_radius(&state.pool, &user).await {
+            Ok(()) => {
+                let password = text(&user, "password").unwrap_or_default();
+                let group = text(&user, "groupName").unwrap_or_default();
+                let router = text(&user, "router_id");
+                if !group.is_empty() {
+                    router_access::reopen(
+                        &state,
+                        router_access::Customer {
+                            username: &username,
+                            password: &password,
+                            group: &group,
+                            router_id: router.as_deref(),
+                            hotspot_if_typed: None,
+                        },
+                    )
+                    .await;
+                }
+                router_access::disconnect(&state, &username).await;
+            }
+            Err(error) => tracing::warn!(%error, "RADIUS restore after a promise failed"),
         }
     }
 
