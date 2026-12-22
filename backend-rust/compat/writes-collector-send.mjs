@@ -78,7 +78,7 @@ await customer('w5', { phone: '' });
 
 let n = 0;
 const invoice = (id, user, o = {}) => { n++; return seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, invoiceType, dueDate, paidAt, paymentMethod, paymentLink, customerPhone, customerName, customerUsername, createdAt, updatedAt, addonAmount)
-  VALUES ('${id}', 'WS-${n}', ${lit(user)}, ${o.amount ?? 1250000}, '${o.status ?? 'PENDING'}', 'MONTHLY', '${sql(o.due ?? Date.now() + 3.5 * DAY)}', ${lit(o.paidAt)}, ${lit(o.method)}, ${lit(o.link)}, ${lit(o.phone)}, ${lit(o.name)}, ${lit(o.username)}, '${old}', '${old}', 0)`); };
+  VALUES ('${id}', 'WASEND-${n}', ${lit(user)}, ${o.amount ?? 1250000}, '${o.status ?? 'PENDING'}', 'MONTHLY', '${sql(o.due ?? Date.now() + 3.5 * DAY)}', ${lit(o.paidAt)}, ${lit(o.method)}, ${lit(o.link)}, ${lit(o.phone)}, ${lit(o.name)}, ${lit(o.username)}, '${old}', '${old}', 0)`); };
 await invoice('ws_paid', 'w1', { status: 'PAID', paidAt: '2026-12-05 17:00:00', method: 'cash' });
 await invoice('ws_paid_bare', 'w2', { status: 'PAID', phone: '812999', amount: 500 });
 await invoice('ws_paid_name', 'w2', { status: 'PAID', phone: '0812999', name: 'Nama Tagihan', method: 'transfer', paidAt: '2026-01-01 00:00:00' });
