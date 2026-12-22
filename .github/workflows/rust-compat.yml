@@ -122,7 +122,8 @@ jobs:
           start_node() { # <db> <port>
             # A leftover server would answer for the new one, with its own database and time zone.
             if curl -s -o /dev/null -m 2 "http://127.0.0.1:$2/api/auth/session"; then echo "Port $2 is still in use"; return 1; fi
-            ( cd legacy/backend && DATABASE_URL=$(dburl "$1") NEXTAUTH_URL="http://127.0.0.1:$2" NEXTAUTH_SECRET=$(fx secrets.nextauth) \
+            # The zone the legacy server runs in where it is deployed; day and month edges depend on it.
+            ( cd legacy/backend && TZ=Asia/Jakarta DATABASE_URL=$(dburl "$1") NEXTAUTH_URL="http://127.0.0.1:$2" NEXTAUTH_SECRET=$(fx secrets.nextauth) \
                 JWT_SECRET=$(fx secrets.portal) AGENT_JWT_SECRET=$(fx secrets.agent) RADIUS_SERVER_IP=10.9.8.7 NODE_ENV=production \
                 CRON_SECRET=compat-ci REDIS_HOST=127.0.0.1 REDIS_PORT=6399 HOSTNAME=127.0.0.1 PORT=$2 \
                 setsid nohup node .next/standalone/backend/server.js >"$RUNNER_TEMP/node-$2.log" 2>&1 < /dev/null & )
@@ -284,7 +285,7 @@ jobs:
           . "$RUNNER_TEMP/stack.sh"
           (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cdash" node clone.mjs)
           DB=$(fx database); RDB=$(fx rustDatabase)
-          TZ=Asia/Jakarta start_node "$DB" 3101
+          start_node "$DB" 3101
           start_rust "$RDB" 3102
           (cd backend-rust/compat && node collector-dashboard-diff.mjs) | tee "$RUNNER_TEMP/collector-dashboard.txt" | tail -60
           stop_all
