@@ -64,6 +64,38 @@ pub async fn enable_ppp_secret(
     .await
 }
 
+/// Disables the PPP secret of a customer, leaving its profile and password, or adds a disabled one when the router
+/// has none.
+pub async fn disable_ppp_secret(
+    endpoint: &Endpoint,
+    username: &str,
+    password: &str,
+) -> Result<(), Error> {
+    within(async {
+        let mut session = connect(endpoint).await?;
+        let secrets = session.command(&["/ppp/secret/print"]).await?;
+        let existing = secrets
+            .iter()
+            .find(|row| row.get("name").is_some_and(|name| name == username));
+        let words = match existing {
+            Some(row) => vec![
+                "/ppp/secret/set".to_owned(),
+                format!("=.id={}", id(row).ok_or(Error::Protocol("row without id"))?),
+                "=disabled=yes".to_owned(),
+            ],
+            None => vec![
+                "/ppp/secret/add".to_owned(),
+                format!("=name={username}"),
+                format!("=password={password}"),
+                "=service=pppoe".to_owned(),
+                "=disabled=yes".to_owned(),
+            ],
+        };
+        send(&mut session, &words).await
+    })
+    .await
+}
+
 /// Sets the hotspot user of a customer to enabled or disabled, or adds it when the router has none.
 pub async fn set_hotspot_user(
     endpoint: &Endpoint,
