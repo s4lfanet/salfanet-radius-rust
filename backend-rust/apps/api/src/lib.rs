@@ -11,6 +11,7 @@ mod collector;
 mod collector_ont;
 mod collector_pay;
 mod collector_promise;
+mod collector_push;
 mod collector_setoran;
 mod collector_users;
 mod error;
@@ -199,6 +200,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/collector/ont-removals/{id}",
             axum::routing::patch(collector_ont::update),
+        )
+        .route(
+            "/api/collector/push-token",
+            axum::routing::post(collector_push::register).delete(collector_push::remove),
         )
         .route(
             "/api/collector/promise",
