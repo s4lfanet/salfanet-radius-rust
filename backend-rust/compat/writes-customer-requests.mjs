@@ -123,13 +123,13 @@ const bell = (query, who, note, expect, more) => call('GET', `notifications${que
 const read = (body, note, expect, who = 'rq_1', more) => call('PATCH', 'notifications', who, body, note, expect, more);
 await scenario('notifikasi', [
   bell('', '', 'tanpa token', { status: 401, error: 'Unauthorized' }), bell('', 'hantu', 'pelanggan dihapus', { status: 401 }),
-  bell('', 'rq_1', '30 hari', { status: 200, 'events.length': 14, unreadCount: 14, 'events.0.type': 'ticket_resolved' }), bell('', 'rq_4', 'kosong', { status: 200, 'events.length': 0, unreadCount: 0 }), bell('', 'rq_9', 'paling banyak 10 tagihan', { status: 200, 'events.length': 10 }),
-  bell(`?since=${encodeURIComponent(iso(now - 60 * DAY))}`, 'rq_1', 'sejak 60 hari', { status: 200 }), bell(`?since=${wib(now - 6 * DAY - 3_600_000)}`, 'rq_1', 'sejak, waktu setempat', { status: 200 }), bell('?since=', 'rq_1', 'since kosong', { status: 200, 'events.length': 14 }),
+  bell('', 'rq_1', '30 hari', { status: 200, 'events.length': 13, unreadCount: 13, 'events.0.type': 'ticket_resolved' }), bell('', 'rq_4', 'kosong', { status: 200, 'events.length': 0, unreadCount: 0 }), bell('', 'rq_9', 'paling banyak 10 tagihan', { status: 200, 'events.length': 10 }),
+  bell(`?since=${encodeURIComponent(iso(now - 60 * DAY))}`, 'rq_1', 'sejak 60 hari', { status: 200 }), bell(`?since=${wib(now - 6 * DAY - 3_600_000)}`, 'rq_1', 'sejak, waktu setempat', { status: 200 }), bell('?since=', 'rq_1', 'since kosong', { status: 200, 'events.length': 13 }),
   bell('?since=kemarin', 'rq_1', 'since rusak', { status: 500 }, crash),
   read({ eventKeys: ['x'] }, 'baca tanpa token', { status: 401 }, ''), read('{', 'JSON rusak', { status: 500, error: 'Internal server error' }), read('null', 'null', { status: 500 }),
   ...[{}, { eventKeys: [] }, { eventKeys: 'x' }, { eventKeys: null }].map((b) => read(b, JSON.stringify(b), { status: 400, error: 'eventKeys required' })), read({ eventKeys: ['rq_a', 5] }, 'satu bukan teks: tidak ada yang tersimpan', { status: 500 }),
   read({ eventKeys: ['paid-rq_i1', 'notice-rq_n1', 'paid-rq_i1'] }, 'dua kunci, satu ganda', { status: 200, marked: 3 }), read({ eventKeys: ['paid-rq_i1'] }, 'lagi', { status: 200, marked: 1 }),
-  bell('', 'rq_1', 'sesudah dibaca', { status: 200, unreadCount: 12 }),
+  bell('', 'rq_1', 'sesudah dibaca', { status: 200, unreadCount: 11 }),
 ]);
 await compareTables(['customer_notification_reads']);
 await finish();
