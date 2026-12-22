@@ -16,6 +16,7 @@ mod collector_send;
 mod collector_setoran;
 mod collector_users;
 mod customer_auth;
+mod customer_reads;
 mod error;
 mod gateway;
 mod installers;
@@ -240,6 +241,33 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(customer_auth::logout),
         )
         .route("/api/customer/me", get(customer_auth::me))
+        .route(
+            "/api/customer/profile",
+            get(customer_reads::profile).patch(customer_reads::update_profile),
+        )
+        .route("/api/customer/packages", get(customer_reads::packages))
+        .route("/api/customer/invoices", get(customer_reads::invoices))
+        .route(
+            "/api/customer/payment-history",
+            get(customer_reads::payment_history),
+        )
+        .route("/api/customer/usage", get(customer_reads::usage))
+        .route(
+            "/api/customer/app-notices",
+            get(customer_reads::app_notices),
+        )
+        .route(
+            "/api/customer/referral/rewards",
+            get(customer_reads::referral_rewards),
+        )
+        .route(
+            "/api/customer/auto-renewal",
+            axum::routing::post(customer_reads::auto_renewal),
+        )
+        .route(
+            "/api/customer/notifications/{id}/read",
+            axum::routing::post(customer_reads::read_notification),
+        )
         .route(
             "/api/admin/push-token",
             axum::routing::post(push_token::admin).delete(push_token::remove_admin),
