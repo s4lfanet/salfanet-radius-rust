@@ -52,13 +52,13 @@ const normalise = (value, saved) => {
 
 // A timestamp is right when it reads as UTC now: the legacy side proves what
 // "right" is, and a local-time value would be hours away from it.
-const checkTimes = (side, value, where) => {
+const checkTimes = (side, value, where, skip = []) => {
   const walk = (v) => {
     if (typeof v === 'string' && ISO.test(v)) {
       const age = Math.abs(Date.parse(v) - Date.now());
       if (age > 10 * 60_000 && Date.parse(v) > started - 60_000) fail(`${where} [${side}] timestamp ${v} is not UTC now`);
     } else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { if (!skip.includes(k)) walk(x); });
   };
   walk(value);
 };
@@ -90,8 +90,8 @@ export async function scenario(name, steps) {
       failures++;
       console.log(`WEAK ${label}: legacy said ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
     }
-    checkTimes('legacy', a.body, label);
-    checkTimes('rust', b.body, label);
+    checkTimes('legacy', a.body, label, step.future);
+    checkTimes('rust', b.body, label, step.future);
     const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved)), JSON.stringify(normalise(b, sides.rust.saved))];
     if (x !== y) fail(`${label}\n  legacy: ${x.slice(0, 400)}\n  rust:   ${y.slice(0, 400)}`);
     else console.log(`ok   ${label} → ${a.status}`);
