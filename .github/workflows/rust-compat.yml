@@ -412,6 +412,17 @@ jobs:
           (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-auto-stop-diff.mjs) | tee "$RUNNER_TEMP/cron-auto-stop.txt" | tail -80
           stop_all
 
+      - name: "cron-invoice-status-diff.mjs: the hourly overdue job, two databases, without the router switch"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cinv" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          CRON_SECRET=compat-ci RUST_CRON_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-invoice-status-diff.mjs) | tee "$RUNNER_TEMP/cron-invoice-status.txt" | tail -80
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
