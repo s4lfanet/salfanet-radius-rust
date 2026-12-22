@@ -86,8 +86,14 @@ pub async fn run(
             .unwrap_or_default();
         same_secret(given, secret.expose_secret())
     });
-    if !by_secret && admin::admin_session(&state, &headers).await?.role != "SUPER_ADMIN" {
-        return Err(ApiError::Unauthorized);
+    if !by_secret {
+        // This route's refusal is `{ error }` alone.
+        let denied = || ApiError::Rejected(StatusCode::UNAUTHORIZED, "Unauthorized".to_owned());
+        match admin::admin_session(&state, &headers).await {
+            Ok(admin) if admin.role == "SUPER_ADMIN" => {}
+            Ok(_) | Err(ApiError::Unauthorized) => return Err(denied()),
+            Err(error) => return Err(error),
+        }
     }
 
     // A body that is not JSON counts as empty.
