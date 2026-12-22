@@ -120,6 +120,8 @@ jobs:
           fx() { node -p "require(process.env.COMPAT_FIXTURES).$1"; }
           dburl() { echo "mysql://root@127.0.0.1:3306/$1"; }
           start_node() { # <db> <port>
+            # A leftover server would answer for the new one, with its own database and time zone.
+            if curl -s -o /dev/null -m 2 "http://127.0.0.1:$2/api/auth/session"; then echo "Port $2 is still in use"; return 1; fi
             ( cd legacy/backend && DATABASE_URL=$(dburl "$1") NEXTAUTH_URL="http://127.0.0.1:$2" NEXTAUTH_SECRET=$(fx secrets.nextauth) \
                 JWT_SECRET=$(fx secrets.portal) AGENT_JWT_SECRET=$(fx secrets.agent) RADIUS_SERVER_IP=10.9.8.7 NODE_ENV=production \
                 CRON_SECRET=compat-ci REDIS_HOST=127.0.0.1 REDIS_PORT=6399 HOSTNAME=127.0.0.1 PORT=$2 \
@@ -135,7 +137,8 @@ jobs:
             for i in $(seq 1 30); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$2/health" && return 0; sleep 1; done
             echo "Rust did not start on $2"; tail -30 "$RUNNER_TEMP/rust-$2.log"; return 1
           }
-          stop_all() { pkill -f '.next/standalone/backend/server.js' || true; pkill -f 'release/salfanet-api' || true; sleep 2; }
+          # Next renames its process to "next-server", so matching the script path alone leaves it running.
+          stop_all() { pkill -f '.next/standalone/backend/server.js' || true; pkill -f '^next-server' || true; pkill -f 'release/salfanet-api' || true; sleep 2; }
           EOS
 
       - name: "diff.mjs: every endpoint, every role, one database"
