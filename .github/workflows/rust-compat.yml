@@ -324,6 +324,17 @@ jobs:
           (cd backend-rust/compat && node writes-customer-auth.mjs) | tee "$RUNNER_TEMP/writes-customer-auth.txt" | tail -220
           stop_all
 
+      - name: "customer-reads-diff.mjs: what a signed-in customer reads, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cread" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node customer-reads-diff.mjs) | tee "$RUNNER_TEMP/customer-reads.txt" | tail -150
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
