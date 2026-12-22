@@ -5,6 +5,7 @@ mod activity;
 mod admin;
 mod apk;
 mod areas;
+mod auto_isolir;
 mod body;
 pub mod cache;
 mod collector;
@@ -15,6 +16,7 @@ mod collector_promise;
 mod collector_send;
 mod collector_setoran;
 mod collector_users;
+mod cron;
 mod customer_auth;
 mod customer_dashboard;
 mod customer_notices;
@@ -80,6 +82,9 @@ pub struct AppState {
     pub push: Option<Arc<salfanet_integrations::fcm::Client>>,
     /// `RUST_ROUTER_ACCESS_ENABLED=true`: PPP secrets, hotspot users and sessions may be changed. Off otherwise.
     pub router_access: bool,
+    /// `RUST_CRON_ENABLED=true`: scheduled jobs run here.
+    pub cron_enabled: bool,
+    pub cron_secret: Option<secrecy::SecretString>,
     /// `None` unless `RUST_WHATSAPP_ENABLED=true`: nothing is sent then.
     pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
 }
@@ -117,6 +122,7 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(admin::installers).post(installers::create),
         )
         .route("/api/invoices", get(admin::invoices))
+        .route("/api/cron", axum::routing::post(cron::run))
         .route("/api/pppoe/users", get(admin::customers))
         .route(
             "/api/pppoe/users/online-status",

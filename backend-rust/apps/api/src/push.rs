@@ -360,6 +360,66 @@ pub(crate) async fn customer_info(state: &AppState, user_id: &str, title: &str, 
     to_customer(state, user_id, message).await;
 }
 
+/// The `isolation-notice` template: the browser copy and the customer app.
+pub(crate) async fn isolation_notice(
+    state: &AppState,
+    user_id: &str,
+    company: &str,
+    company_phone: &str,
+) {
+    const LINK: &str = "/(tabs)/invoices";
+    let Some(who) = recipient(state, user_id).await else {
+        return;
+    };
+    let username: String = sqlx::query_scalar("SELECT username FROM pppoe_users WHERE id = ?")
+        .bind(user_id)
+        .fetch_optional(&state.pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let name = Some(who.name.clone())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Pelanggan".to_owned());
+    let handle = if username.is_empty() {
+        String::new()
+    } else {
+        format!(" (@{username})")
+    };
+    let address = who
+        .address
+        .as_deref()
+        .map(|a| format!("\n📍 Alamat: {a}"))
+        .unwrap_or_default();
+    let footer = if company_phone.is_empty() {
+        format!("\n{company}")
+    } else {
+        format!("\n{company} ☎️ {company_phone}")
+    };
+    let body = format!(
+        "Halo {name}{handle},\n\nLayanan internet Anda telah diisolir karena ada tagihan yang belum dibayar.{address}\n\nSilakan segera lakukan pembayaran untuk mengaktifkan kembali layanan Anda.{footer}"
+    );
+    let mut data = vec![pair("type", "isolation-notice")];
+    if !who.name.is_empty() {
+        data.push(pair("customerName", who.name));
+    }
+    if let Some(address) = who.address {
+        data.push(pair("customerAddress", address));
+    }
+    if !username.is_empty() {
+        data.push(pair("username", username));
+    }
+    data.push(pair("link", LINK));
+    let message = Message {
+        title: "🔒 Layanan Diisolir".to_owned(),
+        body,
+        url: Some(LINK.to_owned()),
+        tag: Some("isolation-notice".to_owned()),
+        data,
+    };
+    to_customer(state, user_id, message).await;
+}
+
 /// A bill that has just been paid.
 pub(crate) struct Settled<'a> {
     pub invoice: &'a str,

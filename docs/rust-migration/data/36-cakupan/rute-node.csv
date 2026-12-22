@@ -165,7 +165,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/collector/users,GET,202,collector_app|frontend,GET,lengkap,backend/src/app/api/collector/users/route.ts
 /api/company,GET|POST,171,admin_app|frontend,,belum,backend/src/app/api/company/route.ts
 /api/company/info,GET,57,agent_app|frontend,GET,lengkap,backend/src/app/api/company/info/route.ts
-/api/cron,GET|POST,477,admin_app|frontend,,belum,backend/src/app/api/cron/route.ts
+/api/cron,GET|POST,477,admin_app|frontend,POST,sebagian,backend/src/app/api/cron/route.ts
 /api/cron/acs-alert,POST,24,,,belum,backend/src/app/api/cron/acs-alert/route.ts
 /api/cron/olt-poll,POST,23,,,belum,backend/src/app/api/cron/olt-poll/route.ts
 /api/cron/schedules,DELETE|GET|PUT,85,admin_app|frontend,,belum,backend/src/app/api/cron/schedules/route.ts

@@ -45,6 +45,11 @@ pub struct Config {
     /// `RUST_ROUTER_ACCESS_ENABLED=true`: routes here may change PPP secrets and hotspot users on the MikroTik
     /// routers and disconnect sessions. Off unless asked for.
     pub router_access_enabled: bool,
+    /// `RUST_CRON_ENABLED=true`: `POST /api/cron` runs jobs here. Off unless asked for, because the legacy
+    /// backend runs the same jobs.
+    pub cron_enabled: bool,
+    /// `CRON_SECRET`, which the legacy cron runner sends.
+    pub cron_secret: Option<SecretString>,
     /// `None` unless `RUST_PUSH_ENABLED=true`: no push message leaves this process then.
     pub push: Option<PushConfig>,
 }
@@ -145,6 +150,10 @@ impl Config {
             whatsapp_enabled: get("RUST_WHATSAPP_ENABLED").as_deref() == Some("true"),
             wa_service_port,
             router_access_enabled: get("RUST_ROUTER_ACCESS_ENABLED").as_deref() == Some("true"),
+            cron_enabled: get("RUST_CRON_ENABLED").as_deref() == Some("true"),
+            cron_secret: get("CRON_SECRET")
+                .filter(|s| !s.is_empty())
+                .map(SecretString::from),
             push,
             bind,
             database_url: require("DATABASE_URL")?.into(),
