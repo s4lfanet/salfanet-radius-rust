@@ -69,7 +69,9 @@ const kept = async (database) => {
   const bills = await q(`SELECT userId, amount, baseAmount, addonAmount, CAST(taxRate AS CHAR) AS taxRate, dueDate, status, invoiceType, customerName, customerPhone, customerEmail, customerUsername, sentReminders FROM invoices WHERE ${made} ORDER BY userId, dueDate`);
   const lines = await q(`SELECT i.userId, a.addon_type_id, a.addonName, a.amount FROM invoice_addons a JOIN invoices i ON i.id = a.invoice_id WHERE i.createdAt >= '${started}' ORDER BY i.userId, a.addon_type_id, a.amount`);
   const random = await q(`SELECT id, invoiceNumber, paymentToken, paymentLink FROM invoices WHERE ${made}`);
-  const shaped = random.every((r) => /^[A-Za-z0-9_-]{21}$/.test(r.id) && /^INV-\d{8}-[0-9A-F]{6}$/.test(r.invoiceNumber) && /^[0-9a-f]{64}$/.test(r.paymentToken) && r.paymentLink === `${BASE}/pay/${r.paymentToken}`);
+  const odd = random.filter((r) => !(/^[A-Za-z0-9_-]{21}$/.test(r.id) && /^INV-\d{8}-[0-9A-F]{6}$/.test(r.invoiceNumber) && /^[0-9a-f]{64}$/.test(r.paymentToken) && r.paymentLink === `${BASE}/pay/${r.paymentToken}`));
+  const shaped = odd.length === 0;
+  if (odd.length) console.log(`     ${database}: ${odd.length} dari ${random.length} berbentuk lain, mis. id=${odd[0].id} nomor=${odd[0].invoiceNumber} link=${String(odd[0].paymentLink).slice(0, 60)}`);
   const plain = (rows) => rows.map((r) => JSON.stringify(r).replace(/INV-\d{8}-[0-9A-F]{6}/g, 'INV')).sort();
   const admin = plain(await q(`SELECT type, title, message, link, isRead FROM notifications WHERE type = 'invoice_generated' AND createdAt >= '${started}'`));
   const notices = plain(await q(`SELECT userId, title, body, url FROM customer_app_notices WHERE createdAt >= '${started}'`));
