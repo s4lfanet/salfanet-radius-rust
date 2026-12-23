@@ -490,6 +490,95 @@ pub(crate) async fn invoice_created(
     to_customer(state, user_id, message).await;
 }
 
+/// An unpaid bill on one of its reminder days.
+pub(crate) struct Reminder<'a> {
+    pub name: String,
+    pub invoice: &'a str,
+    pub amount: i64,
+    pub plan: Option<String>,
+    pub due: NaiveDateTime,
+    pub days_overdue: i64,
+    pub company: &'a str,
+    pub company_phone: &'a str,
+}
+
+/// The `invoice-reminder` and `invoice-overdue` templates.
+pub(crate) async fn invoice_reminder(
+    state: &AppState,
+    user_id: &str,
+    bill: Reminder<'_>,
+    clock: &CompanyClock,
+) {
+    const LINK: &str = "/(tabs)/invoices";
+    let Some(who) = recipient(state, user_id).await else {
+        return;
+    };
+    let late = bill.days_overdue > 0;
+    let kind = if late {
+        "invoice-overdue"
+    } else {
+        "invoice-reminder"
+    };
+    let amount = if bill.amount == 0 {
+        String::new()
+    } else {
+        format!("Rp {}", thousands(bill.amount))
+    };
+    let due = short_date(clock, bill.due);
+    let plan = bill.plan.filter(|v| !v.is_empty());
+    let address = who
+        .address
+        .as_deref()
+        .map(|a| format!("\n📍 Alamat: {a}"))
+        .unwrap_or_default();
+    let footer = if bill.company_phone.is_empty() {
+        format!("\n{}", bill.company)
+    } else {
+        format!("\n{} ☎️ {}", bill.company, bill.company_phone)
+    };
+    let (name, invoice) = (&bill.name, bill.invoice);
+    let (title, body) = if late {
+        (
+            format!("⚠️ Tagihan Jatuh Tempo - {invoice}"),
+            format!(
+                "Halo {name},\n\nTagihan Anda telah melewati jatuh tempo.\n\n📋 Detail Invoice:\n🧾 No. Invoice: {invoice}{address}\n💰 Jumlah: {amount}\n📅 Jatuh Tempo: {due}\n⏱️ Terlambat: {} hari\n\nMohon segera lakukan pembayaran untuk menghindari isolir layanan.{footer}",
+                bill.days_overdue
+            ),
+        )
+    } else {
+        (
+            format!("⏰ Pengingat Pembayaran - {invoice}"),
+            format!(
+                "Halo {name},\n\nIni adalah pengingat untuk tagihan Anda yang akan segera jatuh tempo.\n\n📋 Detail Invoice:\n🧾 No. Invoice: {invoice}\n📦 Paket: {}{address}\n💰 Jumlah: {amount}\n📅 Jatuh Tempo: {due}\n\nSegera lakukan pembayaran agar layanan internet Anda tidak terganggu.{footer}",
+                plan.as_deref().unwrap_or_default()
+            ),
+        )
+    };
+    let mut data = vec![pair("type", kind), pair("invoiceNumber", invoice)];
+    if bill.amount != 0 {
+        data.push(pair("amount", bill.amount.to_string()));
+    }
+    if let Some(due) = iso(Some(bill.due)).as_str() {
+        data.push(pair("dueDate", due));
+    }
+    data.push(pair("customerName", bill.name.clone()));
+    if let Some(address) = who.address.clone() {
+        data.push(pair("customerAddress", address));
+    }
+    if let Some(plan) = plan {
+        data.push(pair("profileName", plan));
+    }
+    data.push(pair("link", LINK));
+    let message = Message {
+        title,
+        body,
+        url: Some(LINK.to_owned()),
+        tag: Some(kind.to_owned()),
+        data,
+    };
+    to_customer(state, user_id, message).await;
+}
+
 /// A bill that has just been paid.
 pub(crate) struct Settled<'a> {
     pub invoice: &'a str,

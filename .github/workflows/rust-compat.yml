@@ -445,6 +445,17 @@ jobs:
           (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-invoice-generate-diff.mjs) | tee "$RUNNER_TEMP/cron-invoice-generate.txt" | tail -80
           stop_all
 
+      - name: "cron-invoice-reminder-diff.mjs: the hourly reminder job with a stand-in gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_crem" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          CRON_SECRET=compat-ci RUST_CRON_ENABLED=true RUST_WHATSAPP_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-invoice-reminder-diff.mjs) | tee "$RUNNER_TEMP/cron-invoice-reminder.txt" | tail -80
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

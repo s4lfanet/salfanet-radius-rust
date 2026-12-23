@@ -1,6 +1,7 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
-//! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update`, `invoice_auto_cancel` and `invoice_generate` are in Rust so far; every other job of the legacy list is answered with 501, never with
+//! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update`, `invoice_auto_cancel`, `invoice_generate` and
+//! `invoice_reminder` are in Rust so far; every other job of the legacy list is answered with 501, never with
 //! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true`, as the legacy backend runs
 //! the same jobs; the jobs that cut a customer off also need `RUST_ROUTER_ACCESS_ENABLED=true`, because doing it in the
 //! database alone would leave the router open.
@@ -21,7 +22,7 @@ use sqlx::MySqlPool;
 
 use crate::{
     AppState, admin, auto_isolir, auto_stop, collector_setoran::now_ms, error::ApiError,
-    invoice_generate, invoice_jobs,
+    invoice_generate, invoice_jobs, invoice_reminder,
 };
 
 const INTERNAL: &str = "Internal server error";
@@ -75,6 +76,7 @@ enum Job {
     InvoiceStatus,
     InvoiceAutoCancel,
     InvoiceGenerate,
+    InvoiceReminder,
 }
 
 impl Job {
@@ -85,6 +87,7 @@ impl Job {
             "invoice_status_update" => Some(Self::InvoiceStatus),
             "invoice_auto_cancel" => Some(Self::InvoiceAutoCancel),
             "invoice_generate" => Some(Self::InvoiceGenerate),
+            "invoice_reminder" => Some(Self::InvoiceReminder),
             _ => None,
         }
     }
@@ -101,7 +104,6 @@ impl Job {
                 let outcome = auto_isolir::run(state).await?;
                 Done {
                     label: "Auto Isolir PPPoE",
-                    errors: outcome.errors.len(),
                     result: outcome.json(),
                 }
             }
@@ -109,35 +111,34 @@ impl Job {
                 let outcome = auto_stop::run(state).await?;
                 Done {
                     label: "Auto Stop",
-                    errors: outcome.errors.len(),
                     result: outcome.json(),
                 }
             }
             Self::InvoiceStatus => Done {
                 label: "Invoice Status Update",
-                errors: 0,
                 result: invoice_jobs::mark_overdue(&state.pool).await?,
             },
             Self::InvoiceAutoCancel => Done {
                 label: "Invoice Auto-Cancel",
-                errors: 0,
                 result: invoice_jobs::cancel_stale(&state.pool, state.fallback_timezone).await?,
             },
             Self::InvoiceGenerate => {
                 let outcome = invoice_generate::run(state, manual).await?;
                 Done {
                     label: "Invoice Generate",
-                    errors: outcome.errors.len(),
                     result: outcome.json(),
                 }
             }
+            Self::InvoiceReminder => Done {
+                label: "Invoice Reminder",
+                result: invoice_reminder::run(state, manual).await?.json(),
+            },
         })
     }
 }
 
 struct Done {
     label: &'static str,
-    errors: usize,
     result: Value,
 }
 
@@ -239,17 +240,40 @@ fn failed(error: sqlx::Error) -> ApiError {
     ApiError::Unsuccessful(INTERNAL)
 }
 
-fn completed(done: &Done) -> (StatusCode, Json<Value>) {
-    let summary = if done.errors > 0 {
-        format!(": {} error", done.errors)
-    } else {
+/// One line for the admin's toast, so that a run that did nothing says so.
+fn summarize(result: &Value) -> String {
+    let mut parts = Vec::new();
+    let number = |key: &str| result.get(key).filter(|v| v.is_number());
+    if let (Some(sent), Some(total)) = (number("sent"), number("total")) {
+        parts.push(format!("terkirim {sent} dari {total}"));
+    }
+    if let Some(errors) = result
+        .get("errors")
+        .and_then(Value::as_array)
+        .filter(|e| !e.is_empty())
+    {
+        parts.push(format!("{} error", errors.len()));
+    }
+    if let Some(note) = result
+        .get("note")
+        .and_then(Value::as_str)
+        .filter(|n| !n.is_empty())
+    {
+        parts.push(note.to_owned());
+    }
+    if parts.is_empty() {
         String::new()
-    };
+    } else {
+        format!(": {}", parts.join("; "))
+    }
+}
+
+fn completed(done: &Done) -> (StatusCode, Json<Value>) {
     (
         StatusCode::OK,
         Json(json!({
             "success": true,
-            "message": format!("{} completed{summary}", done.label),
+            "message": format!("{} completed{}", done.label, summarize(&done.result)),
             "result": done.result,
         })),
     )

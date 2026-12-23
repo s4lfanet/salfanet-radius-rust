@@ -29,6 +29,7 @@ mod installers;
 mod internal;
 mod invoice_generate;
 mod invoice_jobs;
+mod invoice_reminder;
 mod js_date;
 pub mod live;
 mod login;
