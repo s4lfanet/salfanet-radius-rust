@@ -258,6 +258,17 @@ jobs:
           stop_all
           (cd backend-rust/compat && node set-zone.mjs Asia/Jakarta)
 
+      - name: "writes-radius.mjs: the FreeRADIUS hooks, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wrad" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-radius.mjs) | tee "$RUNNER_TEMP/writes-radius.txt" | tail -90
+          stop_all
+
       - name: "writes-collector-promise.mjs: collector records a promise to pay (database half), two databases"
         run: |
           set -o pipefail
