@@ -65,7 +65,7 @@ const kept = async (database) => {
   url.pathname = `/${database}`;
   const client = new PrismaClient({ datasourceUrl: url.href });
   const q = async (text) => JSON.parse(JSON.stringify(await client.$queryRawUnsafe(text), (_, v) => (typeof v === 'bigint' ? Number(v) : v)));
-  const made = `createdAt >= '${started}' AND id NOT LIKE 'ag\\\\_i%'`;
+  const made = `createdAt >= '${started}' AND id NOT LIKE 'ag\\\\_i%' AND id NOT LIKE 'ub\\\\_%'`; // ub_: fixture bills dated later than now
   const bills = await q(`SELECT userId, amount, baseAmount, addonAmount, CAST(taxRate AS CHAR) AS taxRate, dueDate, status, invoiceType, customerName, customerPhone, customerEmail, customerUsername, sentReminders FROM invoices WHERE ${made} ORDER BY userId, dueDate`);
   const lines = await q(`SELECT i.userId, a.addon_type_id, a.addonName, a.amount FROM invoice_addons a JOIN invoices i ON i.id = a.invoice_id WHERE i.createdAt >= '${started}' ORDER BY i.userId, a.addon_type_id, a.amount`);
   const random = await q(`SELECT id, invoiceNumber, paymentToken, paymentLink FROM invoices WHERE ${made}`);
