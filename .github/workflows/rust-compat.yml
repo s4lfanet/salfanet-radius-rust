@@ -434,6 +434,17 @@ jobs:
           (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-invoice-cancel-diff.mjs) | tee "$RUNNER_TEMP/cron-invoice-cancel.txt" | tail -80
           stop_all
 
+      - name: "cron-invoice-generate-diff.mjs: the daily billing job, two databases, without the router switch"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cgen" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          CRON_SECRET=compat-ci RUST_CRON_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-invoice-generate-diff.mjs) | tee "$RUNNER_TEMP/cron-invoice-generate.txt" | tail -80
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

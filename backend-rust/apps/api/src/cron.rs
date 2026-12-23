@@ -1,6 +1,6 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
-//! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update` and `invoice_auto_cancel` are in Rust so far; every other job of the legacy list is answered with 501, never with
+//! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update`, `invoice_auto_cancel` and `invoice_generate` are in Rust so far; every other job of the legacy list is answered with 501, never with
 //! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true`, as the legacy backend runs
 //! the same jobs; the jobs that cut a customer off also need `RUST_ROUTER_ACCESS_ENABLED=true`, because doing it in the
 //! database alone would leave the router open.
@@ -21,7 +21,7 @@ use sqlx::MySqlPool;
 
 use crate::{
     AppState, admin, auto_isolir, auto_stop, collector_setoran::now_ms, error::ApiError,
-    invoice_jobs,
+    invoice_generate, invoice_jobs,
 };
 
 const INTERNAL: &str = "Internal server error";
@@ -74,6 +74,7 @@ enum Job {
     Stop,
     InvoiceStatus,
     InvoiceAutoCancel,
+    InvoiceGenerate,
 }
 
 impl Job {
@@ -83,6 +84,7 @@ impl Job {
             "auto_stop" => Some(Self::Stop),
             "invoice_status_update" => Some(Self::InvoiceStatus),
             "invoice_auto_cancel" => Some(Self::InvoiceAutoCancel),
+            "invoice_generate" => Some(Self::InvoiceGenerate),
             _ => None,
         }
     }
@@ -92,7 +94,8 @@ impl Job {
         matches!(self, Self::Isolir | Self::Stop)
     }
 
-    async fn run(self, state: &AppState) -> Result<Done, sqlx::Error> {
+    /// `manual`: started by an admin, not by the cron runner.
+    async fn run(self, state: &AppState, manual: bool) -> Result<Done, sqlx::Error> {
         Ok(match self {
             Self::Isolir => {
                 let outcome = auto_isolir::run(state).await?;
@@ -120,6 +123,14 @@ impl Job {
                 errors: 0,
                 result: invoice_jobs::cancel_stale(&state.pool, state.fallback_timezone).await?,
             },
+            Self::InvoiceGenerate => {
+                let outcome = invoice_generate::run(state, manual).await?;
+                Done {
+                    label: "Invoice Generate",
+                    errors: outcome.errors.len(),
+                    result: outcome.json(),
+                }
+            }
         })
     }
 }
@@ -193,7 +204,7 @@ pub async fn run(
 
     // The cron runner holds its own lock and writes its own history row.
     if by_secret {
-        let result = runner.run(&state).await.map_err(failed)?;
+        let result = runner.run(&state, false).await.map_err(failed)?;
         return Ok(completed(&result));
     }
     let Some(owner) = acquire(&state.pool, &job).await.map_err(failed)? else {
@@ -261,7 +272,7 @@ async fn recorded(state: &AppState, job: &str, runner: Job) -> Result<Done, sqlx
     .bind(started)
     .execute(&state.pool)
     .await?;
-    let outcome = runner.run(state).await;
+    let outcome = runner.run(state, true).await;
     let ended = now_ms();
     let (status, result, error) = match &outcome {
         Ok(done) => (

@@ -420,6 +420,76 @@ pub(crate) async fn isolation_notice(
     to_customer(state, user_id, message).await;
 }
 
+/// A bill that has just been raised.
+pub(crate) struct Billed<'a> {
+    pub invoice: &'a str,
+    pub amount: i64,
+    pub plan: Option<String>,
+    pub due: NaiveDateTime,
+}
+
+/// The `invoice-created` template.
+pub(crate) async fn invoice_created(
+    state: &AppState,
+    user_id: &str,
+    bill: Billed<'_>,
+    clock: &CompanyClock,
+) {
+    const LINK: &str = "/(tabs)/invoices";
+    let Some(who) = recipient(state, user_id).await else {
+        return;
+    };
+    let name = if who.name.is_empty() {
+        "Pelanggan"
+    } else {
+        &who.name
+    };
+    let amount = if bill.amount == 0 {
+        String::new()
+    } else {
+        format!("Rp {}", thousands(bill.amount))
+    };
+    let plan = bill.plan.filter(|v| !v.is_empty());
+    let plan_line = plan
+        .as_deref()
+        .map(|p| format!("\n📦 Paket: {p}"))
+        .unwrap_or_default();
+    // The template ends with a line for the company, which this caller leaves empty.
+    let body = format!(
+        "Halo {name},\n\nTagihan baru untuk layanan internet Anda sudah terbit.\n\n🧾 No. Invoice: {}{plan_line}\n💰 Jumlah: {amount}\n📅 Jatuh Tempo: {}\n\nBayar sebelum jatuh tempo agar layanan tidak terganggu.\n",
+        bill.invoice,
+        short_date(clock, bill.due),
+    );
+    let mut data = vec![
+        pair("type", "invoice-created"),
+        pair("invoiceNumber", bill.invoice),
+    ];
+    if bill.amount != 0 {
+        data.push(pair("amount", bill.amount.to_string()));
+    }
+    if let Some(due) = iso(Some(bill.due)).as_str() {
+        data.push(pair("dueDate", due));
+    }
+    if !who.name.is_empty() {
+        data.push(pair("customerName", who.name.clone()));
+    }
+    if let Some(address) = who.address.clone() {
+        data.push(pair("customerAddress", address));
+    }
+    if let Some(plan) = plan {
+        data.push(pair("profileName", plan));
+    }
+    data.push(pair("link", LINK));
+    let message = Message {
+        title: format!("🧾 Tagihan Baru - {}", bill.invoice),
+        body,
+        url: Some(LINK.to_owned()),
+        tag: Some("invoice-created".to_owned()),
+        data,
+    };
+    to_customer(state, user_id, message).await;
+}
+
 /// A bill that has just been paid.
 pub(crate) struct Settled<'a> {
     pub invoice: &'a str,
