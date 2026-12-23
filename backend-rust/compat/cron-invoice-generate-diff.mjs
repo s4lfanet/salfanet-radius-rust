@@ -67,7 +67,7 @@ const kept = async (database) => {
   const q = async (text) => JSON.parse(JSON.stringify(await client.$queryRawUnsafe(text), (_, v) => (typeof v === 'bigint' ? Number(v) : v)));
   const made = `createdAt >= '${started}' AND id NOT LIKE 'ag\\\\_i%'`;
   const bills = await q(`SELECT userId, amount, baseAmount, addonAmount, CAST(taxRate AS CHAR) AS taxRate, dueDate, status, invoiceType, customerName, customerPhone, customerEmail, customerUsername, sentReminders FROM invoices WHERE ${made} ORDER BY userId, dueDate`);
-  const lines = await q(`SELECT i.userId, a.addon_type_id, a.addon_name, a.amount FROM invoice_addons a JOIN invoices i ON i.id = a.invoice_id WHERE i.createdAt >= '${started}' ORDER BY i.userId, a.addon_type_id, a.amount`);
+  const lines = await q(`SELECT i.userId, a.addon_type_id, a.addonName, a.amount FROM invoice_addons a JOIN invoices i ON i.id = a.invoice_id WHERE i.createdAt >= '${started}' ORDER BY i.userId, a.addon_type_id, a.amount`);
   const random = await q(`SELECT id, invoiceNumber, paymentToken, paymentLink FROM invoices WHERE ${made}`);
   const shaped = random.every((r) => /^[A-Za-z0-9_-]{21}$/.test(r.id) && /^INV-\d{8}-[0-9A-F]{6}$/.test(r.invoiceNumber) && /^[0-9a-f]{64}$/.test(r.paymentToken) && r.paymentLink === `${BASE}/pay/${r.paymentToken}`);
   const plain = (rows) => rows.map((r) => JSON.stringify(r).replace(/INV-\d{8}-[0-9A-F]{6}/g, 'INV')).sort();

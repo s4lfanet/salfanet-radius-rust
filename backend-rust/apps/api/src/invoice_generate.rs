@@ -343,7 +343,7 @@ impl Run<'_> {
         }
         for addon in addons {
             sqlx::query(
-                "INSERT INTO invoice_addons (id, invoice_id, addon_type_id, addon_name, amount) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO invoice_addons (id, invoice_id, addon_type_id, addonName, amount) VALUES (?, ?, ?, ?, ?)",
             )
             .bind(row_id()?)
             .bind(&invoice)
