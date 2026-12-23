@@ -1,6 +1,6 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
-//! Only `pppoe_auto_isolir`, `auto_stop` and `invoice_status_update` are in Rust so far; every other job of the legacy list is answered with 501, never with
+//! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update` and `invoice_auto_cancel` are in Rust so far; every other job of the legacy list is answered with 501, never with
 //! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true`, as the legacy backend runs
 //! the same jobs; the jobs that cut a customer off also need `RUST_ROUTER_ACCESS_ENABLED=true`, because doing it in the
 //! database alone would leave the router open.
@@ -19,7 +19,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::MySqlPool;
 
-use crate::{AppState, admin, auto_isolir, auto_stop, collector_setoran::now_ms, error::ApiError};
+use crate::{
+    AppState, admin, auto_isolir, auto_stop, collector_setoran::now_ms, error::ApiError,
+    invoice_jobs,
+};
 
 const INTERNAL: &str = "Internal server error";
 const LOCK_TTL: Duration = Duration::from_secs(30 * 60);
@@ -70,6 +73,7 @@ enum Job {
     Isolir,
     Stop,
     InvoiceStatus,
+    InvoiceAutoCancel,
 }
 
 impl Job {
@@ -78,6 +82,7 @@ impl Job {
             "pppoe_auto_isolir" => Some(Self::Isolir),
             "auto_stop" => Some(Self::Stop),
             "invoice_status_update" => Some(Self::InvoiceStatus),
+            "invoice_auto_cancel" => Some(Self::InvoiceAutoCancel),
             _ => None,
         }
     }
@@ -108,7 +113,12 @@ impl Job {
             Self::InvoiceStatus => Done {
                 label: "Invoice Status Update",
                 errors: 0,
-                result: json!({ "updated": mark_overdue(&state.pool).await? }),
+                result: invoice_jobs::mark_overdue(&state.pool).await?,
+            },
+            Self::InvoiceAutoCancel => Done {
+                label: "Invoice Auto-Cancel",
+                errors: 0,
+                result: invoice_jobs::cancel_stale(&state.pool, state.fallback_timezone).await?,
             },
         })
     }
@@ -216,19 +226,6 @@ fn completed(done: &Done) -> (StatusCode, Json<Value>) {
             "result": done.result,
         })),
     )
-}
-
-/// `runInvoiceStatusUpdate`: an unpaid invoice past its due date becomes overdue.
-async fn mark_overdue(pool: &MySqlPool) -> Result<u64, sqlx::Error> {
-    let now = now_ms();
-    let changed = sqlx::query(
-        "UPDATE invoices SET status = 'OVERDUE', updatedAt = ? WHERE status = 'PENDING' AND dueDate < ?",
-    )
-    .bind(now)
-    .bind(now)
-    .execute(pool)
-    .await?;
-    Ok(changed.rows_affected())
 }
 
 /// A manual run, with its `cron_history` row.
