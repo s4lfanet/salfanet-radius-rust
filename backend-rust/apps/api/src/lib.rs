@@ -41,6 +41,7 @@ mod public;
 mod push;
 mod push_token;
 mod query;
+mod radius;
 pub mod rate_limit;
 mod router_access;
 mod system;
@@ -388,6 +389,22 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/public/promo-banners", get(public::promo_banners))
         .route("/api/public/company", get(public::public_company));
+    // FreeRADIUS's own hooks: this machine only, as in the legacy backend.
+    let hooks = Router::new()
+        .route(
+            "/api/radius/authorize",
+            axum::routing::post(radius::authorize),
+        )
+        .route(
+            "/api/radius/post-auth",
+            axum::routing::post(radius::post_auth),
+        )
+        .route(
+            "/api/radius/accounting",
+            axum::routing::post(radius::accounting),
+        )
+        .route_layer(axum::middleware::from_fn(middleware::local_only));
+    routes = routes.merge(hooks);
     // A scheduled job takes as long as its customers need, so it is added after the request limit.
     routes = routes
         .route_layer(request_limit())
