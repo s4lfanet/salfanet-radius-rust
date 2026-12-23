@@ -154,14 +154,14 @@ pub(crate) async fn run(state: &AppState, manual: bool) -> Result<Outcome, sqlx:
 
     let mut addons: HashMap<String, Vec<Addon>> = HashMap::new();
     for row in sqlx::query(
-        "SELECT c.pppoe_user_id, c.addon_type_id, c.price_override, t.name, t.price
+        "SELECT c.pppoe_user_id, c.addon_type_id, c.priceOverride, t.name, t.price
            FROM customer_addons c JOIN addon_types t ON t.id = c.addon_type_id
           WHERE c.endDate IS NULL AND t.isRecurring = 1 AND t.isActive = 1",
     )
     .fetch_all(pool)
     .await?
     {
-        let amount = match row.try_get::<Option<i32>, _>("price_override")? {
+        let amount = match row.try_get::<Option<i32>, _>("priceOverride")? {
             Some(amount) => amount,
             None => row.try_get::<i32, _>("price")?,
         };

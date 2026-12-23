@@ -49,7 +49,7 @@ await customer('ag_newfree', { sub: 'POSTPAID', created: noon(0) });
 
 const addon = (id, price, recurring, active) => seed(`INSERT INTO addon_types (id, name, price, isRecurring, isActive, createdAt, updatedAt) VALUES ('${id}', 'Addon ${id}', ${price}, ${recurring}, ${active}, '${old}', '${old}')`);
 await addon('ag_t1', 25000, 1, 1); await addon('ag_t2', 10000, 1, 1); await addon('ag_t3', 5000, 0, 1); await addon('ag_t4', 7000, 1, 0);
-const has = (n, type, override, ended) => seed(`INSERT INTO customer_addons (id, pppoe_user_id, addon_type_id, price_override, startDate, endDate, createdAt)
+const has = (n, type, override, ended) => seed(`INSERT INTO customer_addons (id, pppoe_user_id, addon_type_id, priceOverride, startDate, endDate, createdAt)
   VALUES ('ag_c${n}', 'ag_addon', '${type}', ${override}, '${old}', ${ended ? `'${old}'` : 'NULL'}, '${old}')`);
 await has(1, 'ag_t1', 'NULL'); await has(2, 'ag_t2', 8000); await has(3, 'ag_t3', 'NULL'); await has(4, 'ag_t4', 'NULL'); await has(5, 'ag_t1', 1, true);
 
