@@ -2,8 +2,9 @@
 //! period from their balance. Charge, expiry, invoices and ledger go in one transaction; a customer who was isolated
 //! is let back in afterwards.
 //!
-//! Copied as the legacy job does it: **every** unpaid invoice of the customer is marked paid, while only the price of
-//! the package leaves the balance.
+//! Every unpaid monthly, renewal and installation bill is charged at its own amount, plus the package price when none
+//! of them bills the coming period. A balance that does not cover all of it pays nothing. Top-up and package-change
+//! invoices are left alone.
 
 use chrono::{NaiveDateTime, Utc};
 use salfanet_domain::period::CompanyClock;
@@ -18,6 +19,8 @@ use crate::{
     push::{self, notify_admins},
     router_access, whatsapp,
 };
+
+const DAY_MS: i64 = 86_400_000;
 
 pub(crate) struct Outcome {
     renewed: usize,
@@ -63,6 +66,43 @@ fn price(price: i64, discount: i64, ppn_active: bool, rate: f64) -> i64 {
     }
 }
 
+struct Bill {
+    id: String,
+    amount: i64,
+    kind: String,
+    created: NaiveDateTime,
+}
+
+async fn unpaid(pool: &MySqlPool, user_id: &str) -> Result<Vec<Bill>, sqlx::Error> {
+    sqlx::query(
+        "SELECT id, amount, CAST(invoiceType AS CHAR) AS kind, createdAt FROM invoices
+          WHERE userId = ? AND status IN ('PENDING', 'OVERDUE') AND invoiceType IN ('MONTHLY', 'RENEWAL', 'INSTALLATION')",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(Bill {
+            id: row.try_get("id")?,
+            amount: i64::from(row.try_get::<i32, _>("amount")?),
+            kind: text(row, "kind").unwrap_or_default(),
+            created: row.try_get("createdAt")?,
+        })
+    })
+    .collect()
+}
+
+/// `autoRenewalCharge`: the bills, plus the package price when none of them bills the coming period. A customer's
+/// first bill does not: it pays for the period they already have.
+fn total(bills: &[Bill], joined: NaiveDateTime, package: i64) -> i64 {
+    let billed = bills.iter().any(|b| {
+        (b.kind == "MONTHLY" || b.kind == "RENEWAL")
+            && (b.created - joined).num_milliseconds().abs() > DAY_MS
+    });
+    bills.iter().map(|b| b.amount).sum::<i64>() + if billed { 0 } else { package }
+}
+
 /// `None` for a customer without a package.
 fn due(row: &MySqlRow) -> Result<Option<Due>, sqlx::Error> {
     if text(row, "profile").is_none() {
@@ -105,10 +145,12 @@ fn due(row: &MySqlRow) -> Result<Option<Due>, sqlx::Error> {
     }))
 }
 
-/// The charge and everything that must agree with it. `false` when the balance no longer covers it.
+/// The charge and everything that must agree with it. `false` when the balance no longer covers it, or a bill was
+/// paid or cancelled in the meantime.
 async fn charge(
     pool: &MySqlPool,
     who: &Due,
+    bills: &[Bill],
     expires: NaiveDateTime,
     now: NaiveDateTime,
 ) -> Result<bool, sqlx::Error> {
@@ -127,15 +169,20 @@ async fn charge(
     if taken.rows_affected() == 0 {
         return Ok(false);
     }
-    sqlx::query(
-        "UPDATE invoices SET status = 'PAID', paidAt = ?, paymentMethod = 'balance', updatedAt = ?
-          WHERE userId = ? AND status IN ('PENDING', 'OVERDUE')",
-    )
-    .bind(now)
-    .bind(now)
-    .bind(&who.id)
-    .execute(&mut *tx)
-    .await?;
+    for bill in bills {
+        let settled = sqlx::query(
+            "UPDATE invoices SET status = 'PAID', paidAt = ?, paymentMethod = 'balance', updatedAt = ?
+              WHERE id = ? AND status IN ('PENDING', 'OVERDUE')",
+        )
+        .bind(now)
+        .bind(now)
+        .bind(&bill.id)
+        .execute(&mut *tx)
+        .await?;
+        if settled.rows_affected() != 1 {
+            return Ok(false);
+        }
+    }
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM transaction_categories WHERE name = 'Subscription' LIMIT 1",
     )
@@ -306,7 +353,7 @@ pub(crate) async fn run(state: &AppState) -> Result<Outcome, sqlx::Error> {
     let day_clock = CompanyClock::new(state.fallback_timezone);
     let rows = sqlx::query(
         "SELECT u.id, u.username, u.password, u.name, u.phone, u.address, u.customer_id,
-                CAST(u.status AS CHAR) AS status, u.balance, u.discount, u.expiredAt, u.routerId,
+                CAST(u.status AS CHAR) AS status, u.balance, u.discount, u.expiredAt, u.routerId, u.createdAt,
                 p.id AS profile, p.name AS plan, p.groupName, p.price, p.ppnActive,
                 CAST(p.ppnRate AS DOUBLE) AS rate, p.validityValue, CAST(p.validityUnit AS CHAR) AS unit,
                 a.name AS area, n.authMode
@@ -331,9 +378,12 @@ pub(crate) async fn run(state: &AppState) -> Result<Outcome, sqlx::Error> {
     for row in &rows {
         let username = text(row, "username").unwrap_or_default();
         let one: Result<bool, sqlx::Error> = async {
-            let Some(who) = due(row)? else {
+            let Some(mut who) = due(row)? else {
                 return Ok(false);
             };
+            let bills = unpaid(pool, &who.id).await?;
+            // From here on `amount` is everything this renewal takes, not the package price alone.
+            who.amount = total(&bills, row.try_get("createdAt")?, who.amount);
             if who.balance < who.amount {
                 return Ok(false);
             }
@@ -343,7 +393,7 @@ pub(crate) async fn run(state: &AppState) -> Result<Outcome, sqlx::Error> {
             else {
                 return Err(sqlx::Error::Decode("package validity out of range".into()));
             };
-            if !charge(pool, &who, expires, now).await? {
+            if !charge(pool, &who, &bills, expires, now).await? {
                 return Ok(false);
             }
 
@@ -411,5 +461,20 @@ mod tests {
         assert_eq!(price(100_000, 250_000, true, 11.0), 0);
         assert_eq!(price(100_000, 1_000, true, 0.0), 99_000);
         assert_eq!(price(50, 0, true, 1.0), 51);
+    }
+
+    #[test]
+    fn bills_are_charged_and_the_package_only_when_the_period_is_not_billed() {
+        let joined = NaiveDateTime::default();
+        let bill = |amount, kind: &str, days| Bill {
+            id: String::new(),
+            amount,
+            kind: kind.to_owned(),
+            created: joined + chrono::Duration::days(days),
+        };
+        assert_eq!(total(&[], joined, 150), 150);
+        assert_eq!(total(&[bill(175, "RENEWAL", 30)], joined, 150), 175);
+        assert_eq!(total(&[bill(200, "INSTALLATION", 30)], joined, 150), 350);
+        assert_eq!(total(&[bill(100, "MONTHLY", 0)], joined, 150), 250);
     }
 }
