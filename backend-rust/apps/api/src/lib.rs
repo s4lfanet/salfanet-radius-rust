@@ -11,6 +11,7 @@ mod auto_stop;
 mod body;
 pub mod cache;
 mod cleanup;
+mod coa;
 mod collector;
 mod collector_dashboard;
 mod collector_ont;
@@ -122,6 +123,7 @@ fn api_routes() -> Router<Arc<AppState>> {
                 .delete(areas::delete),
         )
         .route("/api/pppoe/profiles", get(admin::pppoe_profiles))
+        .route("/api/radius/coa", get(coa::info).post(coa::act))
         .route("/api/hotspot/profiles", get(admin::hotspot_profiles))
         .route("/api/network/routers", get(admin::routers))
         .route(

@@ -495,6 +495,20 @@ jobs:
           stop_all
 
       # Last: it empties log tables that other scripts seed.
+      - name: "writes-radius-coa.mjs: change of authorisation with a stand-in radclient, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_coa" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          mkdir -p "$RUNNER_TEMP/standin-coa" "$RUNNER_TEMP/radclient-coa"
+          install -m 755 backend-rust/compat/radclient-coa-standin.sh "$RUNNER_TEMP/standin-coa/radclient"
+          export PATH="$RUNNER_TEMP/standin-coa:$PATH" RADCLIENT_LOGS="$RUNNER_TEMP/radclient-coa"
+          RADCLIENT_LOG="$RADCLIENT_LOGS/legacy" start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-radius-coa.mjs) | tee "$RUNNER_TEMP/radius-coa.txt" | tail -60
+          stop_all
+
       - name: "cron-cleanup-diff.mjs: the five cleanup jobs, two databases"
         run: |
           set -o pipefail
