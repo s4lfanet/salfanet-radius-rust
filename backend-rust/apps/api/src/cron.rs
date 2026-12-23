@@ -1,8 +1,9 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
-//! Only `pppoe_auto_isolir` and `auto_stop` are in Rust so far; every other job of the legacy list is answered with 501, never with
-//! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true` and `RUST_ROUTER_ACCESS_ENABLED=true`:
-//! the legacy backend runs the same jobs, and isolating a customer only in the database would leave the router open.
+//! Only `pppoe_auto_isolir`, `auto_stop` and `invoice_status_update` are in Rust so far; every other job of the legacy list is answered with 501, never with
+//! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true`, as the legacy backend runs
+//! the same jobs; the jobs that cut a customer off also need `RUST_ROUTER_ACCESS_ENABLED=true`, because doing it in the
+//! database alone would leave the router open.
 
 use std::{sync::Arc, time::Duration};
 
@@ -68,6 +69,7 @@ fn known(job: &str) -> bool {
 enum Job {
     Isolir,
     Stop,
+    InvoiceStatus,
 }
 
 impl Job {
@@ -75,8 +77,14 @@ impl Job {
         match job {
             "pppoe_auto_isolir" => Some(Self::Isolir),
             "auto_stop" => Some(Self::Stop),
+            "invoice_status_update" => Some(Self::InvoiceStatus),
             _ => None,
         }
+    }
+
+    /// Whether the job changes router accounts.
+    fn needs_router(self) -> bool {
+        matches!(self, Self::Isolir | Self::Stop)
     }
 
     async fn run(self, state: &AppState) -> Result<Done, sqlx::Error> {
@@ -97,6 +105,11 @@ impl Job {
                     result: outcome.json(),
                 }
             }
+            Self::InvoiceStatus => Done {
+                label: "Invoice Status Update",
+                errors: 0,
+                result: json!({ "updated": mark_overdue(&state.pool).await? }),
+            },
         })
     }
 }
@@ -161,7 +174,7 @@ pub async fn run(
             &format!("Job {job} belum ada di backend Rust"),
         ));
     };
-    if !state.cron_enabled || !state.router_access {
+    if !state.cron_enabled || (runner.needs_router() && !state.router_access) {
         return Ok(refused(
             StatusCode::SERVICE_UNAVAILABLE,
             "Cron belum diaktifkan di backend Rust",
@@ -203,6 +216,19 @@ fn completed(done: &Done) -> (StatusCode, Json<Value>) {
             "result": done.result,
         })),
     )
+}
+
+/// `runInvoiceStatusUpdate`: an unpaid invoice past its due date becomes overdue.
+async fn mark_overdue(pool: &MySqlPool) -> Result<u64, sqlx::Error> {
+    let now = now_ms();
+    let changed = sqlx::query(
+        "UPDATE invoices SET status = 'OVERDUE', updatedAt = ? WHERE status = 'PENDING' AND dueDate < ?",
+    )
+    .bind(now)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(changed.rows_affected())
 }
 
 /// A manual run, with its `cron_history` row.
