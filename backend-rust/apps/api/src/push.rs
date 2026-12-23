@@ -579,6 +579,91 @@ pub(crate) async fn invoice_reminder(
     to_customer(state, user_id, message).await;
 }
 
+/// A period that has just been paid from the balance.
+pub(crate) struct Renewal<'a> {
+    pub amount: i64,
+    pub plan: &'a str,
+    pub balance: i64,
+    pub expires: NaiveDateTime,
+    pub company: &'a str,
+    pub company_phone: &'a str,
+}
+
+/// The `auto-renewal-success` template.
+pub(crate) async fn auto_renewal(
+    state: &AppState,
+    user_id: &str,
+    renewal: Renewal<'_>,
+    clock: &CompanyClock,
+) {
+    const LINK: &str = "/(tabs)";
+    let Some(who) = recipient(state, user_id).await else {
+        return;
+    };
+    let username: String = sqlx::query_scalar("SELECT username FROM pppoe_users WHERE id = ?")
+        .bind(user_id)
+        .fetch_optional(&state.pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let name = if who.name.is_empty() {
+        "Pelanggan"
+    } else {
+        &who.name
+    };
+    let amount = if renewal.amount == 0 {
+        String::new()
+    } else {
+        format!("Rp {}", thousands(renewal.amount))
+    };
+    let address = who
+        .address
+        .as_deref()
+        .map(|a| format!("\n📍 Alamat: {a}"))
+        .unwrap_or_default();
+    let footer = if renewal.company_phone.is_empty() {
+        format!("\n{}", renewal.company)
+    } else {
+        format!("\n{} ☎️ {}", renewal.company, renewal.company_phone)
+    };
+    let body = format!(
+        "Halo {name},\n\nPaket {} Anda telah diperpanjang otomatis.\n\n📋 Detail:\n💰 Biaya: {amount}\n💳 Sisa Saldo: Rp {}\n📅 Aktif hingga: {}{address}\n\nTerima kasih telah menggunakan layanan kami!{footer}",
+        renewal.plan,
+        thousands(renewal.balance),
+        short_date(clock, renewal.expires),
+    );
+    let mut data = vec![pair("type", "auto-renewal-success")];
+    if renewal.amount != 0 {
+        data.push(pair("amount", renewal.amount.to_string()));
+    }
+    if let Some(expires) = iso(Some(renewal.expires)).as_str() {
+        data.push(pair("expiredDate", expires));
+    }
+    if !who.name.is_empty() {
+        data.push(pair("customerName", who.name.clone()));
+    }
+    if let Some(address) = who.address.clone() {
+        data.push(pair("customerAddress", address));
+    }
+    if !renewal.plan.is_empty() {
+        data.push(pair("profileName", renewal.plan));
+    }
+    if !username.is_empty() {
+        data.push(pair("username", username));
+    }
+    data.push(pair("newBalance", renewal.balance.to_string()));
+    data.push(pair("link", LINK));
+    let message = Message {
+        title: "🔄 Perpanjangan Otomatis Berhasil".to_owned(),
+        body,
+        url: Some(LINK.to_owned()),
+        tag: Some("auto-renewal-success".to_owned()),
+        data,
+    };
+    to_customer(state, user_id, message).await;
+}
+
 /// A bill that has just been paid.
 pub(crate) struct Settled<'a> {
     pub invoice: &'a str,

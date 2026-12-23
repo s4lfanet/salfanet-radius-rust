@@ -6,6 +6,7 @@ mod admin;
 mod apk;
 mod areas;
 mod auto_isolir;
+mod auto_renewal;
 mod auto_stop;
 mod body;
 pub mod cache;

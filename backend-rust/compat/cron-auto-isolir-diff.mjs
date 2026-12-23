@@ -161,6 +161,6 @@ check('cron_history, radacct, cron_lock', legacy, rust);
 if (legacy.history.length !== 1) weak(`legacy wrote ${legacy.history.length} history rows for one manual run`);
 
 // Rust alone: a job it does not have is refused, never reported as done. (The legacy side would run it.)
-const other = await fetch(`${bases.rust}/api/cron`, { method: 'POST', headers: { ...secret, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'auto_renewal' }) });
+const other = await fetch(`${bases.rust}/api/cron`, { method: 'POST', headers: { ...secret, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'disconnect_sessions' }) });
 if (other.status !== 501) weak(`rust answered ${other.status} for a job it does not have`);
 await finish();

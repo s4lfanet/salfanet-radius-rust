@@ -456,6 +456,21 @@ jobs:
           (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-invoice-reminder-diff.mjs) | tee "$RUNNER_TEMP/cron-invoice-reminder.txt" | tail -80
           stop_all
 
+      - name: "cron-auto-renewal-diff.mjs: the auto-renewal job with stand-in routers, radclient and gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_caren" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          mkdir -p "$RUNNER_TEMP/standin" "$RUNNER_TEMP/radclient-renew"
+          install -m 755 backend-rust/compat/radclient-standin.sh "$RUNNER_TEMP/standin/radclient"
+          export PATH="$RUNNER_TEMP/standin:$PATH" RADCLIENT_LOGS="$RUNNER_TEMP/radclient-renew"
+          RADCLIENT_LOG="$RADCLIENT_LOGS/legacy" start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" CRON_SECRET=compat-ci RUST_CRON_ENABLED=true RUST_ROUTER_ACCESS_ENABLED=true \
+            RUST_WHATSAPP_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-auto-renewal-diff.mjs) | tee "$RUNNER_TEMP/cron-auto-renewal.txt" | tail -80
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |

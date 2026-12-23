@@ -91,8 +91,20 @@ fn after_validity(
     unit: &str,
     value: i64,
 ) -> Option<NaiveDateTime> {
+    after_validity_in(clock, clock, from, unit, value)
+}
+
+/// The same, with the calendar day read by one clock and the end of the day set by another, as the legacy code does
+/// when `NEXT_PUBLIC_TIMEZONE` and the company's zone differ.
+pub(crate) fn after_validity_in(
+    days: &CompanyClock,
+    clock: &CompanyClock,
+    from: NaiveDateTime,
+    unit: &str,
+    value: i64,
+) -> Option<NaiveDateTime> {
     if unit == "MONTHS" {
-        let day = local_day(clock, from);
+        let day = local_day(days, from);
         let index = i64::from(day.month0()) + value;
         let year = day
             .year()
