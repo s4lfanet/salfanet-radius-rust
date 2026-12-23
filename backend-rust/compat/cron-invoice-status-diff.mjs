@@ -2,7 +2,7 @@
 // responses, the invoices left behind and the history of the manual run.
 import { readFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
-import { check, compareTables, finish, scenario, seed, weak } from './write-diff.mjs';
+import { bases, check, compareTables, finish, scenario, seed, weak } from './write-diff.mjs';
 
 const fixtures = JSON.parse(readFileSync(process.env.COMPAT_FIXTURES, 'utf8'));
 const sql = (ms) => new Date(ms).toISOString().replace('T', ' ').slice(0, 23);
@@ -41,4 +41,39 @@ check('cron_history, tagihan, cron_lock', legacy, rust);
 const overdue = legacy.invoices.filter((i) => i.status === 'OVERDUE').map((i) => i.invoiceNumber).join(',');
 if (overdue !== 'AV-1,AV-2,AV-6,AV-8') weak(`legacy marked ${overdue}`);
 if (legacy.history.length !== 1) weak(`legacy wrote ${legacy.history.length} history rows for one manual run`);
+
+// Rust alone: a job outlives both a caller that gives up and the 30 s limit of ordinary requests. The legacy side has
+// neither limit. A held row lock makes the job slow.
+const rustUrl = new URL(process.env.DATABASE_URL);
+rustUrl.pathname = `/${fixtures.rustDatabase}`;
+const db = new PrismaClient({ datasourceUrl: rustUrl.href });
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const held = async (ms, work) => {
+  let running;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRawUnsafe('SELECT id FROM invoices FOR UPDATE');
+    running = work();
+    await sleep(ms);
+  }, { timeout: ms + 10_000 });
+  return running;
+};
+const insert = (id) => db.$executeRawUnsafe(`INSERT INTO invoices (id, invoiceNumber, amount, status, dueDate, createdAt, updatedAt, invoiceType, addonAmount)
+  VALUES ('${id}', '${id}', 1, 'PENDING', '${sql(Date.now() - HOUR)}', '${old}', '${old}', 'MONTHLY', 0)`);
+const statusOf = async (id) => (await db.$queryRawUnsafe(`SELECT status FROM invoices WHERE id = '${id}'`))[0].status;
+const call = (signal) => fetch(`${bases.rust}/api/cron`, {
+  method: 'POST', signal, headers: { ...secret, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'invoice_status_update' }),
+}).then((r) => r.status, (e) => e.name);
+
+await insert('av_gone');
+const gone = await held(5_000, () => call(AbortSignal.timeout(1_000)));
+await sleep(3_000);
+if (gone !== 'TimeoutError') weak(`the caller did not give up: ${gone}`);
+check('job selesai walau pemanggil berhenti menunggu', 'OVERDUE', await statusOf('av_gone'));
+
+await insert('av_slow');
+const begun = Date.now();
+const slow = await held(35_000, () => call());
+check('job lebih dari 30 detik tetap dijawab 200', { status: 200, invoice: 'OVERDUE' }, { status: slow, invoice: await statusOf('av_slow') });
+if (Date.now() - begun < 30_000) weak('the slow run did not last 30 s');
+await db.$disconnect();
 await finish();

@@ -125,7 +125,6 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(admin::installers).post(installers::create),
         )
         .route("/api/invoices", get(admin::invoices))
-        .route("/api/cron", axum::routing::post(cron::run))
         .route("/api/pppoe/users", get(admin::customers))
         .route(
             "/api/pppoe/users/online-status",
@@ -386,6 +385,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/public/promo-banners", get(public::promo_banners))
         .route("/api/public/company", get(public::public_company));
+    // A scheduled job takes as long as its customers need, so it is added after the request limit.
+    routes = routes
+        .route_layer(request_limit())
+        .route("/api/cron", axum::routing::post(cron::run));
     for (name, value) in API_HEADERS {
         routes = routes.route_layer(SetResponseHeaderLayer::overriding(
             name,
@@ -393,6 +396,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         ));
     }
     routes
+}
+
+fn request_limit() -> TimeoutLayer {
+    TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, REQUEST_TIMEOUT)
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -408,7 +415,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/internal/auth/collector", get(internal::collector))
         .route("/internal/auth/agent", get(internal::agent))
         .route("/internal/auth/customer", get(internal::customer))
-        .route_layer(axum::middleware::from_fn(middleware::local_only));
+        .route_layer(axum::middleware::from_fn(middleware::local_only))
+        .route_layer(request_limit());
 
     internal
         .merge(api_routes())
@@ -420,10 +428,6 @@ pub fn router(state: Arc<AppState>) -> Router {
                 .layer(TraceLayer::new_for_http().make_span_with(middleware::request_span))
                 .layer(PropagateRequestIdLayer::x_request_id())
                 .layer(CatchPanicLayer::new())
-                .layer(TimeoutLayer::with_status_code(
-                    StatusCode::REQUEST_TIMEOUT,
-                    REQUEST_TIMEOUT,
-                ))
                 .layer(RequestBodyLimitLayer::new(BODY_LIMIT)),
         )
         .with_state(state)
