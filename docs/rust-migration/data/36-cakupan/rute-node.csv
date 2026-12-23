@@ -466,7 +466,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pwa/icon,GET,156,frontend,,belum,backend/src/app/api/pwa/icon/route.ts
 /api/radius/accounting,POST,56,,POST,lengkap,backend/src/app/api/radius/accounting/route.ts
 /api/radius/authorize,POST,244,,POST,lengkap,backend/src/app/api/radius/authorize/route.ts
-/api/radius/coa,GET|POST,368,,,belum,backend/src/app/api/radius/coa/route.ts
+/api/radius/coa,GET|POST,368,,GET|POST,lengkap,backend/src/app/api/radius/coa/route.ts
 /api/radius/post-auth,POST,191,,POST,lengkap,backend/src/app/api/radius/post-auth/route.ts
 /api/registrations,POST,122,frontend,,belum,backend/src/app/api/registrations/route.ts
 /api/sessions,GET,741,admin_app|frontend,,belum,backend/src/app/api/sessions/route.ts
