@@ -246,6 +246,18 @@ jobs:
           (cd backend-rust/compat && node writes-collector-pay.mjs) | tee "$RUNNER_TEMP/writes-collector-pay.txt" | tail -120
           stop_all
 
+      - name: "writes-collector-pay-zone.mjs: the same with the company in WIT and the server in Jakarta"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && node set-zone.mjs Asia/Jayapura && COMPAT_RUST_DATABASE="$(fx database)_wpayz" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-collector-pay-zone.mjs) | tee "$RUNNER_TEMP/writes-collector-pay-zone.txt" | tail -60
+          stop_all
+          (cd backend-rust/compat && node set-zone.mjs Asia/Jakarta)
+
       - name: "writes-collector-promise.mjs: collector records a promise to pay (database half), two databases"
         run: |
           set -o pipefail

@@ -13,7 +13,7 @@ use sqlx::{MySqlPool, Row, mysql::MySqlRow};
 
 use crate::{
     AppState,
-    collector_pay::{after_validity_in, text},
+    collector_pay::{after_validity, text},
     collector_setoran::now_ms,
     collector_users::{long_date, render, thousands},
     push::{self, notify_admins},
@@ -389,7 +389,7 @@ pub(crate) async fn run(state: &AppState) -> Result<Outcome, sqlx::Error> {
             }
             let from = who.expired_at.filter(|e| *e > now).unwrap_or(now);
             let Some(expires) =
-                after_validity_in(&day_clock, &company_clock, from, &who.unit, who.value)
+                after_validity(&day_clock, &company_clock, from, &who.unit, who.value)
             else {
                 return Err(sqlx::Error::Decode("package validity out of range".into()));
             };
