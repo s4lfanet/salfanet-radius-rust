@@ -426,7 +426,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/users/:id/extend,POST,345,frontend,,belum,backend/src/app/api/pppoe/users/[id]/extend/route.ts
 /api/pppoe/users/:id/mark-paid,POST,370,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/[id]/mark-paid/route.ts
 /api/pppoe/users/:id/promise,DELETE|GET|POST,336,frontend,,belum,backend/src/app/api/pppoe/users/[id]/promise/route.ts
-/api/pppoe/users/:id/sync-radius,POST,81,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/[id]/sync-radius/route.ts
+/api/pppoe/users/:id/sync-radius,POST,81,admin_app|frontend,POST,lengkap,backend/src/app/api/pppoe/users/[id]/sync-radius/route.ts
 /api/pppoe/users/bulk,GET|POST,756,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/bulk/route.ts
 /api/pppoe/users/bulk-migrate-radius,POST,299,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/bulk-migrate-radius/route.ts
 /api/pppoe/users/bulk-status,PUT,234,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/bulk-status/route.ts

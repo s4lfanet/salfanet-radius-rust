@@ -509,6 +509,17 @@ jobs:
           (cd backend-rust/compat && node writes-radius-coa.mjs) | tee "$RUNNER_TEMP/radius-coa.txt" | tail -60
           stop_all
 
+      - name: "writes-pppoe-sync.mjs: one customer written to the RADIUS tables again, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_psync" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-pppoe-sync.mjs) | tee "$RUNNER_TEMP/pppoe-sync.txt" | tail -40
+          stop_all
+
       - name: "cron-cleanup-diff.mjs: the five cleanup jobs, two databases"
         run: |
           set -o pipefail
