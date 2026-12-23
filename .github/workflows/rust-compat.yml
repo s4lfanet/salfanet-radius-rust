@@ -483,6 +483,18 @@ jobs:
           (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-auto-renewal-diff.mjs) | tee "$RUNNER_TEMP/cron-auto-renewal.txt" | tail -80
           stop_all
 
+      # Last: it empties log tables that other scripts seed.
+      - name: "cron-cleanup-diff.mjs: the five cleanup jobs, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cclean" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          CRON_SECRET=compat-ci RUST_CRON_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node cron-cleanup-diff.mjs) | tee "$RUNNER_TEMP/cron-cleanup.txt" | tail -60
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
