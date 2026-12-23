@@ -85,18 +85,9 @@ fn local_day(clock: &CompanyClock, at: NaiveDateTime) -> NaiveDate {
 }
 
 /// `afterValidity`: a package's validity counted from `from`. Months keep the day, clamped to the month's length.
-fn after_validity(
-    clock: &CompanyClock,
-    from: NaiveDateTime,
-    unit: &str,
-    value: i64,
-) -> Option<NaiveDateTime> {
-    after_validity_in(clock, clock, from, unit, value)
-}
-
-/// The same, with the calendar day read by one clock and the end of the day set by another, as the legacy code does
-/// when `NEXT_PUBLIC_TIMEZONE` and the company's zone differ.
-pub(crate) fn after_validity_in(
+/// The calendar day is read by `days` (`NEXT_PUBLIC_TIMEZONE`) and the day ends by `clock` (the company's zone), as
+/// the legacy code does; the two differ for a company in WITA or WIT on a server set to Jakarta.
+pub(crate) fn after_validity(
     days: &CompanyClock,
     clock: &CompanyClock,
     from: NaiveDateTime,
@@ -136,14 +127,15 @@ fn postpaid_due_date(
 /// `isolirDateAfterPayment` for a POSTPAID customer on DUE_DATE: the next billing day, counted from the invoice's
 /// due date when it is paid early.
 fn isolir_date_after_payment(
+    days: &CompanyClock,
     clock: &CompanyClock,
     billing_day: Option<i64>,
     invoice_due: Option<NaiveDateTime>,
     now: NaiveDateTime,
 ) -> Option<NaiveDateTime> {
-    let from = local_day(clock, invoice_due.filter(|d| *d > now).unwrap_or(now));
+    let from = local_day(days, invoice_due.filter(|d| *d > now).unwrap_or(now));
     let this_month = postpaid_due_date(clock, from.year(), from.month(), billing_day)?;
-    if local_day(clock, this_month).day() > from.day() {
+    if local_day(days, this_month).day() > from.day() {
         return Some(this_month);
     }
     if from.month() == 12 {
@@ -155,6 +147,7 @@ fn isolir_date_after_payment(
 
 /// `expiryAfterPayment`: the date a payment gives, when it is not a first-period invoice.
 fn expiry_after_payment(
+    days: &CompanyClock,
     clock: &CompanyClock,
     customer: &Customer,
     plan: &Plan,
@@ -163,14 +156,14 @@ fn expiry_after_payment(
 ) -> Option<NaiveDateTime> {
     if customer.subscription == "POSTPAID" {
         if customer.isolir_mode == "PAYMENT_DATE" {
-            return after_validity(clock, now, &plan.unit, plan.value);
+            return after_validity(days, clock, now, &plan.unit, plan.value);
         }
         if customer.isolir_mode == "DUE_DATE" {
-            return isolir_date_after_payment(clock, customer.billing_day, invoice_due, now);
+            return isolir_date_after_payment(days, clock, customer.billing_day, invoice_due, now);
         }
     }
     let from = customer.expired_at.filter(|e| *e > now).unwrap_or(now);
-    after_validity(clock, from, &plan.unit, plan.value)
+    after_validity(days, clock, from, &plan.unit, plan.value)
 }
 
 /// `isFirstPeriodInvoice`: the customer's first bill, raised with the account, which must keep the expiry they were
@@ -380,8 +373,9 @@ pub async fn mark_paid(
         {
             customer.expired_at
         } else {
+            let days = CompanyClock::new(state.fallback_timezone);
             Some(
-                expiry_after_payment(&clock, &customer, plan, invoice_due, now)
+                expiry_after_payment(&days, &clock, &customer, plan, invoice_due, now)
                     .ok_or(ApiError::Failed(INTERNAL))?,
             )
         };
@@ -731,28 +725,43 @@ mod tests {
     #[test]
     fn months_keep_the_day_and_clamp() {
         // 31 January + 1 month is the end of 28 February in Jakarta: 16:59:59.999 UTC.
-        let got = after_validity(&clock(), at("2026-01-31 03:00:00"), "MONTHS", 1).unwrap();
+        let got =
+            after_validity(&clock(), &clock(), at("2026-01-31 03:00:00"), "MONTHS", 1).unwrap();
         assert_eq!(got, at("2026-02-28 16:59:59.999"));
-        let got = after_validity(&clock(), at("2026-11-15 03:00:00"), "MONTHS", 3).unwrap();
+        let got =
+            after_validity(&clock(), &clock(), at("2026-11-15 03:00:00"), "MONTHS", 3).unwrap();
         assert_eq!(got, at("2027-02-15 16:59:59.999"));
         // 17:30 UTC is already the next day in Jakarta.
-        let got = after_validity(&clock(), at("2026-01-30 17:30:00"), "MONTHS", 1).unwrap();
+        let got =
+            after_validity(&clock(), &clock(), at("2026-01-30 17:30:00"), "MONTHS", 1).unwrap();
         assert_eq!(got, at("2026-02-28 16:59:59.999"));
+    }
+
+    #[test]
+    fn the_day_is_read_in_one_zone_and_ended_in_the_other() {
+        let company = CompanyClock::new(chrono_tz::Asia::Jayapura);
+        // 16:00 UTC on 10 January is the 11th in Jayapura but still the 10th in Jakarta.
+        let from = at("2026-01-10 16:00:00");
+        let got = after_validity(&clock(), &company, from, "MONTHS", 1).unwrap();
+        assert_eq!(got, at("2026-02-10 14:59:59.999"));
+        let got =
+            isolir_date_after_payment(&clock(), &company, Some(11), Some(from), from).unwrap();
+        assert_eq!(got, at("2026-01-11 14:59:59.999"));
     }
 
     #[test]
     fn short_validities_add_time() {
         let from = at("2026-01-01 00:00:00");
         assert_eq!(
-            after_validity(&clock(), from, "DAYS", 2).unwrap(),
+            after_validity(&clock(), &clock(), from, "DAYS", 2).unwrap(),
             at("2026-01-03 00:00:00")
         );
         assert_eq!(
-            after_validity(&clock(), from, "HOURS", 5).unwrap(),
+            after_validity(&clock(), &clock(), from, "HOURS", 5).unwrap(),
             at("2026-01-01 05:00:00")
         );
         assert_eq!(
-            after_validity(&clock(), from, "MINUTES", 90).unwrap(),
+            after_validity(&clock(), &clock(), from, "MINUTES", 90).unwrap(),
             at("2026-01-01 01:30:00")
         );
     }
@@ -762,18 +771,24 @@ mod tests {
         let now = at("2026-11-01 03:00:00");
         // Paying the 5 November bill on 1 November: counted from its due date, so 5 December, not 5 November.
         let due = Some(at("2026-11-05 16:59:59.999"));
-        let got = isolir_date_after_payment(&clock(), Some(5), due, now).unwrap();
+        let got = isolir_date_after_payment(&clock(), &clock(), Some(5), due, now).unwrap();
         assert_eq!(got, at("2026-12-05 16:59:59.999"));
         let late = Some(at("2026-10-05 16:59:59.999"));
-        let got = isolir_date_after_payment(&clock(), Some(5), late, now).unwrap();
+        let got = isolir_date_after_payment(&clock(), &clock(), Some(5), late, now).unwrap();
         assert_eq!(got, at("2026-11-05 16:59:59.999"));
         // After the billing day it is next month, and December rolls into January.
         let after = at("2026-12-20 03:00:00");
-        let got = isolir_date_after_payment(&clock(), Some(5), None, after).unwrap();
+        let got = isolir_date_after_payment(&clock(), &clock(), Some(5), None, after).unwrap();
         assert_eq!(got, at("2027-01-05 16:59:59.999"));
         // A billing day past the month's end is clamped.
-        let got =
-            isolir_date_after_payment(&clock(), Some(31), None, at("2026-02-10 03:00:00")).unwrap();
+        let got = isolir_date_after_payment(
+            &clock(),
+            &clock(),
+            Some(31),
+            None,
+            at("2026-02-10 03:00:00"),
+        )
+        .unwrap();
         assert_eq!(got, at("2026-02-28 16:59:59.999"));
         assert_eq!(
             postpaid_due_date(&clock(), 2026, 4, None).unwrap(),
