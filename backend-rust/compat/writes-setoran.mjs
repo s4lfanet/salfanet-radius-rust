@@ -71,7 +71,7 @@ await scenario('setoran/confirm: konfirmasi dan batal', [
   confirm({ invoiceIds: ['ws_6'], confirm: false }, 'super', { note: 'batal lagi: tetap sukses' }),
   confirm({ invoiceIds: ['ws_1', 'ws_1', 'ws_2'], confirm: false }, 'super', { note: 'id ganda' }),
 ]);
-await compareTables(['invoices', 'collector_settlement_confirmations', 'collector_notifications']);
+await compareTables(['invoices', 'collector_settlement_confirmations', 'collector_notifications'], { unordered: ['collector_notifications'] }); // one per collector, written in any order
 await checkRowTimes('collector_notifications');
 
 await scenario('setoran/confirm-settlement: hari', [
@@ -93,7 +93,7 @@ await scenario('setoran/confirm-settlement: hari', [
   { method: 'DELETE', path: `/api/collector/confirm-settlement?collectorId=wc_a&date=${d2}`, actor: 'super', note: 'batal lagi' },
   { method: 'DELETE', path: `/api/collector/confirm-settlement?collectorId=wc_b&date=${d2}`, actor: 'super', note: 'catatan hari seed' },
 ]);
-await compareTables(['invoices', 'collector_settlement_confirmations', 'collector_notifications']);
+await compareTables(['invoices', 'collector_settlement_confirmations', 'collector_notifications'], { unordered: ['collector_notifications'] }); // one per collector, written in any order
 await checkRowTimes('collector_settlement_confirmations');
 
 await scenario('setoran/unassigned: catat ke kolektor', [
@@ -112,6 +112,6 @@ await scenario('setoran/unassigned: catat ke kolektor', [
   assign({ invoiceId: 'ws_10', collectorId: 'wc_b' }, 'super', { note: 'kedua kali: 409' }),
   assign({ invoiceId: 'ws_11', collectorId: 'wc_b' }, 'finance', { note: 'finance bisa; metode transfer jadi cash' }),
 ]);
-await compareTables(['invoices', 'collector_settlement_confirmations', 'collector_notifications']);
+await compareTables(['invoices', 'collector_settlement_confirmations', 'collector_notifications'], { unordered: ['collector_notifications'] }); // one per collector, written in any order
 await checkRowTimes('collector_notifications');
 await finish();
