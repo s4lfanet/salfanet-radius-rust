@@ -202,6 +202,22 @@ pub async fn run(
         ));
     }
 
+    // In its own task: a caller that gives up (the cron runner's own limit, a closed tab, a proxy) drops the
+    // request, and that must not stop the job halfway through its customers.
+    tokio::spawn(execute(state, job, runner, by_secret))
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "cron job task failed");
+            ApiError::Unsuccessful(INTERNAL)
+        })?
+}
+
+async fn execute(
+    state: Arc<AppState>,
+    job: String,
+    runner: Job,
+    by_secret: bool,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     // The cron runner holds its own lock and writes its own history row.
     if by_secret {
         let result = runner.run(&state, false).await.map_err(failed)?;
