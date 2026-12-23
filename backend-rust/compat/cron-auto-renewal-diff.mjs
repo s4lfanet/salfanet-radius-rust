@@ -15,6 +15,8 @@ const DAY = 86_400_000;
 const sql = (ms) => new Date(ms).toISOString().replace('T', ' ').slice(0, 23);
 const started = sql(Date.now() - 1000);
 const old = sql(Date.now() - 200 * DAY);
+// A bill made on the day its customer signed up counts as their first bill.
+const raised = sql(Date.now() - 10 * DAY);
 
 // ── Stand-ins ──
 const heard = { legacy: [], rust: [] };
@@ -83,8 +85,8 @@ const at = (days) => sql(Math.floor(Date.now() / 1000) * 1000 + days * DAY);
 const customer = (id, o = {}) => seed(`INSERT INTO pppoe_users (id, username, password, name, phone, address, customer_id, status, profileId, areaId, routerId, subscriptionType, autoRenewal, balance, discount, expiredAt, createdAt, updatedAt)
   VALUES ('${id}', 'u-${id}', '${credential(id)}', '${o.name ?? `Pelanggan ${id}`}', '${o.phone ?? '081234567'}', ${o.address ? `'${o.address}'` : 'NULL'}, ${o.cid ? `'${o.cid}'` : 'NULL'}, '${o.status ?? 'active'}', ${o.plan === null ? 'NULL' : `'${o.plan ?? 'ar_month'}'`}, 'ar_area',
   ${o.router ? `'${o.router}'` : 'NULL'}, '${o.sub ?? 'PREPAID'}', ${o.auto ?? 1}, ${o.balance ?? 500000}, ${o.discount ?? 0}, '${o.expires ?? at(2)}', '${old}', '${old}')`);
-const invoice = (id, user, status, amount) => seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, dueDate, createdAt, updatedAt, invoiceType, addonAmount)
-  VALUES ('${id}', '${id}', '${user}', ${amount}, '${status}', '${at(1)}', '${old}', '${old}', 'MONTHLY', 0)`);
+const invoice = (id, user, status, amount, type = 'MONTHLY', created = raised) => seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, dueDate, createdAt, updatedAt, invoiceType, addonAmount)
+  VALUES ('${id}', '${id}', '${user}', ${amount}, '${status}', '${at(1)}', '${created}', '${old}', '${type}', 0)`);
 const radius = async (user, nasId) => {
   const id = nasId ? `'${nasId}'` : 'NULL';
   await seed(`INSERT INTO radcheck (username, attribute, op, value, nas_identifier) VALUES ('u-${user}', 'Cleartext-Password', ':=', 'lama', ${id})`);
@@ -98,8 +100,13 @@ await customer('ar_tax', { plan: 'ar_tax', balance: 111056 });
 await customer('ar_taxshort', { plan: 'ar_tax', balance: 111055 });
 await customer('ar_disc', { discount: 999999, balance: 0 });
 await customer('ar_days', { plan: 'ar_days', phone: '' });
-await customer('ar_bills'); await invoice('ar_i1', 'ar_bills', 'PENDING', 150000); await invoice('ar_i2', 'ar_bills', 'OVERDUE', 175000);
+await customer('ar_bills'); await invoice('ar_i1', 'ar_bills', 'PENDING', 150000); await invoice('ar_i2', 'ar_bills', 'OVERDUE', 175000, 'RENEWAL');
 await invoice('ar_i3', 'ar_bills', 'CANCELLED', 1);
+// Only their own payment paths may settle these two.
+await invoice('ar_i4', 'ar_bills', 'PENDING', 50000, 'TOPUP'); await invoice('ar_i5', 'ar_bills', 'PENDING', 60000, 'ADDON');
+await customer('ar_billshort', { balance: 200000 }); await invoice('ar_i6', 'ar_billshort', 'PENDING', 150000); await invoice('ar_i7', 'ar_billshort', 'OVERDUE', 175000);
+await customer('ar_fee'); await invoice('ar_i8', 'ar_fee', 'PENDING', 200000, 'INSTALLATION');
+await customer('ar_first'); await invoice('ar_i9', 'ar_first', 'PENDING', 100000, 'MONTHLY', old);
 await customer('ar_late', { expires: at(-40), status: 'isolated', router: 'ar_local' }); await radius('ar_late', 'ar_local'); await radius('ar_late', 'ar_rad');
 await customer('ar_radius', { expires: at(-1), status: 'isolated', router: 'ar_rad' }); await radius('ar_radius', 'ar_rad');
 await customer('ar_nort', { expires: at(-1), status: 'isolated', name: '' }); await radius('ar_nort', null); await radius('ar_nort', 'ar_rad');
@@ -116,7 +123,7 @@ const post = (note, expect, extra = {}) => ({ method: 'POST', path: '/api/cron',
 const radclient = (side) => {
   try { return readFileSync(`${process.env.RADCLIENT_LOGS}/${side}`, 'utf8').split('--end--\n').filter(Boolean).sort(); } catch { return []; }
 };
-await scenario('perpanjangan otomatis', [post('dari cron runner', { status: 200, success: true, 'result.total': 12, 'result.renewed': 9, 'result.skipped': 3 }, { headers: secret })]);
+await scenario('perpanjangan otomatis', [post('dari cron runner', { status: 200, success: true, 'result.total': 15, 'result.renewed': 11, 'result.skipped': 4 }, { headers: secret })]);
 await scenario('perpanjangan otomatis: tidak menagih dua kali', [post('jalan kedua', { status: 200, 'result.renewed': 0 }, { headers: secret })]);
 await customer('ar_manual', { phone: '' });
 await scenario('perpanjangan otomatis: manual oleh super admin', [post('tombol di panel', { status: 200, success: true, 'result.renewed': 1 }, { actor: 'super' })]);
@@ -151,6 +158,8 @@ const kept = async (database) => {
 };
 const [legacy, rust] = [await kept(fixtures.database), await kept(fixtures.rustDatabase)];
 for (const key of Object.keys(legacy)) check(key, legacy[key], rust[key]);
-if (legacy.ledger.length !== 10) weak(`legacy wrote ${legacy.ledger.length} ledger rows, expected 10`);
+if (legacy.ledger.length !== 12) weak(`legacy wrote ${legacy.ledger.length} ledger rows, expected 12`);
+const taken = legacy.users.find((u) => u.id === 'ar_bills');
+if (taken?.balance !== 175000) weak(`legacy left ${taken?.balance} for two open bills, expected 175000`);
 if (!legacy.notices.length) weak('legacy stored no customer notice');
 await finish();

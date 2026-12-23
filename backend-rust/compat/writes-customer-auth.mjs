@@ -186,7 +186,7 @@ for (const [path, body] of [['auth/login', { phone: '62111' }], ['login', { iden
   await scenario('batas percobaan', Array.from({ length: 11 }, (_, i) => post(path, body, `ke-${i + 1}`, st(i < 10 ? (path === 'auth/verify-otp' ? 400 : 404) : 429), { headers })));
 }
 
-// The deliberate difference, with the OTP off: fillers in the phone column are not phone numbers.
+// With the OTP off, fillers in the phone column are not phone numbers: both backends refuse them (Node since #301).
 await customer('ca_kosong', '');
 const FILLERS = [['auth/login', { identifier: 'abc' }, 'ca_kosong'], ['login', { identifier: 'abc' }, 'ca_kosong'], ['auth/bypass-login', { phone: 'abc' }, 'ca_kosong'], ['auth/login', { identifier: '   ' }, 'ca_kosong'], ['auth/login', { identifier: '0' }, 'ca_nol'], ['auth/bypass-login', { phone: '-' }, 'ca_strip']];
 for (const [path, body, owner] of FILLERS) {
@@ -196,8 +196,8 @@ for (const [path, body, owner] of FILLERS) {
     return [response.status, (await response.json()).user?.id];
   };
   const [legacy, rust] = [await send(bases.legacy), await send(bases.rust)];
-  if (legacy[0] !== 200 || legacy[1] !== owner) weak(`${path} ${JSON.stringify(body)}: legacy answered ${legacy}, expected to open ${owner}`);
-  check(`beda sengaja, ${path} ${JSON.stringify(body)}: Node membuka ${owner} (${legacy[0]}), Rust menolak`, [404, undefined], rust);
+  if (legacy[0] !== 404) weak(`${path} ${JSON.stringify(body)}: legacy answered ${legacy}, expected a refusal`);
+  check(`${path} ${JSON.stringify(body)}: ${owner} tidak terbuka`, legacy, rust);
 }
 gate.closeAllConnections();
 gate.close();
