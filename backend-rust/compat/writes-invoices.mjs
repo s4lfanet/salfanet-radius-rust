@@ -86,19 +86,19 @@ await customer('iv_payd', { type: 'POSTPAID', mode: 'PAYMENT_DATE', day: 10, exp
 await customer('iv_new', { expires: Date.now() + 25 * DAY, created: ago(2), area: 'iv_area', address: 'Jl. Baru', cid: 'IV009' });
 await customer('iv_mute', { expires: Date.now() + 25 * DAY, phone: '', name: '' });
 for (const user of ['iv_run', 'iv_iso', 'iv_blk', 'iv_chg', 'iv_post', 'iv_payd', 'iv_mute']) await history(user);
-await invoice('i_run', 'iv_run', { tax: 11 });
-await invoice('i_iso', 'iv_iso', { due: ago(20) });
-await invoice('i_blk', 'iv_blk');
-await invoice('i_chg', 'iv_chg', { fees: '{"items":[{"name":"x"},{"metadata":{"type":"package_change","oldPackageName":"A","newPackageName":"B","newPackageId":"iv_d"}}]}' });
-await invoice('i_post', 'iv_post', { due: ago(-12) });
-await invoice('i_payd', 'iv_payd');
-await invoice('i_new', 'iv_new', { created: ago(2) });
-await invoice('i_mute', 'iv_mute', { name: null });
-await invoice('i_none', null, { name: 'Tanpa Akun' });
-await invoice('i_coll', 'iv_run', { due: ago(-40) });
-await invoice('i_other', 'iv_run', { due: ago(-70) });
+await invoice('ivi_run', 'iv_run', { tax: 11 });
+await invoice('ivi_iso', 'iv_iso', { due: ago(20) });
+await invoice('ivi_blk', 'iv_blk');
+await invoice('ivi_chg', 'iv_chg', { fees: '{"items":[{"name":"x"},{"metadata":{"type":"package_change","oldPackageName":"A","newPackageName":"B","newPackageId":"iv_d"}}]}' });
+await invoice('ivi_post', 'iv_post', { due: ago(-12) });
+await invoice('ivi_payd', 'iv_payd');
+await invoice('ivi_new', 'iv_new', { created: ago(2) });
+await invoice('ivi_mute', 'iv_mute', { name: null });
+await invoice('ivi_none', null, { name: 'Tanpa Akun' });
+await invoice('ivi_coll', 'iv_run', { due: ago(-40) });
+await invoice('ivi_other', 'iv_run', { due: ago(-70) });
 await seed(`INSERT INTO manual_payments (id, userId, invoiceId, amount, paymentDate, bankName, accountName, status, createdAt, updatedAt) VALUES
-  ('iv_mp', 'iv_run', 'i_run', 150000, '${old}', 'BCA', 'A', 'PENDING', '${old}', '${old}'), ('iv_mp2', 'iv_run', 'i_run', 150000, '${old}', 'BCA', 'A', 'REJECTED', '${old}', '${old}')`);
+  ('iv_mp', 'iv_run', 'ivi_run', 150000, '${old}', 'BCA', 'A', 'PENDING', '${old}', '${old}'), ('iv_mp2', 'iv_run', 'ivi_run', 150000, '${old}', 'BCA', 'A', 'REJECTED', '${old}', '${old}')`);
 await seed(`INSERT INTO registration_requests (id, name, phone, address, profileId, status, pppoeUserId, createdAt, updatedAt) VALUES
   ('iv_rr', 'Calon', '0899-iv', 'x', 'iv_m', 'INSTALLED', 'iv_iso', '${old}', '${old}')`);
 await seed(`INSERT INTO radcheck (username, attribute, op, value, nas_identifier) VALUES ('u-iv_iso', 'Auth-Type', ':=', 'Reject', 'iv_nas'), ('u-iv_iso', 'NAS-IP-Address', '==', '192.0.2.9', 'iv_nas'), ('u-iv_blk', 'Auth-Type', ':=', 'Reject', NULL), ('u-iv_chg', 'Auth-Type', ':=', 'Accept', 'iv_nas')`);
@@ -112,7 +112,7 @@ const T = ['invoices', 'pppoe_users', 'manual_payments', 'transactions', 'collec
 const same = async () => {
   await compareTables(T, { unordered: T, stampedTwice: ['invoices'] });
   await compareTimes('pppoe_users', 'id', ['expiredAt'], { where: "id LIKE 'iv\\_%'" });
-  await compareTimes('invoices', 'id', ['dueDate', 'paidAt'], { where: "id LIKE 'i\\_%'" });
+  await compareTimes('invoices', 'id', ['dueDate', 'paidAt'], { where: "id LIKE 'ivi\\_%'" });
 };
 
 // ── Create ──
@@ -142,42 +142,42 @@ await same();
 const put = step('PUT', '/api/invoices');
 const pay = (id, note, extra = {}, expect = { status: 200, 'invoice.status': 'PAID' }, more = {}) => put({ id, status: 'PAID', ...extra }, note, expect, { future: ['dueDate'], ...more });
 await scenario('tagihan: ubah ditolak', [
-  { ...pay('i_run', 'tanpa sesi', {}, { status: 401 }), actor: undefined },
+  { ...pay('ivi_run', 'tanpa sesi', {}, { status: 401 }), actor: undefined },
   put({ status: 'PAID' }, 'tanpa id', { status: 400 }),
   pay('tidak_ada', 'tak dikenal', {}, { status: 404 }),
   pay(5, 'id angka', {}, ...broken),
-  put({ id: 'i_run', status: 'PENDING', collectorId: 'iv_k1' }, 'kolektor tanpa lunas', { status: 400 }),
-  pay('i_run', 'kolektor tak dikenal', { collectorId: 'x' }, { status: 400 }),
-  pay('i_run', 'kolektor nonaktif', { collectorId: 'iv_k4' }, { status: 400 }),
-  pay('i_run', 'metode salah', { paymentMethod: 'gopay' }, { status: 400 }),
-  pay('i_run', 'metode null', { paymentMethod: null }, { status: 400 }),
-  put({ id: 'i_run', status: 'LUNAS' }, 'status tak dikenal', ...broken),
-  pay('i_run', 'tanggal rusak', { paidAt: 'kemarin' }, ...broken),
+  put({ id: 'ivi_run', status: 'PENDING', collectorId: 'iv_k1' }, 'kolektor tanpa lunas', { status: 400 }),
+  pay('ivi_run', 'kolektor tak dikenal', { collectorId: 'x' }, { status: 400 }),
+  pay('ivi_run', 'kolektor nonaktif', { collectorId: 'iv_k4' }, { status: 400 }),
+  pay('ivi_run', 'metode salah', { paymentMethod: 'gopay' }, { status: 400 }),
+  pay('ivi_run', 'metode null', { paymentMethod: null }, { status: 400 }),
+  put({ id: 'ivi_run', status: 'LUNAS' }, 'status tak dikenal', ...broken),
+  pay('ivi_run', 'tanggal rusak', { paidAt: 'kemarin' }, ...broken),
 ]);
 await scenario('tagihan: ubah', [
-  put({ id: 'i_other' }, 'tanpa perubahan', { status: 200, 'invoice.status': 'PENDING' }, { future: ['dueDate'] }),
-  put({ id: 'i_other', status: 'OVERDUE' }, 'lewat jatuh tempo', { status: 200, 'invoice.status': 'OVERDUE' }, { future: ['dueDate'] }),
-  put({ id: 'i_other', status: 'CANCELLED' }, 'batal', { status: 200, 'invoice.status': 'CANCELLED' }, { future: ['dueDate'] }),
-  put({ id: 'i_other', paidAt: '2026-05-06T07:08:09.000Z' }, 'hanya tanggal bayar', { status: 200, 'invoice.paidAt': '2026-05-06T07:08:09.000Z' }, { future: ['dueDate'] }),
+  put({ id: 'ivi_other' }, 'tanpa perubahan', { status: 200, 'invoice.status': 'PENDING' }, { future: ['dueDate'] }),
+  put({ id: 'ivi_other', status: 'OVERDUE' }, 'lewat jatuh tempo', { status: 200, 'invoice.status': 'OVERDUE' }, { future: ['dueDate'] }),
+  put({ id: 'ivi_other', status: 'CANCELLED' }, 'batal', { status: 200, 'invoice.status': 'CANCELLED' }, { future: ['dueDate'] }),
+  put({ id: 'ivi_other', paidAt: '2026-05-06T07:08:09.000Z' }, 'hanya tanggal bayar', { status: 200, 'invoice.paidAt': '2026-05-06T07:08:09.000Z' }, { future: ['dueDate'] }),
 ]);
 await messages('tanpa pelunasan', 0);
 await scenario('tagihan: lunas', [
-  pay('i_blk', 'tanpa kategori keuangan', { paidAt: '2026-05-06T07:08:09.000Z' }),
+  pay('ivi_blk', 'tanpa kategori keuangan', { paidAt: '2026-05-06T07:08:09.000Z' }),
 ]);
 await messages('diblokir', 1);
 await seed(`INSERT INTO transaction_categories (id, name, type, isActive, createdAt, updatedAt) VALUES ('iv_cat', 'Pembayaran PPPoE', 'INCOME', 1, '${old}', '${old}')`);
 heard.legacy.length = heard.rust.length = 0;
 for (const [id, note, extra, count] of [
-  ['i_run', 'masih berjalan, konfirmasi manual ikut disetujui', { paymentMethod: 'transfer' }, 1],
-  ['i_run', 'kedua kali tidak memperpanjang', {}, 0],
-  ['i_iso', 'terisolir', {}, 1],
-  ['i_chg', 'ganti paket', {}, 1],
-  ['i_post', 'pascabayar jatuh tempo', {}, 1],
-  ['i_payd', 'pascabayar tanggal bayar', {}, 1],
-  ['i_new', 'tagihan pertama: info akun ikut dikirim', {}, 2],
-  ['i_mute', 'tanpa nomor', {}, 0],
-  ['i_none', 'tanpa pelanggan', {}, 0],
-  ['i_coll', 'dititipkan ke kolektor', { collectorId: 'iv_k1' }, 1],
+  ['ivi_run', 'masih berjalan, konfirmasi manual ikut disetujui', { paymentMethod: 'transfer' }, 1],
+  ['ivi_run', 'kedua kali tidak memperpanjang', {}, 0],
+  ['ivi_iso', 'terisolir', {}, 1],
+  ['ivi_chg', 'ganti paket', {}, 1],
+  ['ivi_post', 'pascabayar jatuh tempo', {}, 1],
+  ['ivi_payd', 'pascabayar tanggal bayar', {}, 1],
+  ['ivi_new', 'tagihan pertama: info akun ikut dikirim', {}, 2],
+  ['ivi_mute', 'tanpa nomor', {}, 0],
+  ['ivi_none', 'tanpa pelanggan', {}, 0],
+  ['ivi_coll', 'dititipkan ke kolektor', { collectorId: 'iv_k1' }, 1],
 ]) {
   await scenario('tagihan: lunas', [pay(id, note, extra)]);
   await messages(note, count);
@@ -189,40 +189,40 @@ await same();
 await compareTables(['whatsapp_history'], { unordered: ['whatsapp_history'] });
 
 // ── Check ──
-await invoice('i_tok', 'iv_run', { token: 'tok-iv', due: '2026-12-01 00:00:00.000' });
-await invoice('i_tok2', null, { token: 'tok-iv2', name: null, phone: null });
+await invoice('ivi_tok', 'iv_run', { token: 'tok-iv', due: '2026-12-01 00:00:00.000' });
+await invoice('ivi_tok2', null, { token: 'tok-iv2', name: null, phone: null });
 const look = (query, note, expect) => ({ method: 'GET', path: `/api/invoices/check${query}`, note, expect, future: ['dueDate', 'expiredAt'] });
 await scenario('tagihan: cek', [
   look('', 'tanpa token', { status: 400 }),
   look('?token=x', 'tak dikenal', { status: 404 }),
-  look('?token=tok-iv', 'ada', { status: 200, 'invoice.id': 'i_tok' }),
+  look('?token=tok-iv', 'ada', { status: 200, 'invoice.id': 'ivi_tok' }),
   look('?token=tok-iv2', 'tanpa pelanggan', { status: 200, 'invoice.user': null }),
 ]);
 
 // ── Reminder ──
 const remind = step('POST', '/api/invoices/send-reminder');
-await invoice('i_r1', 'iv_run', { username: 'user-tagihan', due: ago(-3.5), link: 'https://isp.example.test/pay/x' });
-await invoice('i_r2', 'iv_run', { due: ago(4.5) });
-await invoice('i_r3', 'iv_mute', { phone: null });
+await invoice('ivi_r1', 'iv_run', { username: 'user-tagihan', due: ago(-3.5), link: 'https://isp.example.test/pay/x' });
+await invoice('ivi_r2', 'iv_run', { due: ago(4.5) });
+await invoice('ivi_r3', 'iv_mute', { phone: null });
 await scenario('pengingat', [
-  { ...remind({ invoiceId: 'i_r1' }, 'tanpa sesi', { status: 401 }), actor: undefined },
+  { ...remind({ invoiceId: 'ivi_r1' }, 'tanpa sesi', { status: 401 }), actor: undefined },
   remind({}, 'kosong', { status: 400 }),
   remind({ invoiceId: 'x' }, 'tak dikenal', { status: 404 }),
   remind({ invoiceId: 5 }, 'id angka', ...broken),
-  remind({ invoiceId: 'i_r1' }, 'keduanya, email mati', { status: 200, 'results.whatsapp.success': true, 'results.email.success': false }),
-  remind({ invoiceId: 'i_r2', channel: 'whatsapp' }, 'terlambat, tautan dibuat', { status: 200, success: true }),
-  remind({ invoiceId: 'i_r1', channel: 'email' }, 'hanya email', { status: 500, error: 'Email service disabled' }),
-  remind({ invoiceId: 'i_r3' }, 'tanpa nomor dan email', { status: 500, error: 'Failed to send reminder' }),
-  remind({ invoiceId: 'i_r3', channel: 'whatsapp' }, 'tanpa nomor', { status: 500, error: 'Customer phone number not found' }),
-  remind({ invoiceId: 'i_r1', channel: 'sms' }, 'jalur tak dikenal', { status: 500 }),
+  remind({ invoiceId: 'ivi_r1' }, 'keduanya, email mati', { status: 200, 'results.whatsapp.success': true, 'results.email.success': false }),
+  remind({ invoiceId: 'ivi_r2', channel: 'whatsapp' }, 'terlambat, tautan dibuat', { status: 200, success: true }),
+  remind({ invoiceId: 'ivi_r1', channel: 'email' }, 'hanya email', { status: 500, error: 'Email service disabled' }),
+  remind({ invoiceId: 'ivi_r3' }, 'tanpa nomor dan email', { status: 500, error: 'Failed to send reminder' }),
+  remind({ invoiceId: 'ivi_r3', channel: 'whatsapp' }, 'tanpa nomor', { status: 500, error: 'Customer phone number not found' }),
+  remind({ invoiceId: 'ivi_r1', channel: 'sms' }, 'jalur tak dikenal', { status: 500 }),
 ]);
 await messages('pengingat', 2);
 answer = 500;
-await scenario('pengingat', [remind({ invoiceId: 'i_r1', channel: 'whatsapp' }, 'gateway gagal', { status: 500, success: false })]);
+await scenario('pengingat', [remind({ invoiceId: 'ivi_r1', channel: 'whatsapp' }, 'gateway gagal', { status: 500, success: false })]);
 answer = 200;
 await messages('gateway gagal', 1);
 await seed(`UPDATE whatsapp_providers SET isActive = 0`);
-await scenario('pengingat', [remind({ invoiceId: 'i_r1', channel: 'whatsapp' }, 'tanpa penyedia', { status: 500, error: 'No active WhatsApp provider configured' })]);
+await scenario('pengingat', [remind({ invoiceId: 'ivi_r1', channel: 'whatsapp' }, 'tanpa penyedia', { status: 500, error: 'No active WhatsApp provider configured' })]);
 await seed(`UPDATE whatsapp_providers SET isActive = 1`);
 
 // ── Generate ──
@@ -262,18 +262,18 @@ const dues = ['ig_tax', 'ig_day', 'ig_first'];
 for (const id of dues) await compareTimes('invoices', 'userId', ['dueDate'], { where: `userId = '${id}' AND dueDate < '2027-01-31'` });
 
 // ── Delete ──
-await seed(`INSERT INTO payments (id, invoiceId, amount, method, status, createdAt) VALUES ('iv_pay', 'i_run', 1, 'cash', 'completed', '${old}')`);
-await seed(`INSERT INTO invoice_addons (id, invoice_id, addonName, amount) VALUES ('iv_add', 'i_run', 'x', 1)`).catch(() => {});
-await seed(`INSERT INTO transactions (id, categoryId, type, amount, description, date, reference, createdAt, updatedAt) SELECT 'iv_tr', 'iv_cat', 'INCOME', 1, 'x', '${old}', invoiceNumber, '${old}', '${old}' FROM invoices WHERE id = 'i_run'`);
-await seed(`UPDATE registration_requests SET invoiceId = 'i_iso' WHERE id = 'iv_rr'`);
+await seed(`INSERT INTO payments (id, invoiceId, amount, method, status, createdAt) VALUES ('iv_pay', 'ivi_run', 1, 'cash', 'completed', '${old}')`);
+await seed(`INSERT INTO invoice_addons (id, invoice_id, addonName, amount) VALUES ('iv_add', 'ivi_run', 'x', 1)`).catch(() => {});
+await seed(`INSERT INTO transactions (id, categoryId, type, amount, description, date, reference, createdAt, updatedAt) SELECT 'iv_tr', 'iv_cat', 'INCOME', 1, 'x', '${old}', invoiceNumber, '${old}', '${old}' FROM invoices WHERE id = 'ivi_run'`);
+await seed(`UPDATE registration_requests SET invoiceId = 'ivi_iso' WHERE id = 'iv_rr'`);
 const drop = (query, note, expect) => ({ method: 'DELETE', path: `/api/invoices${query}`, actor: 'super', note, expect });
 await scenario('tagihan: hapus', [
-  { ...drop('?id=i_run', 'tanpa sesi', { status: 401 }), actor: undefined },
+  { ...drop('?id=ivi_run', 'tanpa sesi', { status: 401 }), actor: undefined },
   drop('', 'tanpa id', { status: 400 }),
   drop('?ids=,%20,', 'daftar kosong', { status: 400 }),
   drop('?id=x', 'tak dikenal', { status: 404 }),
-  drop('?id=i_run', 'satu', { status: 200, success: true }),
-  drop('?ids=i_iso,%20i_chg,x', 'beberapa', { status: 200, deletedCount: 2 }),
+  drop('?id=ivi_run', 'satu', { status: 200, success: true }),
+  drop('?ids=ivi_iso,%20i_chg,x', 'beberapa', { status: 200, deletedCount: 2 }),
   drop('?ids=x', 'tidak ada yang cocok', { status: 200, deletedCount: 0 }),
 ]);
 await compareTables([...T, 'payments', 'invoice_addons'], { unordered: [...T, 'payments', 'invoice_addons'], stampedTwice: ['invoices'] });
