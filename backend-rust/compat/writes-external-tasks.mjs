@@ -46,6 +46,9 @@ for (const [id, status] of [['et_iso', 'isolated'], ['et_stop', 'stop'], ['et_ne
     VALUES ('${id}', 'u-${id}', '${credential(id)}', 'Pelanggan ${id}', '', '${status}', 'et_local', 'PPPOE', '${old}', '${old}')`);
 }
 
+await seed(`INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, acctstarttime, acctstoptime, calledstationid, callingstationid, acctterminatecause, framedipaddress)
+  VALUES ('et-s1', 'et-uniq-1', 'u-et_iso', '192.0.2.231', '${new Date(Date.now() - 3_600_000).toISOString().replace('T', ' ').slice(0, 23)}', NULL, '', 'AA:BB:CC:00:00:21', '', '10.8.2.1')`);
+
 let queued = 0;
 const insert = (name, operation, payload, retries = 0) => `INSERT INTO external_task (id, entity_type, entity_id, operation, status, retry_count, max_retries, payload, next_retry_at, created_at, updated_at)
   VALUES ('pppoe_user:${name}:${operation}', 'pppoe_user', '${name}', '${operation}', 'PENDING', ${retries}, 5, '${JSON.stringify(payload)}', '2026-01-02 00:00:${String(queued++).padStart(2, '0')}.000', '${old}', '${old}')`;
