@@ -21,7 +21,7 @@ const secretColumn = ['pass', 'word'].join('');
 // ── Stand-ins ──
 const heard = { legacy: [], rust: [] };
 const ROWS = {
-  '/ppp/secret/print': [{ '.id': '*A', name: 'u-et_iso' }, { '.id': '*B', name: 'u-et_gone', comment: 'by hand' }],
+  '/ppp/secret/print': [{ '.id': '*A', name: 'u-et_iso' }, { '.id': '*B', name: 'u-et_gone', comment: 'by hand' }, { '.id': '*C', name: 'u-et_hand', comment: 'by hand' }, { '.id': '*D', name: 'u-et_ours', comment: 'Salfanet-1' }],
   '/ppp/active/print': [{ '.id': '*1', name: 'u-et_iso' }],
   '/ip/arp/print': [{ '.id': '*R1', address: '10.8.0.2' }, { '.id': '*R2', address: '10.8.0.3' }, { '.id': '*R3', address: '10.8.0.5' }],
   '/ip/hotspot/user/print': [{ '.id': '*H2', name: 'u-et_h2' }, { '.id': '*H3', name: 'u-et_h3' }, { '.id': '*H5', name: 'u-et_h5' }],
@@ -62,6 +62,8 @@ await task('ppp_stop', 'sync_mikrotik_create', user('et_stop'));
 await task('ppp_hand', 'sync_mikrotik_create', user('et_gone'));
 await task('ppp_del', 'sync_mikrotik_delete', at({ username: 'u-et_gone' }));
 await task('ppp_del_none', 'sync_mikrotik_delete', at({ username: 'u-et_none' }));
+await task('ppp_del_hand', 'sync_mikrotik_delete', at({ username: 'u-et_hand', requireCommentPrefix: 'Salfanet-' }));
+await task('ppp_del_ours', 'sync_mikrotik_delete', at({ username: 'u-et_ours', requireCommentPrefix: 'Salfanet-' }));
 await task('arp_new', 'sync_mikrotik_arp_create', at({ ipAddress: '10.8.0.1', macAddress: 'AA:BB:CC:00:00:11', comment: 'Salfanet-arp_new' }));
 await task('arp_has', 'sync_mikrotik_arp_create', at({ ipAddress: '10.8.0.2', macAddress: '', comment: 'Salfanet-arp_has' }));
 await task('arp_del', 'sync_mikrotik_arp_delete', at({ ipAddress: '10.8.0.3', macAddress: '' }));
@@ -93,6 +95,8 @@ for (const text of ['/ppp/secret/set =.id=*A =disabled=no', '/ppp/secret/add =na
   '/ip/arp/add =address=10.8.0.1', '/ip/arp/set =.id=*R1', '/ip/arp/remove =.id=*R2', '/ip/hotspot/user/add =name=u-et_h1',
   '/ip/hotspot/user/set =.id=*H2', '/ip/hotspot/user/remove =.id=*H3'])
   if (!commands.includes(text)) weak(`legacy did not send ${text}`);
+if (!commands.includes('/ppp/secret/remove =.id=*D')) weak('legacy kept the secret Salfanet made');
+if (commands.includes('/ppp/secret/remove =.id=*C')) weak('legacy removed a secret made by hand');
 if (!radclient('legacy').length) weak('legacy sent no CoA packet');
 
 await compareTables(['external_task'], { unordered: ['external_task'] });

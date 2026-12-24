@@ -168,7 +168,7 @@ async fn ppp_delete(pool: &MySqlPool, payload: &Value) -> Result<String, String>
     const MISSING: &str = "Missing routerId or username in payload";
     let username = needed(payload, "username", MISSING)?;
     let router = endpoint(pool, payload, MISSING).await?;
-    sync::delete_ppp_secret(&router, username)
+    sync::delete_ppp_secret(&router, username, text(payload, "requireCommentPrefix"))
         .await
         .map(|message| format!("MikroTik delete for {username}: {message}"))
         .map_err(|error| error.to_string())

@@ -72,14 +72,14 @@ fn with_tax(base: i64, rate: i32) -> i64 {
     (base + base * f64::from(rate) / 100.0).round() as i64
 }
 
-fn random<const N: usize>() -> Result<[u8; N], sqlx::Error> {
+pub(crate) fn random<const N: usize>() -> Result<[u8; N], sqlx::Error> {
     let mut bytes = [0_u8; N];
     getrandom::fill(&mut bytes)
         .map_err(|error| sqlx::Error::Io(std::io::Error::other(error.to_string())))?;
     Ok(bytes)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

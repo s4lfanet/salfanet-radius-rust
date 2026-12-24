@@ -408,7 +408,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/permissions,GET,27,admin_app|frontend,GET,lengkap,backend/src/app/api/permissions/route.ts
 /api/permissions/role-templates,GET,55,admin_app|frontend,GET,lengkap,backend/src/app/api/permissions/role-templates/route.ts
 /api/permissions/role/:role,GET,39,,GET,lengkap,backend/src/app/api/permissions/role/[role]/route.ts
-/api/pppoe/approvals,GET|POST,77,admin_app|frontend,,belum,backend/src/app/api/pppoe/approvals/route.ts
+/api/pppoe/approvals,GET|POST,77,admin_app|frontend,GET|POST,sebagian,backend/src/app/api/pppoe/approvals/route.ts
 /api/pppoe/areas,DELETE|GET|POST|PUT,210,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,lengkap,backend/src/app/api/pppoe/areas/route.ts
 /api/pppoe/customers,DELETE|GET|POST|PUT,219,,,belum,backend/src/app/api/pppoe/customers/route.ts
 /api/pppoe/customers/bulk,GET|POST,262,,,belum,backend/src/app/api/pppoe/customers/bulk/route.ts
@@ -419,7 +419,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/profiles,DELETE|GET|POST|PUT,410,admin_app|collector_app|frontend,GET,sebagian,backend/src/app/api/pppoe/profiles/route.ts
 /api/pppoe/profiles/sync-mikrotik,GET|POST|PUT,379,admin_app|frontend,,belum,backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts
 /api/pppoe/profiles/sync-radius,POST,179,admin_app|frontend,,belum,backend/src/app/api/pppoe/profiles/sync-radius/route.ts
-/api/pppoe/users,DELETE|GET|POST|PUT,141,admin_app|collector_app|frontend,GET|PUT,sebagian,backend/src/app/api/pppoe/users/route.ts
+/api/pppoe/users,DELETE|GET|POST|PUT,141,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,sebagian,backend/src/app/api/pppoe/users/route.ts
 /api/pppoe/users/:id,GET|PUT,49,admin_app|frontend,GET|PUT,sebagian,backend/src/app/api/pppoe/users/[id]/route.ts
 /api/pppoe/users/:id/activity,GET,160,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/[id]/activity/route.ts
 /api/pppoe/users/:id/addons,GET|POST,170,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/[id]/addons/route.ts
