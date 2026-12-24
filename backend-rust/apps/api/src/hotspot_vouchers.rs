@@ -1821,7 +1821,8 @@ mod tests {
 
     #[test]
     fn csv_lines_are_read_like_the_legacy_pattern() {
-        assert_eq!(csv_values("A1,\"b, c\" , d "), ["A1", "b, c", "d"]);
+        // The space after the quote is a value of its own there.
+        assert_eq!(csv_values("A1,\"b, c\" , d "), ["A1", "b, c", "", "d"]);
         assert_eq!(csv_values("A1,,d"), ["A1", "d"]);
         assert_eq!(csv_values("\"X9\""), ["X9"]);
         assert!(csv_values(",").is_empty());

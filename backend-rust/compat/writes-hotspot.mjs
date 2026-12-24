@@ -42,7 +42,9 @@ for (const [side, ports] of Object.entries(PORTS)) for (const [name, port] of Ob
 const changes = (side) => heard[side].flatMap(([name, ...asked]) => asked.filter((c) => !c.startsWith('/login') && !/\/print( |$)/.test(c)).map((c) => masked(`${name}: ${c}`))).sort();
 const compareRouters = async (label, wanted = []) => {
   await pause(1500);
-  check(`perintah router (${label})`, changes('legacy'), changes('rust'));
+  const [a, b] = SIDES.map(changes);
+  const extra = (from, other) => { const rest = [...other]; return from.filter((c) => { const at = rest.indexOf(c); if (at < 0) return true; rest.splice(at, 1); return false; }); };
+  check(`perintah router (${label}): ${a.length}`, extra(a, b), extra(b, a));
   const all = changes('legacy').join('\n');
   for (const text of wanted) if (!all.includes(text)) weak(`legacy did not send ${text}`);
   heard.legacy.length = heard.rust.length = 0;
