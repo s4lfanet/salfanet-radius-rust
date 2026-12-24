@@ -275,7 +275,7 @@ async fn execute(
             &format!("Job {job} is already running (lock held)"),
         ));
     };
-    let outcome = recorded(&state, &job, runner).await;
+    let outcome = recorded(&state, &job, runner, true).await;
     release(&state.pool, &job, &owner).await;
     Ok(completed(&outcome.map_err(failed)?))
 }
@@ -324,8 +324,35 @@ fn completed(done: &Done) -> (StatusCode, Json<Value>) {
     )
 }
 
-/// A manual run, with its `cron_history` row.
-async fn recorded(state: &AppState, job: &str, runner: Job) -> Result<Done, sqlx::Error> {
+/// A run by the scheduler: under the job's lock, with its history row. Jobs that are switched off here are left.
+pub(crate) async fn scheduled(state: Arc<AppState>, job: &'static str) {
+    let Some(runner) = Job::parse(job) else {
+        return;
+    };
+    if runner.needs_router() && !state.router_access {
+        return;
+    }
+    let owner = match acquire(&state.pool, job).await {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(error) => {
+            tracing::warn!(%error, job, "cron lock not taken");
+            return;
+        }
+    };
+    if let Err(error) = recorded(&state, job, runner, false).await {
+        tracing::error!(%error, job, "scheduled job failed");
+    }
+    release(&state.pool, job, &owner).await;
+}
+
+/// A run with its `cron_history` row.
+async fn recorded(
+    state: &AppState,
+    job: &str,
+    runner: Job,
+    manual: bool,
+) -> Result<Done, sqlx::Error> {
     let started = now_ms();
     let interrupted = sqlx::query(
         "UPDATE cron_history SET status = 'error', completedAt = ?,
@@ -357,7 +384,7 @@ async fn recorded(state: &AppState, job: &str, runner: Job) -> Result<Done, sqlx
     .bind(started)
     .execute(&state.pool)
     .await?;
-    let outcome = runner.run(state, true).await;
+    let outcome = runner.run(state, manual).await;
     let ended = now_ms();
     let (status, result, error) = match &outcome {
         Ok(done) => (

@@ -52,6 +52,8 @@ mod query;
 mod radius;
 pub mod rate_limit;
 mod router_access;
+mod scheduler;
+pub use scheduler::start as start_scheduler;
 mod system;
 mod totp;
 mod whatsapp;

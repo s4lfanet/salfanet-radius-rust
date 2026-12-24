@@ -12,13 +12,18 @@ APP_DIR="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BIN="${RUST_BACKEND_BIN:-${RUST_BACKEND_DIR:-$APP_DIR/backend-rust/bin}/salfanet-api}"
 
 for key in DATABASE_URL NEXTAUTH_SECRET NEXTAUTH_URL JWT_SECRET AGENT_JWT_SECRET REDIS_HOST REDIS_PORT \
-           NEXT_PUBLIC_TIMEZONE RADIUS_SERVER_IP VPS_IP RUST_BACKEND_PORT SALFANET_APP_DIR SALFANET_APK_DIR; do
+           NEXT_PUBLIC_TIMEZONE RADIUS_SERVER_IP VPS_IP RUST_BACKEND_PORT SALFANET_APP_DIR SALFANET_APK_DIR \
+           RUST_CRON_ENABLED RUST_SCHEDULER_ENABLED RUST_ROUTER_ACCESS_ENABLED CRON_SECRET RUST_WHATSAPP_ENABLED \
+           WA_SERVICE_PORT RUST_PUSH_ENABLED FIREBASE_SERVICE_ACCOUNT_JSON FIREBASE_CONFIG_DIR; do
   [ -n "${!key:-}" ] && continue
   for f in backend/.env frontend/.env; do
     v=$(sed -n "s/^${key}=//p" "$APP_DIR/$f" 2>/dev/null | tail -1 | tr -d '"' | tr -d "'" | tr -d '\r')
     if [ -n "$v" ]; then export "$key=$v"; break; fi
   done
 done
+
+# A server that still has the Node panel runs the jobs from its own cron runner.
+[ -d "${SALFANET_NODE_DIR:-/var/www/salfanet-radius}" ] && export RUST_SCHEDULER_ENABLED="${RUST_SCHEDULER_ENABLED:-false}"
 
 export RUST_API_BIND="${RUST_API_BIND:-127.0.0.1:${RUST_BACKEND_PORT:-3002}}"
 [ -x "$BIN" ] || { echo "salfanet-rust: no executable at $BIN" >&2; exit 1; }

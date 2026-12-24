@@ -133,7 +133,7 @@ jobs:
           start_rust() { # <db> <port>
             ( DATABASE_URL=$(dburl "$1") NEXTAUTH_URL="http://127.0.0.1:$2" NEXTAUTH_SECRET=$(fx secrets.nextauth) \
                 JWT_SECRET=$(fx secrets.portal) AGENT_JWT_SECRET=$(fx secrets.agent) RADIUS_SERVER_IP=10.9.8.7 \
-                REDIS_HOST=127.0.0.1 REDIS_PORT=6399 RUST_API_BIND=127.0.0.1:$2 \
+                REDIS_HOST=127.0.0.1 REDIS_PORT=6399 RUST_API_BIND=127.0.0.1:$2 RUST_SCHEDULER_ENABLED=${RUST_SCHEDULER_ENABLED:-false} \
                 setsid nohup backend-rust/target/release/salfanet-api >"$RUNNER_TEMP/rust-$2.log" 2>&1 < /dev/null & )
             for i in $(seq 1 30); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$2/health" && return 0; sleep 1; done
             echo "Rust did not start on $2"; tail -30 "$RUNNER_TEMP/rust-$2.log"; return 1
@@ -555,6 +555,17 @@ jobs:
           start_node "$DB" 3101
           start_rust "$RDB" 3102
           (cd backend-rust/compat && node writes-pppoe-update.mjs) | tee "$RUNNER_TEMP/pppoe-update.txt" | tail -80
+          stop_all
+
+      - name: "scheduler-check.mjs: the built-in scheduler runs due jobs"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_sched" node clone.mjs)
+          RDB=$(fx rustDatabase)
+          (cd backend-rust/compat && node scheduler-check.mjs seed)
+          RUST_CRON_ENABLED=true RUST_SCHEDULER_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node scheduler-check.mjs verify) | tee "$RUNNER_TEMP/scheduler.txt"
           stop_all
 
       - name: "writes-external-tasks.mjs: the queue worker with a stand-in router and radclient, two databases"
