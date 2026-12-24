@@ -557,6 +557,20 @@ jobs:
           (cd backend-rust/compat && node writes-pppoe-update.mjs) | tee "$RUNNER_TEMP/pppoe-update.txt" | tail -80
           stop_all
 
+      - name: "writes-external-tasks.mjs: the queue worker with a stand-in router and radclient, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_queue" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          mkdir -p "$RUNNER_TEMP/standin-queue" "$RUNNER_TEMP/radclient-queue"
+          install -m 755 backend-rust/compat/radclient-standin.sh "$RUNNER_TEMP/standin-queue/radclient"
+          export PATH="$RUNNER_TEMP/standin-queue:$PATH" RADCLIENT_LOGS="$RUNNER_TEMP/radclient-queue"
+          RADCLIENT_LOG="$RADCLIENT_LOGS/legacy" start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" CRON_SECRET=compat-ci RUST_CRON_ENABLED=true RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node writes-external-tasks.mjs) | tee "$RUNNER_TEMP/external-tasks.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

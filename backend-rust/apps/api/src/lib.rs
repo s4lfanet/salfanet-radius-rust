@@ -27,6 +27,7 @@ mod customer_notices;
 mod customer_reads;
 mod customer_requests;
 mod error;
+mod external_tasks;
 mod freeradius;
 mod freeradius_data;
 mod freeradius_files;

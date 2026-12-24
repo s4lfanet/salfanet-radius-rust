@@ -10,13 +10,13 @@ use super::{Endpoint, Error, Record, Session, connect};
 /// Connect, login and every command of one change; the legacy limits are 15 to 20 seconds.
 const DEADLINE: Duration = Duration::from_secs(20);
 
-async fn within<T>(work: impl Future<Output = Result<T, Error>>) -> Result<T, Error> {
+pub(super) async fn within<T>(work: impl Future<Output = Result<T, Error>>) -> Result<T, Error> {
     tokio::time::timeout(DEADLINE, work)
         .await
         .map_err(|_| Error::Timeout)?
 }
 
-fn id(row: &Record) -> Option<&str> {
+pub(super) fn id(row: &Record) -> Option<&str> {
     row.get(".id").map(String::as_str).filter(|v| !v.is_empty())
 }
 
@@ -165,7 +165,7 @@ pub async fn add_to_address_list(
     .await
 }
 
-async fn send(session: &mut Session<TcpStream>, words: &[String]) -> Result<(), Error> {
+pub(super) async fn send(session: &mut Session<TcpStream>, words: &[String]) -> Result<(), Error> {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     session.command(&words).await.map(|_| ())
 }
