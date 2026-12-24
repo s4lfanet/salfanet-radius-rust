@@ -123,6 +123,42 @@ fn nas_login(row: &MySqlRow) -> Result<(String, NasLogin), sqlx::Error> {
     ))
 }
 
+/// One router with its VPN client, as after a write.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OneRouter {
+    #[serde(flatten)]
+    pub record: RouterRecord,
+    vpn_client: Option<VpnLink>,
+}
+
+impl OneRouter {
+    pub fn name(&self) -> &str {
+        &self.record.name
+    }
+}
+
+pub async fn one(pool: &MySqlPool, id: &str) -> Result<Option<OneRouter>, sqlx::Error> {
+    let mut query = QueryBuilder::new("SELECT ");
+    query
+        .push(ROUTER_COLUMNS)
+        .push(" FROM nas WHERE id = ")
+        .push_bind(id);
+    let record: Option<RouterRecord> = query.build_query_as().fetch_optional(pool).await?;
+    let Some(record) = record else {
+        return Ok(None);
+    };
+    let link: Option<(String, String, String)> =
+        sqlx::query_as("SELECT id, name, vpnIp FROM vpn_clients WHERE id = ?")
+            .bind(&record.vpn_client_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(Some(OneRouter {
+        record,
+        vpn_client: link.map(|(id, name, vpn_ip)| VpnLink { id, name, vpn_ip }),
+    }))
+}
+
 pub async fn full(
     pool: &MySqlPool,
     radius_server_ip: &str,

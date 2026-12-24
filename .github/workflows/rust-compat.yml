@@ -582,6 +582,20 @@ jobs:
           (cd backend-rust/compat && node writes-pppoe-create.mjs) | tee "$RUNNER_TEMP/pppoe-create.txt" | tail -110
           stop_all
 
+      - name: "writes-profiles-routers.mjs: packages and routers with a stand-in router and radclient, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_prof" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          mkdir -p "$RUNNER_TEMP/standin-speed" "$RUNNER_TEMP/radclient-speed"
+          install -m 755 backend-rust/compat/radclient-speed-standin.sh "$RUNNER_TEMP/standin-speed/radclient"
+          export PATH="$RUNNER_TEMP/standin-speed:$PATH" RADCLIENT_LOGS="$RUNNER_TEMP/radclient-speed"
+          RADCLIENT_LOG="$RADCLIENT_LOGS/legacy" start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-profiles-routers.mjs) | tee "$RUNNER_TEMP/profiles-routers.txt" | tail -110
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
