@@ -126,7 +126,7 @@ fn postpaid_due_date(
 
 /// `isolirDateAfterPayment` for a POSTPAID customer on DUE_DATE: the next billing day, counted from the invoice's
 /// due date when it is paid early.
-fn isolir_date_after_payment(
+pub(crate) fn isolir_date_after_payment(
     days: &CompanyClock,
     clock: &CompanyClock,
     billing_day: Option<i64>,

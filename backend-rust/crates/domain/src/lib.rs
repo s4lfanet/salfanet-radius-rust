@@ -16,6 +16,7 @@ pub mod invoices;
 mod json;
 pub mod monitoring;
 pub mod online;
+pub mod outbox;
 pub mod overview;
 pub mod people;
 pub mod period;
