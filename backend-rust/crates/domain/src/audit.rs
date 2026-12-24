@@ -20,12 +20,18 @@ pub struct Entry<'a> {
 /// Records an action. Like the legacy logger it never fails the request: a
 /// log that cannot be written is itself logged and dropped.
 pub async fn record(pool: &MySqlPool, entry: Entry<'_>) {
+    record_for(pool, None, entry).await;
+}
+
+/// [`record`] for the legacy callers that also store who acted by id.
+pub async fn record_for(pool: &MySqlPool, user_id: Option<&str>, entry: Entry<'_>) {
     let result = sqlx::query(
         "INSERT INTO activity_logs
-           (id, username, userRole, action, description, module, status, ipAddress, metadata, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, 'success', ?, ?, ?)",
+           (id, userId, username, userRole, action, description, module, status, ipAddress, metadata, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'success', ?, ?, ?)",
     )
     .bind(Uuid::new_v4().to_string())
+    .bind(user_id)
     .bind(entry.username)
     .bind(entry.role)
     .bind(entry.action)

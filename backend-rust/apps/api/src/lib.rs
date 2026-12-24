@@ -43,6 +43,7 @@ mod middleware;
 mod portal;
 mod pppoe_status;
 mod pppoe_sync;
+mod pppoe_update;
 mod public;
 mod push;
 mod push_token;
@@ -174,7 +175,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(admin::installers).post(installers::create),
         )
         .route("/api/invoices", get(admin::invoices))
-        .route("/api/pppoe/users", get(admin::customers))
+        .route(
+            "/api/pppoe/users",
+            get(admin::customers).put(pppoe_update::collection),
+        )
         .route(
             "/api/pppoe/users/online-status",
             get(activity::online_status),
@@ -209,7 +213,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/pppoe/users/status",
             axum::routing::put(pppoe_status::change),
         )
-        .route("/api/pppoe/users/{id}", get(admin::customer))
+        .route(
+            "/api/pppoe/users/{id}",
+            get(admin::customer).put(pppoe_update::one),
+        )
         .route(
             "/api/pppoe/users/{id}/sync-radius",
             axum::routing::post(pppoe_sync::sync_radius),
