@@ -366,6 +366,7 @@ pub async fn extend(
             phone: &phone,
             link_base: &link_base,
             now,
+            local: now + days.offset(),
         },
     )
     .await
@@ -424,6 +425,8 @@ struct Sale<'a> {
     phone: &'a str,
     link_base: &'a str,
     now: NaiveDateTime,
+    /// `now` on the server's own clock.
+    local: NaiveDateTime,
 }
 
 /// The customer's new date, the paid bill and its ledger row, all or nothing.
@@ -470,7 +473,8 @@ async fn sell(pool: &MySqlPool, customer: &Customer, sale: Sale<'_>) -> Result<(
     let category = match category {
         Some(id) => id,
         None => {
-            let id = row_id()?;
+            // `generateCategoryId`
+            let id = format!("CAT-{}", sale.local.format("%Y%m%d-%H%M%S"));
             sqlx::query(
                 "INSERT INTO transaction_categories (id, name, type, isActive, createdAt, updatedAt)
                  VALUES (?, 'Subscription', 'INCOME', 1, ?, ?)",
@@ -625,7 +629,7 @@ pub async fn promise(
     };
     let place = |name: &str| body.get(name).and_then(Value::as_f64);
     let isolated = text(&user, "status").as_deref() == Some("isolated");
-    let promise_id = row_id().map_err(&fail)?;
+    let promise_id = uuid::Uuid::new_v4().to_string();
     let now = now_ms();
     let mut tx = pool.begin().await.map_err(&fail)?;
     sqlx::query(

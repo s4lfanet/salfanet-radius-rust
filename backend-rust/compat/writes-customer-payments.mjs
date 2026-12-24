@@ -15,6 +15,7 @@ const old = ago(200);
 const lit = (v) => (v === null || v === undefined ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
 mask(/INV-\d{8}-[0-9A-F]{6}/g, '<nomor>');
 mask(/\b[0-9a-f]{64}\b/g, '<token>');
+mask(/CAT-\d{8}-\d{6}/g, '<kategori>');
 
 // ── Stand-ins ──
 const heard = { legacy: [], rust: [] };
@@ -173,9 +174,10 @@ await compareTimes('pppoe_users', 'id', ['expiredAt'], { where: "id LIKE 'ce\\_%
 await compareTimes('invoices', 'userId', ['dueDate', 'paidAt'], { where: "userId LIKE 'ce\\_%'" });
 
 // ── Promise ──
-const promise = step('POST', 'promise');
+const dated = (make) => (id, body, note, expect) => make(id, body, note, expect, { future: ['promiseDate'] });
+const promise = dated(step('POST', 'promise'));
 const cancel = step('DELETE', 'promise');
-const list = step('GET', 'promise');
+const list = dated(step('GET', 'promise'));
 const when = new Date(Date.now() + 7 * DAY).toISOString();
 await customer('cj_run', { expires: Date.now() + 10 * DAY });
 await customer('cj_iso', { expires: Date.now() - 20 * DAY, status: 'isolated', router: 'cp_nas', ip: '10.9.8.7' });
