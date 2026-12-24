@@ -177,11 +177,12 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(json!({ "invoice": invoice }))).into_response())
 }
 
-/// A JSON number the 32-bit column takes; Prisma refuses text and fractions.
+/// A JSON number the 32-bit column takes. Prisma refuses text and cuts a fraction off.
 fn whole(value: &Value) -> Option<i32> {
     value
         .as_f64()
-        .filter(|n| n.fract() == 0.0 && *n >= f64::from(i32::MIN) && *n <= f64::from(i32::MAX))
+        .map(f64::trunc)
+        .filter(|n| *n >= f64::from(i32::MIN) && *n <= f64::from(i32::MAX))
         .map(|n| n as i32)
 }
 
@@ -1225,13 +1226,8 @@ mod tests {
     #[test]
     fn only_whole_numbers_are_amounts() {
         assert_eq!(whole(&json!(150_000)), Some(150_000));
-        assert_eq!(whole(&json!(5.0)), Some(5));
-        for wrong in [
-            json!("150000"),
-            json!(1.5),
-            json!(3_000_000_000_i64),
-            json!(true),
-        ] {
+        assert_eq!(whole(&json!(10.5)), Some(10));
+        for wrong in [json!("150000"), json!(3_000_000_000_i64), json!(true)] {
             assert_eq!(whole(&wrong), None, "{wrong}");
         }
     }

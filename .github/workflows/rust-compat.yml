@@ -637,7 +637,7 @@ jobs:
           DB=$(fx database); RDB=$(fx rustDatabase)
           start_node "$DB" 3101
           RUST_WHATSAPP_ENABLED=true RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
-          (cd backend-rust/compat && node writes-invoices.mjs) | tee "$RUNNER_TEMP/writes-invoices.txt" | tail -140
+          (cd backend-rust/compat && node writes-invoices.mjs) | tee "$RUNNER_TEMP/writes-invoices.txt" | tail -400
           stop_all
 
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"

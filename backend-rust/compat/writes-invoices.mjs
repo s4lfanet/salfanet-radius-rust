@@ -125,7 +125,7 @@ await scenario('tagihan: buat', [
   add({ userId: 'iv_run', amount: 0 }, 'jumlah nol', { status: 400 }),
   add({ userId: 'tidak_ada', amount: 5 }, 'pelanggan tak dikenal', { status: 404 }),
   add({ userId: 'iv_run', amount: '5000' }, 'jumlah teks', ...broken),
-  add({ userId: 'iv_run', amount: 10.5 }, 'jumlah pecahan', ...broken),
+  add({ userId: 'iv_run', amount: 10.5 }, 'jumlah pecahan dipotong', { status: 201, 'invoice.amount': 10 }, { future: ['dueDate'] }),
   add({ userId: 'iv_run', amount: 5000, dueDate: 'besok' }, 'tanggal rusak', ...broken),
   add('null', 'null', ...broken),
   add({ userId: 'iv_run', amount: 75000 }, 'tanpa jatuh tempo', ok, due),
@@ -273,7 +273,7 @@ await scenario('tagihan: hapus', [
   drop('?ids=,%20,', 'daftar kosong', { status: 400 }),
   drop('?id=x', 'tak dikenal', { status: 404 }),
   drop('?id=ivi_run', 'satu', { status: 200, success: true }),
-  drop('?ids=ivi_iso,%20i_chg,x', 'beberapa', { status: 200, deletedCount: 2 }),
+  drop('?ids=ivi_iso,%20ivi_chg,x', 'beberapa', { status: 200, deletedCount: 2 }),
   drop('?ids=x', 'tidak ada yang cocok', { status: 200, deletedCount: 0 }),
 ]);
 await compareTables([...T, 'payments', 'invoice_addons'], { unordered: [...T, 'payments', 'invoice_addons'], stampedTwice: ['invoices'] });
