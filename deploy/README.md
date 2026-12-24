@@ -5,6 +5,7 @@ Skrip untuk server dengan **panel Rust**: frontend Next.js (dari repo Node, pada
 | Skrip | Fungsi |
 |---|---|
 | `install-frontend-rust.sh` | Pasang dari server bersih (butuh `DATABASE_URL` dan `PUBLIC_URL`). Aman diulang. |
+| `install-freeradius.sh` | Pasang FreeRADIUS dan arahkan modul `rest` ke backend Rust. `nas` menulis ulang daftar router; perlu dijalankan lagi setiap router ditambah atau diubah. |
 | `update-vm.sh` | Perbarui backend (biner dari rilis `rust-edge`) dan frontend (bila `legacy-ref.txt` berubah). `backend` / `frontend` untuk salah satu. Pulih otomatis bila gagal. |
 | `rust-update.sh` | Hanya biner: `check`, `apply`, `rollback`, `status`. Dipakai juga oleh tombol "Update Sekarang" di halaman Informasi Sistem. |
 | `uninstall-rust.sh` | Hapus pemasangan. Tanpa `--yes` hanya menampilkan. Tidak menghapus database. |
