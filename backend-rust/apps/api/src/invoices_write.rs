@@ -25,7 +25,7 @@ use sqlx::{MySql, QueryBuilder, Row, Transaction, mysql::MySqlRow};
 use crate::{
     AppState,
     admin::{failed, require},
-    billing_messages::{self, Reminder},
+    billing_messages::{self, Paid, Reminder},
     body::{Body, truthy},
     collector::iso,
     collector_pay::{
@@ -56,7 +56,7 @@ fn bad(message: &str) -> ApiError {
 }
 
 /// `INV-YYYYMMDD-XXXXXX`
-fn invoice_number(state: &AppState, now: NaiveDateTime) -> Result<String, sqlx::Error> {
+pub(crate) fn invoice_number(state: &AppState, now: NaiveDateTime) -> Result<String, sqlx::Error> {
     let today = CompanyClock::new(state.fallback_timezone).today(now.and_utc());
     Ok(format!(
         "INV-{}-{}",
@@ -66,7 +66,7 @@ fn invoice_number(state: &AppState, now: NaiveDateTime) -> Result<String, sqlx::
 }
 
 /// The address customers pay at: the company's own, unless it is a localhost one and the request came in by name.
-fn base_url(configured: Option<String>, headers: &HeaderMap) -> String {
+pub(crate) fn base_url(configured: Option<String>, headers: &HeaderMap) -> String {
     let header = |name: &str| {
         headers
             .get(name)
@@ -87,7 +87,7 @@ fn base_url(configured: Option<String>, headers: &HeaderMap) -> String {
         .unwrap_or_else(|| LOCALHOST.to_owned())
 }
 
-async fn company_url(state: &AppState) -> Result<Option<String>, sqlx::Error> {
+pub(crate) async fn company_url(state: &AppState) -> Result<Option<String>, sqlx::Error> {
     Ok(
         sqlx::query_scalar::<_, Option<String>>("SELECT baseUrl FROM companies LIMIT 1")
             .fetch_optional(&state.pool)
@@ -187,7 +187,7 @@ fn whole(value: &Value) -> Option<i32> {
 }
 
 /// The offset a date and time without a zone is read with.
-fn server_offset(state: &AppState) -> Duration {
+pub(crate) fn server_offset(state: &AppState) -> Duration {
     CompanyClock::new(state.fallback_timezone).offset()
 }
 
@@ -396,7 +396,7 @@ struct Settlement<'a> {
 }
 
 /// The package a bill for a change of package moves the customer to.
-fn new_package(fees: Option<String>) -> Option<String> {
+pub(crate) fn new_package(fees: Option<String>) -> Option<String> {
     let fees: Value = serde_json::from_str(&fees?).ok()?;
     fees["items"].as_array()?.iter().find_map(|item| {
         let metadata = &item["metadata"];
@@ -442,7 +442,7 @@ async fn settle(
     let expires = match (&customer, &plan) {
         (Some(customer), Some(_)) if wanted.is_some() => customer.expired_at.or(Some(now)),
         (Some(customer), Some(plan)) => {
-            expiry_for_payment(state, &clock, customer, plan, invoice, now).await?
+            expiry_for_payment(pool, state, &clock, customer, plan, invoice, now).await?
         }
         _ => None,
     };
@@ -528,8 +528,12 @@ async fn settle(
     billing_messages::after_payment(
         state,
         customer.id.clone(),
-        how.id.to_owned(),
-        expires,
+        Paid {
+            ids: vec![how.id.to_owned()],
+            number: number.clone(),
+            amount,
+            expires,
+        },
         clock,
     );
     push::payment_success(
@@ -565,6 +569,7 @@ async fn settle(
             group,
             router_id: customer.router_id.as_deref(),
             hotspot_if_typed: Some(&customer.id),
+            kick: true,
         },
     )
     .await;
@@ -624,7 +629,7 @@ async fn book(
 }
 
 /// `notifyCollectorsCustomerPaid`: nobody should drive out to collect what is already paid.
-async fn tell_collectors(
+pub(crate) async fn tell_collectors(
     state: &AppState,
     customer: &Customer,
     number: &str,

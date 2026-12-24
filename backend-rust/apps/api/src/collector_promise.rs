@@ -92,18 +92,7 @@ pub async fn create(
     let Ok(Some(user_id)) = body_text(&body, "userId") else {
         return Err(ApiError::Failed(INTERNAL));
     };
-    let user = sqlx::query(
-        "SELECT u.id, u.username, u.password, u.ipAddress, u.status, u.areaId, u.routerId,
-                p.groupName, r.id AS router_id
-           FROM pppoe_users u
-           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
-           LEFT JOIN nas r ON r.id = u.routerId
-          WHERE u.id = ?",
-    )
-    .bind(&user_id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(fail)?;
+    let user = customer(&state.pool, &user_id).await.map_err(fail)?;
     let Some(user) = user else {
         return Err(rejected(StatusCode::NOT_FOUND, "User not found"));
     };
@@ -193,29 +182,7 @@ pub async fn create(
             .execute(&state.pool)
             .await
             .map_err(fail)?;
-        // The rest is best effort in the legacy route: the promise stands whatever happens here.
-        match restore_radius(&state.pool, &user).await {
-            Ok(()) => {
-                let password = text(&user, "password").unwrap_or_default();
-                let group = text(&user, "groupName").unwrap_or_default();
-                let router = text(&user, "router_id");
-                if !group.is_empty() {
-                    router_access::reopen(
-                        &state,
-                        router_access::Customer {
-                            username: &username,
-                            password: &password,
-                            group: &group,
-                            router_id: router.as_deref(),
-                            hotspot_if_typed: None,
-                        },
-                    )
-                    .await;
-                }
-                router_access::disconnect(&state, &username).await;
-            }
-            Err(error) => tracing::warn!(%error, "RADIUS restore after a promise failed"),
-        }
+        let_in(&state, &user, true).await;
     }
 
     let until = indonesian_date(promise_date);
@@ -261,6 +228,49 @@ pub async fn create(
             },
         })),
     ))
+}
+
+/// The customer a promise is about, with what [`let_in`] needs.
+pub(crate) async fn customer(
+    pool: &MySqlPool,
+    id: &str,
+) -> Result<Option<sqlx::mysql::MySqlRow>, sqlx::Error> {
+    sqlx::query(
+        "SELECT u.id, u.username, u.password, u.ipAddress, u.status, u.areaId, u.routerId,
+                p.groupName, r.id AS router_id
+           FROM pppoe_users u
+           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
+           LEFT JOIN nas r ON r.id = u.routerId
+          WHERE u.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Lets an isolated customer back in. Best effort, as in the legacy routes: the promise stands whatever happens here.
+pub(crate) async fn let_in(state: &AppState, user: &sqlx::mysql::MySqlRow, kick: bool) {
+    if let Err(error) = restore_radius(&state.pool, user).await {
+        tracing::warn!(%error, "RADIUS restore after a promise failed");
+        return;
+    }
+    let username = text(user, "username").unwrap_or_default();
+    let group = text(user, "groupName").unwrap_or_default();
+    if !group.is_empty() {
+        router_access::reopen(
+            state,
+            router_access::Customer {
+                username: &username,
+                password: &text(user, "password").unwrap_or_default(),
+                group: &group,
+                router_id: text(user, "router_id").as_deref(),
+                hotspot_if_typed: None,
+                kick,
+            },
+        )
+        .await;
+    }
+    router_access::disconnect(state, &username).await;
 }
 
 /// The RADIUS half of un-isolating a customer: the forced reject and the reject message go, the password, the real
