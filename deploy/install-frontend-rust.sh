@@ -6,6 +6,7 @@
 # Wajib (lewat lingkungan; tidak ada nilai bawaan yang rahasia):
 #   DATABASE_URL   mysql://user:pass@127.0.0.1:3306/namadb   (database sudah dibuat)
 #   PUBLIC_URL     alamat panel, mis. http://192.168.1.10 atau https://panel.contoh.id
+# FreeRADIUS ikut dipasang (lewati dengan SKIP_FREERADIUS=1).
 # Opsional: SEED=1 (bawaan; isi data awal, termasuk admin bawaan), NODE_REPO_REF (bawaan = SHA di legacy-ref.txt),
 #           RUST_DIR, WEB_DIR, FORCE_NGINX=1, RUST_REPO_REF (bawaan main).
 # Aman dijalankan ulang: rahasia dipakai lagi, sesi tidak batal.
@@ -137,6 +138,12 @@ echo "GET /admin/login            : HTTP $code"
 echo "Biner Rust                  : $("$RUST_DIR/backend-rust/bin/salfanet-api" --version)"
 echo "Frontend (ref repo Node)    : $NODE_REPO_REF"
 [ "$ok" = 1 ] && [ "$code" = 200 ] || fail "ada yang belum sehat; periksa: pm2 logs salfanet-rust / pm2 logs salfanet-frontend"
+
+if [ "${SKIP_FREERADIUS:-0}" != 1 ]; then
+  step "8. FreeRADIUS"
+  RUST_DIR="$RUST_DIR" WEB_DIR="$WEB_DIR" bash "$RUST_DIR/deploy/install-freeradius.sh" auto \
+    || fail "panel sudah terpasang, tetapi FreeRADIUS gagal; ulangi: bash $RUST_DIR/deploy/install-freeradius.sh"
+fi
 echo
 echo "Selesai. Buka $PUBLIC_URL/admin/login"
 [ "$SEED" = 1 ] && echo "Admin bawaan dari seed: superadmin / admin123  -> GANTI sandi segera setelah login pertama."
