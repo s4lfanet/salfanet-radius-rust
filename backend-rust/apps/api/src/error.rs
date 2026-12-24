@@ -19,6 +19,8 @@ pub enum ApiError {
     InvalidUserId,
     /// A refusal with its own status: `{ error }`.
     Rejected(StatusCode, String),
+    /// [`Self::Rejected`] with the reason: `{ error, details }`.
+    Detailed(StatusCode, &'static str, String),
     /// A failure that is not a query: `{ error }` with status 500.
     Failed(&'static str),
     /// `{ success: false, error }` with a message that reaches the client.
@@ -58,6 +60,10 @@ impl IntoResponse for ApiError {
             }
             Self::Rejected(status, message) => {
                 return (status, Json(json!({ "error": message }))).into_response();
+            }
+            Self::Detailed(status, error, details) => {
+                return (status, Json(json!({ "error": error, "details": details })))
+                    .into_response();
             }
             Self::Failed(message) => {
                 return (

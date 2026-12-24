@@ -64,20 +64,46 @@ async fn secret_of(pool: &MySqlPool, address: &str) -> Result<SecretString, sqlx
             .bind(address)
             .fetch_optional(pool)
             .await?;
-    Ok(found
-        .filter(|s| !s.is_empty())
-        .map_or_else(default_secret, SecretString::from))
+    Ok(secret_or_default(found))
 }
 
-struct Session {
+pub(crate) fn secret_or_default(secret: Option<String>) -> SecretString {
+    secret
+        .filter(|s| !s.is_empty())
+        .map_or_else(default_secret, SecretString::from)
+}
+
+/// Whether the router took a new speed for a running session.
+pub(crate) async fn change_rate(
+    username: &str,
+    session: &Session,
+    secret: &SecretString,
+    rate: &str,
+) -> bool {
+    let change = Change {
+        rate: Some(rate.to_owned()),
+        group: None,
+    };
+    radclient::available() && apply(username, session, secret, &change, false).await.0
+}
+
+/// Whether the router dropped a running session.
+pub(crate) async fn dropped(username: &str, session: &Session, secret: &SecretString) -> bool {
+    succeeded(&drop_session(username, session, secret).await)
+}
+
+pub(crate) struct Session {
     row: i64,
     id: String,
-    nas: String,
+    pub nas: String,
     address: String,
 }
 
 /// The customer's open session, if its router is known.
-async fn open_session(pool: &MySqlPool, username: &str) -> Result<Option<Session>, sqlx::Error> {
+pub(crate) async fn open_session(
+    pool: &MySqlPool,
+    username: &str,
+) -> Result<Option<Session>, sqlx::Error> {
     let row = sqlx::query(
         "SELECT radacctid, acctsessionid, nasipaddress, framedipaddress FROM radacct
           WHERE username = ? AND acctstoptime IS NULL LIMIT 1",

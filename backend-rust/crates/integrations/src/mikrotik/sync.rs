@@ -293,3 +293,54 @@ pub async fn delete_arp(endpoint: &Endpoint, address: &str) -> Result<String, Er
     })
     .await
 }
+
+/// Whether the router takes this login.
+pub async fn check_login(endpoint: &Endpoint) -> Result<(), Error> {
+    within(async {
+        connect(endpoint).await?;
+        Ok(())
+    })
+    .await
+}
+
+/// Gives a running PPPoE session another speed: on the session itself (RouterOS 7), else on its queue. `false` when
+/// the router has neither.
+pub async fn set_ppp_rate(endpoint: &Endpoint, username: &str, rate: &str) -> Result<bool, Error> {
+    within(async {
+        let mut session = connect(endpoint).await?;
+        let active = session.command(&["/ppp/active/print"]).await?;
+        let running = active
+            .iter()
+            .find(|row| row.get("name").is_some_and(|n| n == username));
+        if let Some(row) = running {
+            let words = vec![
+                "/ppp/active/set".to_owned(),
+                row_id(row)?,
+                format!("=rate-limit={rate}"),
+            ];
+            match run(&mut session, words).await {
+                Ok(()) => return Ok(true),
+                // Older versions cannot; the queue is next.
+                Err(Error::Refused(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let queues = session.command(&["/queue/simple/print"]).await?;
+        let wanted = format!("<pppoe-{username}>");
+        let queue = queues.iter().find(|row| {
+            row.get("name")
+                .is_some_and(|n| *n == wanted || n == username)
+        });
+        let Some(queue) = queue else {
+            return Ok(false);
+        };
+        let words = vec![
+            "/queue/simple/set".to_owned(),
+            row_id(queue)?,
+            format!("=max-limit={rate}"),
+        ];
+        run(&mut session, words).await?;
+        Ok(true)
+    })
+    .await
+}

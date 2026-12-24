@@ -105,6 +105,19 @@ pub async fn pppoe_profiles(pool: &MySqlPool) -> Result<Vec<PppoeProfileUsage>, 
     query.build_query_as().fetch_all(pool).await
 }
 
+/// One package, every column.
+pub async fn pppoe_profile(
+    pool: &MySqlPool,
+    id: &str,
+) -> Result<Option<PppoeProfile>, sqlx::Error> {
+    let mut query = QueryBuilder::new("SELECT ");
+    query
+        .push(PROFILE_COLUMNS)
+        .push(" FROM pppoe_profiles p WHERE p.id = ")
+        .push_bind(id);
+    query.build_query_as().fetch_optional(pool).await
+}
+
 #[derive(Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 #[sqlx(rename_all = "camelCase")]

@@ -45,6 +45,7 @@ mod middleware;
 mod portal;
 mod pppoe_approvals;
 mod pppoe_create;
+mod pppoe_profiles;
 mod pppoe_status;
 mod pppoe_sync;
 mod pppoe_update;
@@ -55,7 +56,9 @@ mod query;
 mod radius;
 pub mod rate_limit;
 mod router_access;
+mod routers_write;
 mod scheduler;
+mod speed;
 pub use scheduler::start as start_scheduler;
 mod system;
 mod totp;
@@ -134,7 +137,17 @@ fn api_routes() -> Router<Arc<AppState>> {
                 .put(areas::update)
                 .delete(areas::delete),
         )
-        .route("/api/pppoe/profiles", get(admin::pppoe_profiles))
+        .route(
+            "/api/pppoe/profiles",
+            get(admin::pppoe_profiles)
+                .post(pppoe_profiles::create)
+                .put(pppoe_profiles::update)
+                .delete(pppoe_profiles::remove),
+        )
+        .route(
+            "/api/pppoe/profiles/sync-radius",
+            axum::routing::post(pppoe_profiles::sync_radius),
+        )
         .route("/api/radius/coa", get(coa::info).post(coa::act))
         .route("/api/freeradius/status", get(freeradius::status))
         .route("/api/freeradius/config/list", get(freeradius_files::list))
@@ -175,7 +188,13 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(freeradius::cleanup_stale),
         )
         .route("/api/hotspot/profiles", get(admin::hotspot_profiles))
-        .route("/api/network/routers", get(admin::routers))
+        .route(
+            "/api/network/routers",
+            get(admin::routers)
+                .post(routers_write::create)
+                .put(routers_write::update)
+                .delete(routers_write::remove),
+        )
         .route(
             "/api/pppoe/installers",
             get(admin::installers).post(installers::create),

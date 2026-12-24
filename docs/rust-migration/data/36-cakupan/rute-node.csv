@@ -344,7 +344,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/network/quality,GET,17,frontend,,belum,backend/src/app/api/network/quality/route.ts
 /api/network/route-paths,DELETE|PUT,65,frontend,,belum,backend/src/app/api/network/route-paths/route.ts
 /api/network/route-paths/auto,POST,36,frontend,,belum,backend/src/app/api/network/route-paths/auto/route.ts
-/api/network/routers,DELETE|GET|POST|PUT,514,admin_app|collector_app|frontend,GET,sebagian,backend/src/app/api/network/routers/route.ts
+/api/network/routers,DELETE|GET|POST|PUT,514,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,lengkap,backend/src/app/api/network/routers/route.ts
 /api/network/routers/:id/detect-public-ip,POST,175,,,belum,backend/src/app/api/network/routers/[id]/detect-public-ip/route.ts
 /api/network/routers/:id/interfaces,GET,109,,,belum,backend/src/app/api/network/routers/[id]/interfaces/route.ts
 /api/network/routers/:id/ping-olt,GET|POST,220,,,belum,backend/src/app/api/network/routers/[id]/ping-olt/route.ts
@@ -416,9 +416,9 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/installers,GET|POST,83,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/pppoe/installers/route.ts
 /api/pppoe/installers/:id,PATCH,68,admin_app|frontend,,belum,backend/src/app/api/pppoe/installers/[id]/route.ts
 /api/pppoe/installers/import-technicians,GET|POST,62,admin_app|frontend,,belum,backend/src/app/api/pppoe/installers/import-technicians/route.ts
-/api/pppoe/profiles,DELETE|GET|POST|PUT,410,admin_app|collector_app|frontend,GET,sebagian,backend/src/app/api/pppoe/profiles/route.ts
+/api/pppoe/profiles,DELETE|GET|POST|PUT,410,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,lengkap,backend/src/app/api/pppoe/profiles/route.ts
 /api/pppoe/profiles/sync-mikrotik,GET|POST|PUT,379,admin_app|frontend,,belum,backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts
-/api/pppoe/profiles/sync-radius,POST,179,admin_app|frontend,,belum,backend/src/app/api/pppoe/profiles/sync-radius/route.ts
+/api/pppoe/profiles/sync-radius,POST,179,admin_app|frontend,POST,lengkap,backend/src/app/api/pppoe/profiles/sync-radius/route.ts
 /api/pppoe/users,DELETE|GET|POST|PUT,141,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,sebagian,backend/src/app/api/pppoe/users/route.ts
 /api/pppoe/users/:id,GET|PUT,49,admin_app|frontend,GET|PUT,sebagian,backend/src/app/api/pppoe/users/[id]/route.ts
 /api/pppoe/users/:id/activity,GET,160,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/[id]/activity/route.ts
