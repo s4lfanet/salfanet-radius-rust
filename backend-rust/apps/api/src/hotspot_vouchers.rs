@@ -370,7 +370,7 @@ fn group_of(profile: &str, code: &str) -> String {
     format!("hotspot-{}-{code}", plain(profile))
 }
 
-fn seconds(value: i32, unit: &str) -> i64 {
+pub(crate) fn seconds(value: i32, unit: &str) -> i64 {
     let value = i64::from(value);
     match unit {
         "MINUTES" => value * 60,

@@ -618,6 +618,17 @@ jobs:
           (cd backend-rust/compat && node writes-hotspot.mjs) | tee "$RUNNER_TEMP/hotspot.txt" | tail -130
           stop_all
 
+      - name: "writes-voucher-status.mjs: voucher status, router clean-up and printing, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_vst" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          CRON_SECRET=compat-ci RUST_CRON_ENABLED=true RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && CRON_SECRET=compat-ci node writes-voucher-status.mjs) | tee "$RUNNER_TEMP/voucher-status.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

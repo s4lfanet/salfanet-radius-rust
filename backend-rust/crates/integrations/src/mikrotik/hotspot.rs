@@ -253,6 +253,67 @@ pub async fn remove_profile(endpoint: &Endpoint, name: &str) -> Result<bool, Err
     Ok(true)
 }
 
+/// What a router knows about its vouchers.
+pub struct Status {
+    /// Names with a running session.
+    pub active: HashSet<String>,
+    /// Names whose expiry scheduler, made at the first login, still runs.
+    pub scheduled: HashSet<String>,
+    pub users: HashSet<String>,
+    /// Name and text of every script, some of which are the sales of a day.
+    pub scripts: Vec<(String, String)>,
+}
+
+pub async fn status(endpoint: &Endpoint) -> Result<Status, Error> {
+    let mut session = step(connect(endpoint)).await?;
+    let names = |rows: Vec<Record>, key: &str| -> HashSet<String> {
+        rows.into_iter()
+            .filter(|row| row.get("disabled").is_none_or(|d| d != "true"))
+            .filter_map(|mut row| row.remove(key))
+            .filter(|name| !name.is_empty())
+            .collect()
+    };
+    let active = names(
+        list(&mut session, "/ip/hotspot/active/print").await?,
+        "user",
+    );
+    let scheduled = names(list(&mut session, "/system/scheduler/print").await?, "name");
+    let users = list(&mut session, "/ip/hotspot/user/print")
+        .await?
+        .into_iter()
+        .filter_map(|mut row| row.remove("name"))
+        .collect();
+    let scripts = list(&mut session, "/system/script/print")
+        .await?
+        .into_iter()
+        .filter_map(|mut row| Some((row.remove("name")?, row.remove("source")?)))
+        .collect();
+    Ok(Status {
+        active,
+        scheduled,
+        users,
+        scripts,
+    })
+}
+
+/// Hotspot users that Salfanet made, by name; `profile` keeps only the ones with that profile.
+pub async fn own_users(endpoint: &Endpoint, profile: Option<&str>) -> Result<Vec<String>, Error> {
+    const SYSTEM: [&str; 4] = ["admin", "default", "guest", "operator"];
+    let mut session = step(connect(endpoint)).await?;
+    Ok(list(&mut session, "/ip/hotspot/user/print")
+        .await?
+        .into_iter()
+        .filter(|row| {
+            profile.is_none_or(|wanted| row.get("profile").is_some_and(|p| p == wanted))
+                && row
+                    .get("comment")
+                    .is_some_and(|c| c.starts_with("salfanet:"))
+        })
+        .filter_map(|mut row| row.remove("name"))
+        .filter(|name| !name.is_empty() && !SYSTEM.contains(&name.to_lowercase().as_str()))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Print Vouchers</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 5mm;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 5px;
+      background: #fff;
+    }
+
+    .voucher-container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      align-content: flex-start;
+      width: 100%;
+    }
+
+    @media print {
+      html, body {
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        padding: 3mm;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .voucher-container {
+        width: 100%;
+        min-height: 291mm;
+        display: flex;
+        flex-wrap: wrap;
+        align-content: space-between;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="voucher-container">
+%VOUCHERS%
+</div>
+</body>
+</html>
