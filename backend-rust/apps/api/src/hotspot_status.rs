@@ -314,7 +314,15 @@ pub async fn clean_up(
     bytes: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     const FAILED: ApiError = ApiError::Failed("Failed to cleanup: Database query failed");
-    require(&state, &headers, &["hotspot.manage"]).await?;
+    require(&state, &headers, &["hotspot.manage"])
+        .await
+        .map_err(|error| match error {
+            // This route's refusal is `{ error }` alone.
+            ApiError::Unauthorized => {
+                ApiError::Rejected(StatusCode::UNAUTHORIZED, "Unauthorized".to_owned())
+            }
+            other => other,
+        })?;
     let body: Value = serde_json::from_slice(&bytes).unwrap_or_default();
     let profile = body.get("profileName").filter(|v| truthy(v)).map(shown);
     let dry = body.get("dryRun") == Some(&Value::Bool(true));
