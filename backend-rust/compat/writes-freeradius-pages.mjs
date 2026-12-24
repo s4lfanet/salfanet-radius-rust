@@ -3,9 +3,8 @@
 // shared by both sides. Compared: the answers, radtest's arguments and radcheck afterwards.
 import { randomBytes } from 'node:crypto';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { check, compareTables, finish, mask, scenario, seed, weak } from './write-diff.mjs';
+import { check, compareTables, finish, scenario, seed, weak } from './write-diff.mjs';
 
-mask(/"duration":\d+/g, 'duration');
 // Made for this run; both sides get the same text.
 const made = randomBytes(9).toString('hex');
 
@@ -52,11 +51,12 @@ await scenario('log server', [
 unlinkSync(LOG);
 await scenario('log server: berkas tidak ada', [get('/api/freeradius/logs', 'hilang', { status: 404, success: false })]);
 
-const radtest = (body, note, expect) => post('/api/freeradius/radtest', body, note, expect);
+// `duration` is how long the program took.
+const radtest = (body, note, expect) => ({ ...post('/api/freeradius/radtest', body, note, expect), ignore: ['duration'] });
 const bad = { status: 400, success: false };
 await scenario('radtest', [
-  radtest({ username: 'benar', password: made }, 'diterima'),
-  radtest({ username: 'salah', password: made, nasIP: 'nas.local', nasPort: '1813', secret: made }, 'ditolak'),
+  radtest({ username: 'benar', password: made }, 'diterima', { status: 200, 'result.responseType': 'Access-Accept' }),
+  radtest({ username: 'salah', password: made, nasIP: 'nas.local', nasPort: '1813', secret: made }, 'ditolak', { status: 200, 'result.responseType': 'Access-Reject' }),
   radtest({ username: 'benar' }, 'tanpa sandi', bad),
   radtest({ username: 'benar', password: made, nasIP: 'a b' }, 'nas salah', bad),
   radtest({ username: 'benar', password: made, nasPort: 70000 }, 'port salah', bad),

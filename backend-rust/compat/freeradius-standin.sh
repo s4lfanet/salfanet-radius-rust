@@ -20,6 +20,6 @@ case "$(basename "$0")" in
   radtest)
     echo "$*" >> "$FR_STATE.radtest"
     echo "Sent Access-Request Id 1"
-    if [ "$2" = benar ]; then printf 'Received Access-Accept Id 1 from 127.0.0.1:1812\n\tFramed-IP-Address = 10.0.0.1\n\tReply-Message = "halo"\n'
+    if [ "$1" = benar ]; then printf 'Received Access-Accept Id 1 from 127.0.0.1:1812\n\tFramed-IP-Address = 10.0.0.1\n\tReply-Message = "halo"\n'
     else echo 'Received Access-Reject Id 1'; echo 'radtest: rejected' >&2; exit 1; fi;;
 esac
