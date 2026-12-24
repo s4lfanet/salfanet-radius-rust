@@ -47,27 +47,70 @@ fn rejected(status: StatusCode, message: &str) -> ApiError {
     ApiError::Rejected(status, message.to_owned())
 }
 
-struct Customer {
-    id: String,
-    username: String,
-    password: String,
-    name: String,
-    status: String,
-    created_at: Option<NaiveDateTime>,
-    expired_at: Option<NaiveDateTime>,
-    subscription: String,
-    isolir_mode: String,
-    billing_day: Option<i64>,
-    ip_address: Option<String>,
-    area_id: Option<String>,
-    router_id: Option<String>,
+/// An invoice with its customer and package, for the routes that settle it. Takes the invoice id.
+pub(crate) const INVOICE_TO_SETTLE: &str = "SELECT i.id, i.invoiceNumber, i.status, i.amount, i.userId, i.dueDate, i.customerName, i.customerUsername, i.invoiceType,
+                i.createdAt AS invoice_created, CAST(i.additionalFees AS CHAR) AS fees,
+                u.id AS u_id, u.username, u.password, u.name AS u_name, u.status AS u_status, u.createdAt AS u_created,
+                u.expiredAt, u.subscriptionType, u.postpaidIsolirMode, u.billingDay, u.ipAddress, u.areaId, u.routerId,
+                p.id AS p_id, p.name AS p_name, p.groupName, p.validityUnit, p.validityValue
+           FROM invoices i
+           LEFT JOIN pppoe_users u ON u.id = i.userId
+           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
+          WHERE i.id = ?";
+
+pub(crate) struct Customer {
+    pub id: String,
+    pub username: String,
+    pub password: String,
+    pub name: String,
+    pub status: String,
+    pub created_at: Option<NaiveDateTime>,
+    pub expired_at: Option<NaiveDateTime>,
+    pub subscription: String,
+    pub isolir_mode: String,
+    pub billing_day: Option<i64>,
+    pub ip_address: Option<String>,
+    pub area_id: Option<String>,
+    pub router_id: Option<String>,
 }
 
-struct Plan {
-    name: String,
-    group: String,
-    unit: String,
-    value: i64,
+impl Customer {
+    /// From a row of [`INVOICE_TO_SETTLE`]; `None` for an invoice without a customer.
+    pub(crate) fn of(row: &MySqlRow) -> Option<Self> {
+        Some(Self {
+            id: text(row, "u_id")?,
+            username: text(row, "username").unwrap_or_default(),
+            password: text(row, "password").unwrap_or_default(),
+            name: text(row, "u_name").unwrap_or_default(),
+            status: text(row, "u_status").unwrap_or_default(),
+            created_at: when(row, "u_created"),
+            expired_at: when(row, "expiredAt"),
+            subscription: text(row, "subscriptionType").unwrap_or_default(),
+            isolir_mode: text(row, "postpaidIsolirMode").unwrap_or_default(),
+            billing_day: row.try_get::<Option<i64>, _>("billingDay").ok().flatten(),
+            ip_address: text(row, "ipAddress"),
+            area_id: text(row, "areaId"),
+            router_id: text(row, "routerId"),
+        })
+    }
+}
+
+pub(crate) struct Plan {
+    pub name: String,
+    pub group: String,
+    pub unit: String,
+    pub value: i64,
+}
+
+impl Plan {
+    pub(crate) fn of(row: &MySqlRow) -> Option<Self> {
+        text(row, "p_id").map(|_| Self {
+            name: text(row, "p_name").unwrap_or_default(),
+            group: text(row, "groupName").unwrap_or_default(),
+            unit: text(row, "validityUnit").unwrap_or_default(),
+            value: row.try_get::<i64, _>("validityValue").unwrap_or_default(),
+        })
+    }
 }
 
 fn days_in_month(year: i32, month: u32) -> Option<u32> {
@@ -166,6 +209,25 @@ fn expiry_after_payment(
     after_validity(days, clock, from, &plan.unit, plan.value)
 }
 
+/// `expiryForInvoicePayment`: the date paying this invoice gives its customer.
+pub(crate) async fn expiry_for_payment(
+    state: &AppState,
+    clock: &CompanyClock,
+    customer: &Customer,
+    plan: &Plan,
+    invoice: &MySqlRow,
+    now: NaiveDateTime,
+) -> Result<Option<NaiveDateTime>, sqlx::Error> {
+    if is_first_period(&state.pool, customer, invoice, now).await? {
+        return Ok(customer.expired_at);
+    }
+    let days = CompanyClock::new(state.fallback_timezone);
+    let due = when(invoice, "dueDate");
+    expiry_after_payment(&days, clock, customer, plan, due, now)
+        .map(Some)
+        .ok_or_else(|| sqlx::Error::Protocol("the new expiry is out of range".into()))
+}
+
 /// `isFirstPeriodInvoice`: the customer's first bill, raised with the account, which must keep the expiry they were
 /// created with.
 async fn is_first_period(
@@ -261,59 +323,24 @@ pub async fn mark_paid(
     let method_field = body.get("paymentMethod").filter(|v| truthy(v));
     let proof_field = body.get("collectorProof").filter(|v| truthy(v));
 
-    let invoice = sqlx::query(
-        "SELECT i.id, i.invoiceNumber, i.status, i.amount, i.userId, i.dueDate, i.customerUsername, i.invoiceType,
-                i.createdAt AS invoice_created,
-                u.id AS u_id, u.username, u.password, u.name AS u_name, u.status AS u_status, u.createdAt AS u_created,
-                u.expiredAt, u.subscriptionType, u.postpaidIsolirMode, u.billingDay, u.ipAddress, u.areaId, u.routerId,
-                p.id AS p_id, p.name AS p_name, p.groupName, p.validityUnit, p.validityValue
-           FROM invoices i
-           LEFT JOIN pppoe_users u ON u.id = i.userId
-           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
-          WHERE i.id = ?",
-    )
-    .bind(invoice_id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(fail)?;
+    let invoice = sqlx::query(INVOICE_TO_SETTLE)
+        .bind(invoice_id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(fail)?;
     let Some(invoice) = invoice else {
         return Err(rejected(StatusCode::NOT_FOUND, "Invoice tidak ditemukan"));
     };
     if text(&invoice, "status").as_deref() == Some("PAID") {
         return Err(rejected(StatusCode::BAD_REQUEST, "Invoice sudah lunas"));
     }
-    let Some(customer_id) = text(&invoice, "u_id") else {
+    let Some(customer) = Customer::of(&invoice) else {
         return Err(rejected(
             StatusCode::BAD_REQUEST,
             "Invoice tidak terhubung ke pelanggan",
         ));
     };
-    let customer = Customer {
-        id: customer_id,
-        username: text(&invoice, "username").unwrap_or_default(),
-        password: text(&invoice, "password").unwrap_or_default(),
-        name: text(&invoice, "u_name").unwrap_or_default(),
-        status: text(&invoice, "u_status").unwrap_or_default(),
-        created_at: when(&invoice, "u_created"),
-        expired_at: when(&invoice, "expiredAt"),
-        subscription: text(&invoice, "subscriptionType").unwrap_or_default(),
-        isolir_mode: text(&invoice, "postpaidIsolirMode").unwrap_or_default(),
-        billing_day: invoice
-            .try_get::<Option<i64>, _>("billingDay")
-            .ok()
-            .flatten(),
-        ip_address: text(&invoice, "ipAddress"),
-        area_id: text(&invoice, "areaId"),
-        router_id: text(&invoice, "routerId"),
-    };
-    let plan = text(&invoice, "p_id").map(|_| Plan {
-        name: text(&invoice, "p_name").unwrap_or_default(),
-        group: text(&invoice, "groupName").unwrap_or_default(),
-        unit: text(&invoice, "validityUnit").unwrap_or_default(),
-        value: invoice
-            .try_get::<i64, _>("validityValue")
-            .unwrap_or_default(),
-    });
+    let plan = Plan::of(&invoice);
 
     // A collector may only settle bills of customers in their own area and routers.
     let allowed = scope_allows(
@@ -363,22 +390,11 @@ pub async fn mark_paid(
     let clock = CompanyClock::load(&state.pool, state.fallback_timezone)
         .await
         .map_err(fail)?;
-    let invoice_due = when(&invoice, "dueDate");
     let mut new_expiry = customer.expired_at;
     if let Some(plan) = &plan {
-        let now = now_ms();
-        new_expiry = if is_first_period(&state.pool, &customer, &invoice, now)
+        new_expiry = expiry_for_payment(&state, &clock, &customer, plan, &invoice, now_ms())
             .await
-            .map_err(fail)?
-        {
-            customer.expired_at
-        } else {
-            let days = CompanyClock::new(state.fallback_timezone);
-            Some(
-                expiry_after_payment(&days, &clock, &customer, plan, invoice_due, now)
-                    .ok_or(ApiError::Failed(INTERNAL))?,
-            )
-        };
+            .map_err(fail)?;
     }
 
     let amount = invoice.try_get::<i64, _>("amount").unwrap_or_default();
@@ -554,6 +570,7 @@ pub async fn mark_paid(
             amount,
             plan: plan.as_ref().map(|p| p.name.as_str()),
             expires: new_expiry,
+            company: None,
         },
         &clock,
     )
@@ -563,7 +580,7 @@ pub async fn mark_paid(
         cancel_ont_tasks(&state, &customer_username).await;
     }
     if was_disabled && let Some(plan) = &plan {
-        match restore_radius(&state.pool, &customer, &plan.group).await {
+        match restore_radius(&state.pool, &customer, &plan.group, true).await {
             Ok(()) => {
                 router_access::reopen(
                     &state,
@@ -632,14 +649,21 @@ async fn cancel_ont_tasks(state: &AppState, username: &str) {
 }
 
 /// The RADIUS half of re-activating a customer who was cut off: the forced reject goes, the password and the real
-/// group come back, and so does the fixed address. Every row is scoped to the customer's router when they have one.
-async fn restore_radius(
+/// group come back, and so does the fixed address. A customer who was not cut off and only changes package keeps their
+/// own reject and message rows. Every row is scoped to the customer's router when they have one.
+pub(crate) async fn restore_radius(
     pool: &MySqlPool,
     customer: &Customer,
     group: &str,
+    was_cut_off: bool,
 ) -> Result<(), sqlx::Error> {
     let nas = customer.router_id.as_deref();
-    for attribute in ["Auth-Type", "NAS-IP-Address"] {
+    let blocks: &[&str] = if was_cut_off {
+        &["Auth-Type", "NAS-IP-Address"]
+    } else {
+        &[]
+    };
+    for attribute in blocks {
         sqlx::query(
             "DELETE FROM radcheck WHERE username = ? AND attribute = ? AND (? IS NULL OR nas_identifier = ?)",
         )
@@ -678,7 +702,8 @@ async fn restore_radius(
     .bind(group)
     .execute(pool)
     .await?;
-    sqlx::query(
+    if was_cut_off {
+        sqlx::query(
         "DELETE FROM radreply WHERE username = ? AND attribute = 'Reply-Message' AND (? IS NULL OR nas_identifier = ?)",
     )
     .bind(&customer.username)
@@ -686,6 +711,7 @@ async fn restore_radius(
     .bind(nas)
     .execute(pool)
     .await?;
+    }
     sqlx::query(
         "DELETE FROM radreply WHERE username = ? AND attribute = 'Framed-IP-Address' AND (? IS NULL OR nas_identifier = ?)",
     )

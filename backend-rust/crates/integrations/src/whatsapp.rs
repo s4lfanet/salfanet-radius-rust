@@ -53,7 +53,7 @@ impl Provider {
 
 /// Where the gateways with a fixed address live. The address is fixed so that a key never goes to another host;
 /// only the tests replace it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Hosts {
     test: Option<String>,
 }
@@ -64,6 +64,7 @@ impl Hosts {
     }
 }
 
+#[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     baileys_port: u16,

@@ -712,6 +712,8 @@ pub(crate) struct Settled<'a> {
     pub amount: i64,
     pub plan: Option<&'a str>,
     pub expires: Option<NaiveDateTime>,
+    /// The name and phone the message is signed with; the collector route leaves that line empty.
+    pub company: Option<(&'a str, &'a str)>,
 }
 
 /// `formatDate` of the push templates: `5 Des 2026`, in company time.
@@ -762,9 +764,13 @@ pub(crate) async fn payment_success(
     } else {
         &who.name
     };
-    // The template ends with a line for the company, which this caller leaves empty.
+    let footer = match paid.company {
+        Some((company, phone)) if !phone.is_empty() => format!("\n{company} ☎️ {phone}"),
+        Some((company, _)) => format!("\n{company}"),
+        None => "\n".to_owned(),
+    };
     let body = format!(
-        "Halo {name},\n\nTerima kasih! Pembayaran Anda telah berhasil dikonfirmasi.\n\n📋 Detail Pembayaran:\n📌 Invoice: {}\n💰 Jumlah: {amount}{}{}{}\n\n🎉 Akun Anda sekarang aktif. Terima kasih!\n",
+        "Halo {name},\n\nTerima kasih! Pembayaran Anda telah berhasil dikonfirmasi.\n\n📋 Detail Pembayaran:\n📌 Invoice: {}\n💰 Jumlah: {amount}{}{}{}\n\n🎉 Akun Anda sekarang aktif. Terima kasih!{footer}",
         paid.invoice,
         line("👤 Username", &username),
         line("📍 Alamat", who.address.as_deref().unwrap_or_default()),

@@ -44,12 +44,12 @@ fn filled(row: &MySqlRow, name: &str) -> Option<String> {
 }
 
 /// `Math.ceil(ms / 86400000)`
-fn days_up(ms: i64) -> i64 {
+pub(crate) fn days_up(ms: i64) -> i64 {
     -((-ms).div_euclid(DAY_MS))
 }
 
 /// 64 hex digits, like `randomBytes(32)`: a hash over three random UUIDs (366 random bits).
-fn payment_token() -> String {
+pub(crate) fn payment_token() -> String {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     for _ in 0..3 {
@@ -283,7 +283,7 @@ async fn message_for(
 }
 
 /// `toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })` in company time.
-fn padded_date(clock: &CompanyClock, instant: NaiveDateTime) -> String {
+pub(crate) fn padded_date(clock: &CompanyClock, instant: NaiveDateTime) -> String {
     let day = clock.today(DateTime::from_naive_utc_and_offset(instant, Utc));
     let month = MONTHS.get(day.month0() as usize).copied().unwrap_or("");
     format!("{:02} {month} {}", day.day(), day.year())
