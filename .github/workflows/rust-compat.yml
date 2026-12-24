@@ -509,6 +509,20 @@ jobs:
           (cd backend-rust/compat && node writes-radius-coa.mjs) | tee "$RUNNER_TEMP/radius-coa.txt" | tail -60
           stop_all
 
+      - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_pstat" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          mkdir -p "$RUNNER_TEMP/standin-status" "$RUNNER_TEMP/radclient-status"
+          install -m 755 backend-rust/compat/radclient-standin.sh "$RUNNER_TEMP/standin-status/radclient"
+          export PATH="$RUNNER_TEMP/standin-status:$PATH" RADCLIENT_LOGS="$RUNNER_TEMP/radclient-status"
+          RADCLIENT_LOG="$RADCLIENT_LOGS/legacy" start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-pppoe-status.mjs) | tee "$RUNNER_TEMP/pppoe-status.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-sync.mjs: one customer written to the RADIUS tables again, two databases"
         run: |
           set -o pipefail

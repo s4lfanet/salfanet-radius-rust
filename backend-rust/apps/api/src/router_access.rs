@@ -9,6 +9,7 @@ use salfanet_integrations::{
     radclient,
 };
 use secrecy::SecretString;
+use serde_json::{Value, json};
 use sqlx::{MySqlPool, Row};
 
 use crate::AppState;
@@ -98,16 +99,20 @@ pub(crate) async fn endpoint(
 
 /// `disconnectPPPoEUser`: closes the open `radacct` row, sends the CoA Disconnect-Request and removes the session
 /// over the router API, so the customer signs in again with the restored profile.
-pub(crate) async fn disconnect(state: &AppState, username: &str) {
+/// The result is the object the legacy function returns, which some routes pass on to the client.
+pub(crate) async fn disconnect(state: &AppState, username: &str) -> Value {
     if !state.router_access {
-        return;
+        return json!({ "success": false, "error": "Router access is disabled" });
     }
-    if let Err(error) = try_disconnect(&state.pool, username).await {
-        tracing::warn!(%error, username, "customer session not disconnected");
-    }
+    try_disconnect(&state.pool, username)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, username, "customer session not disconnected");
+            json!({ "success": false, "error": "Database query failed" })
+        })
 }
 
-async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<(), sqlx::Error> {
+async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<Value, sqlx::Error> {
     let open = sqlx::query(
         "SELECT nasipaddress, acctsessionid, framedipaddress, username FROM radacct
           WHERE username = ? AND acctstoptime IS NULL ORDER BY acctstarttime DESC LIMIT 1",
@@ -133,13 +138,21 @@ async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<(), sqlx::Er
                     .await?
             }
         };
+        let mut kicked = 0;
         if let Some(id) = router
             && let Some(endpoint) = endpoint(pool, &id).await?
-            && let Err(error) = access::kick_ppp(&endpoint, username).await
         {
-            tracing::warn!(%error, username, "router session not dropped");
+            match access::kick_ppp(&endpoint, username).await {
+                Ok(count) => kicked = count,
+                Err(error) => tracing::warn!(%error, username, "router session not dropped"),
+            }
         }
-        return Ok(());
+        let message = if kicked > 0 {
+            format!("Disconnected via MikroTik API ({kicked} session(s))")
+        } else {
+            "No active session".to_owned()
+        };
+        return Ok(json!({ "success": true, "message": message }));
     };
 
     let nas_address: String = open.try_get("nasipaddress")?;
@@ -164,7 +177,7 @@ async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<(), sqlx::Er
         }
     }
     let Some(nas) = nas else {
-        return Ok(());
+        return Ok(json!({ "success": false, "error": "NAS not configured" }));
     };
     let id: String = nas.try_get("id")?;
     let nasname: String = nas.try_get("nasname")?;
@@ -175,9 +188,11 @@ async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<(), sqlx::Er
         .unwrap_or(nasname);
     let secret = SecretString::from(nas.try_get::<String, _>("secret")?);
 
-    if !session.is_empty() {
-        mark_stopped(pool, &session).await?;
-    }
+    let db = !session.is_empty()
+        && mark_stopped(pool, &session).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, username, "session not marked stopped");
+            false
+        });
 
     let calling: Option<String> = if session.is_empty() {
         None
@@ -198,9 +213,13 @@ async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<(), sqlx::Er
     if let Some(mac) = calling.as_deref().filter(|mac| !mac.is_empty()) {
         attributes.push(("Calling-Station-Id", mac));
     }
-    if let Err(error) = radclient::disconnect(&target, &secret, &attributes).await {
-        tracing::warn!(%error, username, "CoA disconnect not sent");
-    }
+    let coa = radclient::disconnect(&target, &secret, &attributes)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, username, "CoA disconnect not sent");
+            false
+        });
+    let mut api = false;
 
     if let Some(endpoint) = endpoint(pool, &id).await? {
         // Same address as the CoA packet.
@@ -208,14 +227,30 @@ async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<(), sqlx::Er
             host: target,
             ..endpoint
         };
-        if let Err(error) = access::kick_first_ppp(&endpoint, username).await {
-            tracing::warn!(%error, username, "router session not dropped");
+        match access::kick_first_ppp(&endpoint, username).await {
+            Ok(count) => api = count > 0,
+            Err(error) => tracing::warn!(%error, username, "router session not dropped"),
         }
     }
-    Ok(())
+    let message = if api {
+        format!("MikroTik API disconnected {username}")
+    } else if coa {
+        format!("CoA disconnected {username}")
+    } else if db {
+        "Session marked stopped in DB".to_owned()
+    } else {
+        "All disconnect methods failed".to_owned()
+    };
+    Ok(json!({
+        "success": db || coa || api,
+        "message": message,
+        "apiSuccess": api,
+        "coaSuccess": coa,
+        "dbSuccess": db,
+    }))
 }
 
-async fn mark_stopped(pool: &MySqlPool, session: &str) -> Result<(), sqlx::Error> {
+async fn mark_stopped(pool: &MySqlPool, session: &str) -> Result<bool, sqlx::Error> {
     let row = sqlx::query(
         "SELECT radacctid, acctstarttime FROM radacct WHERE acctsessionid = ? AND acctstoptime IS NULL LIMIT 1",
     )
@@ -223,10 +258,10 @@ async fn mark_stopped(pool: &MySqlPool, session: &str) -> Result<(), sqlx::Error
     .fetch_optional(pool)
     .await?;
     let Some(row) = row else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(started) = row.try_get::<Option<NaiveDateTime>, _>("acctstarttime")? else {
-        return Ok(());
+        return Ok(false);
     };
     let stopped = Utc::now().naive_utc();
     sqlx::query(
@@ -238,5 +273,5 @@ async fn mark_stopped(pool: &MySqlPool, session: &str) -> Result<(), sqlx::Error
     .bind(row.try_get::<i64, _>("radacctid")?)
     .execute(pool)
     .await?;
-    Ok(())
+    Ok(true)
 }

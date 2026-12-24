@@ -70,6 +70,7 @@ pub async fn disable_ppp_secret(
     endpoint: &Endpoint,
     username: &str,
     password: &str,
+    comment: Option<&str>,
 ) -> Result<(), Error> {
     within(async {
         let mut session = connect(endpoint).await?;
@@ -77,7 +78,7 @@ pub async fn disable_ppp_secret(
         let existing = secrets
             .iter()
             .find(|row| row.get("name").is_some_and(|name| name == username));
-        let words = match existing {
+        let mut words = match existing {
             Some(row) => vec![
                 "/ppp/secret/set".to_owned(),
                 format!("=.id={}", id(row).ok_or(Error::Protocol("row without id"))?),
@@ -91,6 +92,9 @@ pub async fn disable_ppp_secret(
                 "=disabled=yes".to_owned(),
             ],
         };
+        if let (None, Some(comment)) = (existing, comment) {
+            words.push(format!("=comment={comment}"));
+        }
         send(&mut session, &words).await
     })
     .await

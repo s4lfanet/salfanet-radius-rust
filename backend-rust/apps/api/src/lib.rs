@@ -38,6 +38,7 @@ pub mod live;
 mod login;
 mod middleware;
 mod portal;
+mod pppoe_status;
 mod pppoe_sync;
 mod public;
 mod push;
@@ -163,6 +164,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route("/api/dashboard/revenue-trend", get(activity::revenue_trend))
         // Static siblings such as `/api/pppoe/users/export` stay on Node, so
         // the proxy must not forward them here.
+        .route(
+            "/api/pppoe/users/status",
+            axum::routing::put(pppoe_status::change),
+        )
         .route("/api/pppoe/users/{id}", get(admin::customer))
         .route(
             "/api/pppoe/users/{id}/sync-radius",

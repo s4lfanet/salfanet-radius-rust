@@ -95,6 +95,21 @@ fn record(row: &MySqlRow) -> Result<Record, sqlx::Error> {
     Ok(record)
 }
 
+/// The customer as a Prisma update returns it: every column, no relations.
+pub async fn row(pool: &MySqlPool, id: &str) -> Result<Option<Value>, sqlx::Error> {
+    let mut query = QueryBuilder::<MySql>::new("SELECT ");
+    query
+        .push(COLUMNS)
+        .push(" FROM pppoe_users WHERE id = ")
+        .push_bind(id);
+    let Some(found) = query.build().fetch_optional(pool).await? else {
+        return Ok(None);
+    };
+    serde_json::to_value(record(&found)?)
+        .map(Some)
+        .map_err(|error| sqlx::Error::Decode(Box::new(error)))
+}
+
 pub struct Filter {
     /// `None` hides stopped, pending and rejected customers.
     pub status: Option<String>,
