@@ -116,7 +116,9 @@ const TIME_TOLERANCE_MS = 60_000;
 //   - a row has been modified (updatedAt after createdAt) on both sides or neither,
 //   - the rows come in the same order when sorted by createdAt, except for the tables named in `unordered`: rows one
 //     request makes in a loop can share a millisecond, and their order then depends on timing alone.
-export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS, unordered = [] } = {}) {
+// `stampedTwice`: tables where the legacy code sets createdAt itself and Prisma sets updatedAt a moment later, so a new
+// row's two times differ by some milliseconds; only a gap over a second counts as modified there.
+export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS, unordered = [], stampedTwice = [] } = {}) {
   const dump = async (side) => {
     const rows = {};
     for (const table of tables) {
@@ -160,7 +162,8 @@ export async function compareTables(tables, { tolerance = TIME_TOLERANCE_MS, uno
         if (gap > tolerance) fail(`table ${table} ${column} of ${row.key.slice(0, 120)} differs by ${Math.round(gap / 1000)} s between the sides`);
       }
       if (row.updatedAt !== null && other.updatedAt !== null) {
-        const [m1, m2] = [row.updatedAt > row.createdAt, other.updatedAt > other.createdAt];
+        const slack = stampedTwice.includes(table) ? 1000 : 0;
+        const [m1, m2] = [row.updatedAt > row.createdAt + slack, other.updatedAt > other.createdAt + slack];
         if (m1 !== m2) fail(`table ${table} ${row.key.slice(0, 120)}: modified on ${m1 ? 'legacy' : 'rust'} only`);
       }
     });

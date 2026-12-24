@@ -150,7 +150,7 @@ await scenario('hapus', [
 ]);
 
 const tables = ['pppoe_users', 'invoices', 'installers', 'radcheck', 'radreply', 'radusergroup', 'radacct', 'external_task', 'activity_logs'];
-await compareTables(tables, { unordered: tables });
+await compareTables(tables, { unordered: tables, stampedTwice: ['invoices'] });
 await compareTimes('pppoe_users', 'username', ['expiredAt', 'createdAt', 'installDate', 'approvedAt'], { where: "username LIKE 'u-%'" });
 await compareTimes('invoices', 'customerUsername', ['dueDate'], { where: "customerUsername LIKE 'u-p%'" });
 await finish();
