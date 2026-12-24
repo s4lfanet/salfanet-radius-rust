@@ -33,6 +33,8 @@ mod freeradius;
 mod freeradius_data;
 mod freeradius_files;
 mod gateway;
+mod hotspot_profiles;
+mod hotspot_vouchers;
 mod installers;
 mod internal;
 mod invoice_generate;
@@ -69,7 +71,7 @@ use std::{sync::Arc, time::Duration};
 use axum::{
     Router,
     http::{HeaderName, HeaderValue, StatusCode, header},
-    routing::get,
+    routing::{get, post},
 };
 use chrono_tz::Tz;
 use metrics_exporter_prometheus::PrometheusHandle;
@@ -187,7 +189,6 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/freeradius/cleanup-stale",
             axum::routing::post(freeradius::cleanup_stale),
         )
-        .route("/api/hotspot/profiles", get(admin::hotspot_profiles))
         .route(
             "/api/network/routers",
             get(admin::routers)
@@ -500,7 +501,9 @@ fn api_routes() -> Router<Arc<AppState>> {
     // A scheduled job takes as long as its customers need, so it is added after the request limit.
     routes = routes
         .route_layer(request_limit())
-        .route("/api/cron", axum::routing::post(cron::run));
+        .route("/api/cron", axum::routing::post(cron::run))
+        // These wait for every router, and a batch can be large.
+        .merge(hotspot_routes());
     for (name, value) in API_HEADERS {
         routes = routes.route_layer(SetResponseHeaderLayer::overriding(
             name,
@@ -508,6 +511,58 @@ fn api_routes() -> Router<Arc<AppState>> {
         ));
     }
     routes
+}
+
+fn hotspot_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route(
+            "/api/hotspot/profiles",
+            get(admin::hotspot_profiles)
+                .post(hotspot_profiles::create)
+                .put(hotspot_profiles::update)
+                .delete(hotspot_profiles::remove),
+        )
+        .route("/api/hotspot/profiles/sync", post(hotspot_profiles::sync))
+        .route(
+            "/api/hotspot/voucher",
+            get(hotspot_vouchers::list)
+                .post(hotspot_vouchers::generate)
+                .patch(hotspot_vouchers::patch)
+                .delete(hotspot_vouchers::remove),
+        )
+        .route(
+            "/api/hotspot/voucher/{id}",
+            axum::routing::delete(hotspot_vouchers::remove_one)
+                .post(hotspot_vouchers::send_whatsapp_by_id),
+        )
+        .route(
+            "/api/hotspot/voucher/bulk",
+            get(hotspot_vouchers::csv).post(hotspot_vouchers::import),
+        )
+        .route(
+            "/api/hotspot/voucher/bulk-delete",
+            post(hotspot_vouchers::bulk_delete),
+        )
+        .route(
+            "/api/hotspot/voucher/delete-expired",
+            post(hotspot_vouchers::delete_expired),
+        )
+        .route(
+            "/api/hotspot/voucher/delete-multiple",
+            post(hotspot_vouchers::delete_multiple),
+        )
+        .route(
+            "/api/hotspot/voucher/manual",
+            post(hotspot_vouchers::manual),
+        )
+        .route(
+            "/api/hotspot/voucher/resync",
+            post(hotspot_vouchers::resync),
+        )
+        .route(
+            "/api/hotspot/voucher/send-whatsapp",
+            post(hotspot_vouchers::send_whatsapp),
+        )
 }
 
 fn request_limit() -> TimeoutLayer {

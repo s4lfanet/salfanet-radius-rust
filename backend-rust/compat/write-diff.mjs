@@ -39,7 +39,7 @@ const masks = [];
 export const mask = (pattern, name) => masks.push([pattern, name]);
 export const masked = (text) => masks.reduce((t, [pattern, name]) => t.replace(pattern, name), text);
 
-const normalise = (value, saved, keepTimes, ignore = []) => {
+const normalise = (value, saved, keepTimes, ignore = [], drop = []) => {
   const names = Object.entries(saved);
   const walk = (v) => {
     if (typeof v === 'string') {
@@ -49,7 +49,7 @@ const normalise = (value, saved, keepTimes, ignore = []) => {
         .replace(GENERATED_ID, '<id>');
     }
     if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).map((k) => [k, ignore.includes(k) ? '<any>' : walk(v[k])]));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).filter((k) => !drop.includes(k)).map((k) => [k, ignore.includes(k) ? '<any>' : walk(v[k])]));
     return v;
   };
   return walk(value);
@@ -95,11 +95,12 @@ export async function scenario(name, steps) {
       failures++;
       console.log(`WEAK ${label}: legacy said ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
     }
+    // `drop`: keys only one side sends, on purpose.
     // `statusOnly`: the legacy body quotes the text of an engine or library error.
     if (step.statusOnly) for (const side of [a, b]) side.body = null;
     checkTimes('legacy', a.body, label, step.future);
     checkTimes('rust', b.body, label, step.future);
-    const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved, step.keepTimes, step.ignore)), JSON.stringify(normalise(b, sides.rust.saved, step.keepTimes, step.ignore))];
+    const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved, step.keepTimes, step.ignore, step.drop)), JSON.stringify(normalise(b, sides.rust.saved, step.keepTimes, step.ignore, step.drop))];
     if (x !== y) fail(`${label}\n  legacy: ${x.slice(0, 400)}\n  rust:   ${y.slice(0, 400)}`);
     else console.log(`ok   ${label} → ${a.status}`);
   }
