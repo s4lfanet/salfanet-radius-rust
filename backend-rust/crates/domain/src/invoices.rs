@@ -45,6 +45,17 @@ pub struct Filter {
     pub installer: InstallerFilter,
 }
 
+/// Every column of an invoice `i`, under the names of the Prisma model.
+const COLUMNS: &str = "i.id, i.invoiceNumber, i.userId, i.amount, i.status, i.dueDate, i.paidAt,
+                i.createdAt, i.updatedAt, i.paymentLink, i.paymentToken, i.customerName,
+                i.customerPhone, i.customerEmail, i.customerUsername, i.sentReminders, i.notes,
+                i.paid_by_id AS paidById, i.paymentMethod, i.collectorProof, i.discountReason,
+                i.discount_by_id AS discountById,
+                i.settlement_confirmed_by AS settlementConfirmedById,
+                i.settlement_confirmed_at AS settlementConfirmedAt, i.invoiceType, i.baseAmount,
+                CAST(i.taxRate AS CHAR) AS taxRate,
+                CAST(i.additionalFees AS CHAR) AS additionalFees, i.addonAmount,";
+
 const FROM: &str = " FROM invoices i
      LEFT JOIN pppoe_users u ON u.id = i.userId
      LEFT JOIN installers ins ON ins.id = u.installer_id";
@@ -225,17 +236,9 @@ pub async fn page(
     offset: u64,
     limit: u64,
 ) -> Result<Vec<Invoice>, sqlx::Error> {
-    let mut query = QueryBuilder::new(
-        "SELECT i.id, i.invoiceNumber, i.userId, i.amount, i.status, i.dueDate, i.paidAt,
-                i.createdAt, i.updatedAt, i.paymentLink, i.paymentToken, i.customerName,
-                i.customerPhone, i.customerEmail, i.customerUsername, i.sentReminders, i.notes,
-                i.paid_by_id AS paidById, i.paymentMethod, i.collectorProof, i.discountReason,
-                i.discount_by_id AS discountById,
-                i.settlement_confirmed_by AS settlementConfirmedById,
-                i.settlement_confirmed_at AS settlementConfirmedAt, i.invoiceType, i.baseAmount,
-                CAST(i.taxRate AS CHAR) AS taxRate,
-                CAST(i.additionalFees AS CHAR) AS additionalFees, i.addonAmount,
-                u.id AS c_id, u.customer_id AS c_customerId, u.name AS c_name,
+    let mut query = QueryBuilder::new("SELECT ");
+    query.push(COLUMNS).push(
+        " u.id AS c_id, u.customer_id AS c_customerId, u.name AS c_name,
                 u.phone AS c_phone, u.email AS c_email, u.username AS c_username,
                 p.name AS c_profile, a.id AS a_id, a.name AS a_name,
                 ins.id AS n_id, ins.name AS n_name",
@@ -257,6 +260,31 @@ pub async fn page(
         .push_bind(offset);
     let rows = query.build().fetch_all(pool).await?;
     rows.iter().map(invoice).collect()
+}
+
+/// One invoice with its customer's name, phone and e-mail, as the write routes answer it.
+pub async fn with_contact(pool: &MySqlPool, id: &str) -> Result<Option<Value>, sqlx::Error> {
+    let mut query = QueryBuilder::new("SELECT ");
+    query
+        .push(COLUMNS)
+        .push(
+            " NULL AS c_id, u.id AS contact, u.name AS c_name, u.phone AS c_phone, u.email AS c_email
+              FROM invoices i LEFT JOIN pppoe_users u ON u.id = i.userId WHERE i.id = ",
+        )
+        .push_bind(id);
+    let Some(row) = query.build().fetch_optional(pool).await? else {
+        return Ok(None);
+    };
+    let mut out = serde_json::to_value(invoice(&row)?)
+        .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+    if row.try_get::<Option<String>, _>("contact")?.is_some() {
+        out["user"] = serde_json::json!({
+            "name": row.try_get::<String, _>("c_name")?,
+            "phone": row.try_get::<String, _>("c_phone")?,
+            "email": row.try_get::<Option<String>, _>("c_email")?,
+        });
+    }
+    Ok(Some(out))
 }
 
 pub async fn count(pool: &MySqlPool, filter: &Filter) -> Result<i64, sqlx::Error> {

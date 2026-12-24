@@ -30,15 +30,15 @@ impl Outcome {
     }
 }
 
-struct Calendar {
+pub(crate) struct Calendar {
     /// Reads the day of an instant.
-    days: CompanyClock,
+    pub days: CompanyClock,
     /// Gives the offset of the end of a day.
-    company: CompanyClock,
+    pub company: CompanyClock,
 }
 
 impl Calendar {
-    fn day(&self, instant: NaiveDateTime) -> NaiveDate {
+    pub(crate) fn day(&self, instant: NaiveDateTime) -> NaiveDate {
         self.days
             .today(DateTime::from_naive_utc_and_offset(instant, Utc))
     }
@@ -47,27 +47,27 @@ impl Calendar {
         day.and_hms_opt(0, 0, 0).unwrap_or_default() - self.company.offset()
     }
 
-    fn end_of(&self, day: NaiveDate) -> NaiveDateTime {
+    pub(crate) fn end_of(&self, day: NaiveDate) -> NaiveDateTime {
         day.and_hms_milli_opt(23, 59, 59, 999).unwrap_or_default() - self.company.offset()
     }
 }
 
-fn first_of(day: NaiveDate) -> NaiveDate {
+pub(crate) fn first_of(day: NaiveDate) -> NaiveDate {
     day.with_day(1).unwrap_or(day)
 }
 
-fn last_of(day: NaiveDate) -> NaiveDate {
+pub(crate) fn last_of(day: NaiveDate) -> NaiveDate {
     first_of(first_of(day) + Duration::days(31)) - Duration::days(1)
 }
 
 /// The billing day of the month of `day`, clamped to the month.
-fn billing_date(day: NaiveDate, billing: Option<i32>) -> NaiveDate {
+pub(crate) fn billing_date(day: NaiveDate, billing: Option<i32>) -> NaiveDate {
     let wanted = u32::try_from(billing.unwrap_or(1).max(1)).unwrap_or(1);
     day.with_day(wanted.min(last_of(day).day())).unwrap_or(day)
 }
 
 /// `amount + PPN`, rounded as `Math.round` does for a positive number.
-fn with_tax(base: i64, rate: i32) -> i64 {
+pub(crate) fn with_tax(base: i64, rate: i32) -> i64 {
     let base = base as f64;
     (base + base * f64::from(rate) / 100.0).round() as i64
 }
@@ -84,7 +84,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 /// A 21 character URL-safe id, like the legacy `nanoid()`.
-fn row_id() -> Result<String, sqlx::Error> {
+pub(crate) fn row_id() -> Result<String, sqlx::Error> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
     Ok(random::<21>()?
         .iter()

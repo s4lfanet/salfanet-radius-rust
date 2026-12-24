@@ -8,6 +8,7 @@ mod areas;
 mod auto_isolir;
 mod auto_renewal;
 mod auto_stop;
+mod billing_messages;
 mod body;
 pub mod cache;
 mod cleanup;
@@ -41,6 +42,7 @@ mod internal;
 mod invoice_generate;
 mod invoice_jobs;
 mod invoice_reminder;
+mod invoices_write;
 mod js_date;
 pub mod live;
 mod login;
@@ -202,7 +204,14 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/pppoe/installers",
             get(admin::installers).post(installers::create),
         )
-        .route("/api/invoices", get(admin::invoices))
+        .route(
+            "/api/invoices",
+            get(admin::invoices)
+                .post(invoices_write::create)
+                .put(invoices_write::update)
+                .delete(invoices_write::remove),
+        )
+        .route("/api/invoices/check", get(invoices_write::check))
         .route(
             "/api/pppoe/users",
             get(admin::customers)
@@ -505,7 +514,13 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route_layer(request_limit())
         .route("/api/cron", axum::routing::post(cron::run))
         // These wait for every router, and a batch can be large.
-        .merge(hotspot_routes());
+        .merge(hotspot_routes())
+        // One bill per customer, or a message gateway that is slow to answer.
+        .route("/api/invoices/generate", post(invoices_write::generate))
+        .route(
+            "/api/invoices/send-reminder",
+            post(invoices_write::send_reminder),
+        );
     for (name, value) in API_HEADERS {
         routes = routes.route_layer(SetResponseHeaderLayer::overriding(
             name,
