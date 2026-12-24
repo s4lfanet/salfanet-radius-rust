@@ -509,6 +509,21 @@ jobs:
           (cd backend-rust/compat && node writes-radius-coa.mjs) | tee "$RUNNER_TEMP/radius-coa.txt" | tail -60
           stop_all
 
+      - name: "writes-freeradius.mjs: FreeRADIUS service page with stand-in systemctl, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_frsvc" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          BIN="$RUNNER_TEMP/standin-fr"; export FR_STATES="$RUNNER_TEMP/fr-state"
+          mkdir -p "$BIN" "$FR_STATES"
+          for name in systemctl pgrep ps freeradius; do install -m 755 backend-rust/compat/freeradius-standin.sh "$BIN/$name"; done
+          # Only the two backends see the stand-ins; stop_all and the scripts keep the real tools.
+          PATH="$BIN:$PATH" FR_STATE="$FR_STATES/legacy" start_node "$DB" 3101
+          PATH="$BIN:$PATH" FR_STATE="$FR_STATES/rust" start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-freeradius.mjs) | tee "$RUNNER_TEMP/freeradius.txt" | tail -40
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

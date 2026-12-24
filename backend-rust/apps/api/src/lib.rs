@@ -27,6 +27,7 @@ mod customer_notices;
 mod customer_reads;
 mod customer_requests;
 mod error;
+mod freeradius;
 mod gateway;
 mod installers;
 mod internal;
@@ -126,6 +127,23 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/pppoe/profiles", get(admin::pppoe_profiles))
         .route("/api/radius/coa", get(coa::info).post(coa::act))
+        .route("/api/freeradius/status", get(freeradius::status))
+        .route(
+            "/api/freeradius/start",
+            axum::routing::post(freeradius::start),
+        )
+        .route(
+            "/api/freeradius/stop",
+            axum::routing::post(freeradius::stop),
+        )
+        .route(
+            "/api/freeradius/restart",
+            axum::routing::post(freeradius::restart),
+        )
+        .route(
+            "/api/freeradius/cleanup-stale",
+            axum::routing::post(freeradius::cleanup_stale),
+        )
         .route("/api/hotspot/profiles", get(admin::hotspot_profiles))
         .route("/api/network/routers", get(admin::routers))
         .route(
