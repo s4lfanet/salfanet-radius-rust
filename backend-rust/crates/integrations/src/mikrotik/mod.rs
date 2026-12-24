@@ -5,6 +5,7 @@
 //! for the calls ported so far.
 
 pub mod access;
+pub mod sync;
 mod wire;
 
 use std::{

@@ -1,7 +1,7 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
 //! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update`, `invoice_auto_cancel`, `invoice_generate`,
-//! `invoice_reminder`, `auto_renewal` and the five cleanup jobs are in Rust so far; every other job of the legacy list is answered with 501, never with
+//! `invoice_reminder`, `auto_renewal`, `external_task_processor` and the five cleanup jobs are in Rust so far; every other job of the legacy list is answered with 501, never with
 //! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true`, as the legacy backend runs
 //! the same jobs; the jobs that cut a customer off also need `RUST_ROUTER_ACCESS_ENABLED=true`, because doing it in the
 //! database alone would leave the router open.
@@ -22,7 +22,7 @@ use sqlx::MySqlPool;
 
 use crate::{
     AppState, admin, auto_isolir, auto_renewal, auto_stop, cleanup, collector_setoran::now_ms,
-    error::ApiError, invoice_generate, invoice_jobs, invoice_reminder,
+    error::ApiError, external_tasks, invoice_generate, invoice_jobs, invoice_reminder,
 };
 
 const INTERNAL: &str = "Internal server error";
@@ -83,6 +83,7 @@ enum Job {
     CronHistoryCleanup,
     RadpostauthCleanup,
     TrackingCleanup,
+    ExternalTasks,
 }
 
 impl Job {
@@ -100,13 +101,17 @@ impl Job {
             "cron_history_cleanup" => Some(Self::CronHistoryCleanup),
             "radpostauth_cleanup" => Some(Self::RadpostauthCleanup),
             "tracking_cleanup" => Some(Self::TrackingCleanup),
+            "external_task_processor" => Some(Self::ExternalTasks),
             _ => None,
         }
     }
 
     /// Whether the job changes router accounts.
     fn needs_router(self) -> bool {
-        matches!(self, Self::Isolir | Self::Stop | Self::AutoRenewal)
+        matches!(
+            self,
+            Self::Isolir | Self::Stop | Self::AutoRenewal | Self::ExternalTasks
+        )
     }
 
     /// `manual`: started by an admin, not by the cron runner.
@@ -164,6 +169,10 @@ impl Job {
             Self::RadpostauthCleanup => Done {
                 label: "RADIUS Auth Log Cleanup",
                 result: cleanup::radpostauth(&state.pool).await?,
+            },
+            Self::ExternalTasks => Done {
+                label: "External Task Processor",
+                result: external_tasks::run(state).await?,
             },
             Self::TrackingCleanup => Done {
                 label: "Tracking Cleanup",

@@ -112,7 +112,7 @@ pub(crate) async fn disconnect(state: &AppState, username: &str) -> Value {
         })
 }
 
-async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<Value, sqlx::Error> {
+pub(crate) async fn try_disconnect(pool: &MySqlPool, username: &str) -> Result<Value, sqlx::Error> {
     let open = sqlx::query(
         "SELECT nasipaddress, acctsessionid, framedipaddress, username FROM radacct
           WHERE username = ? AND acctstoptime IS NULL ORDER BY acctstarttime DESC LIMIT 1",
