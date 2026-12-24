@@ -293,7 +293,7 @@ async fn on_router(endpoint: &Endpoint, who: &Subscriber) {
 }
 
 /// `sendIsolationNotice`: the push, and WhatsApp when the isolation settings ask for it.
-async fn notify(state: &AppState, user_id: &str) -> Result<(), sqlx::Error> {
+pub(crate) async fn notify(state: &AppState, user_id: &str) -> Result<(), sqlx::Error> {
     let pool = &state.pool;
     let user = sqlx::query(
         "SELECT u.username, u.name, u.phone, u.address, u.customer_id, u.expiredAt, p.name AS plan, a.name AS area

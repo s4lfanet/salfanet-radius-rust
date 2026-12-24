@@ -438,7 +438,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/users/migrate-local-auth,POST,83,,,belum,backend/src/app/api/pppoe/users/migrate-local-auth/route.ts
 /api/pppoe/users/online-status,GET,85,admin_app|frontend,GET,lengkap,backend/src/app/api/pppoe/users/online-status/route.ts
 /api/pppoe/users/send-notification,POST,239,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/send-notification/route.ts
-/api/pppoe/users/status,PUT,325,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/status/route.ts
+/api/pppoe/users/status,PUT,325,admin_app|frontend,PUT,sebagian,backend/src/app/api/pppoe/users/status/route.ts
 /api/pppoe/users/sync-audit,GET|POST,448,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/sync-audit/route.ts
 /api/pppoe/users/sync-check,GET|POST,151,,,belum,backend/src/app/api/pppoe/users/sync-check/route.ts
 /api/pppoe/users/sync-mikrotik,GET|POST,375,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/sync-mikrotik/route.ts

@@ -117,7 +117,7 @@ async fn stop(state: &AppState, customer: &MySqlRow) -> Result<bool, sqlx::Error
 async fn on_router(endpoint: &Endpoint, connection: &str, username: &str, password: &str) {
     let (changed, kicked) = match connection {
         "PPPOE" => (
-            access::disable_ppp_secret(endpoint, username, password).await,
+            access::disable_ppp_secret(endpoint, username, password, None).await,
             access::kick_ppp(endpoint, username).await,
         ),
         "HOTSPOT" => (

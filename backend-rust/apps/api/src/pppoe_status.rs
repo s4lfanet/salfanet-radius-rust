@@ -1,0 +1,366 @@
+//! `PUT /api/pppoe/users/status`: an admin sets a customer to active, isolated, blocked or stopped. The RADIUS rows
+//! follow in one transaction, then the router, the running session, the activity log and the notifications.
+//!
+//! Router and session changes need `RUST_ROUTER_ACCESS_ENABLED=true`. Not in Rust yet: the isolation e-mail and the
+//! browser push. A notification of type reactivated or status change reaches the admin bell and admin app only.
+
+use std::sync::Arc;
+
+use axum::{Json, body::Bytes, extract::State, http::HeaderMap, http::StatusCode};
+use salfanet_domain::{
+    audit::{self, Entry},
+    customers,
+};
+use salfanet_integrations::mikrotik::access;
+use serde_json::{Value, json};
+use sqlx::{MySqlPool, Row};
+
+use crate::{
+    AppState, admin::require_admin, areas::client_address, auto_isolir, body::Body,
+    collector_setoran::now_ms, error::ApiError, push, router_access,
+};
+
+const FAILED: ApiError = ApiError::Failed("Failed to change status");
+
+fn failed(error: impl std::fmt::Display) -> ApiError {
+    tracing::error!(%error, "status change failed");
+    FAILED
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Status {
+    Active,
+    Isolated,
+    Blocked,
+    Stop,
+}
+
+impl Status {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "active" => Some(Self::Active),
+            "isolated" => Some(Self::Isolated),
+            "blocked" => Some(Self::Blocked),
+            "stop" => Some(Self::Stop),
+            _ => None,
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Isolated => "isolated",
+            Self::Blocked => "blocked",
+            Self::Stop => "stop",
+        }
+    }
+}
+
+struct Customer {
+    id: String,
+    username: String,
+    name: String,
+    password: String,
+    status: String,
+    address: Option<String>,
+    connection: String,
+    group: Option<String>,
+    router: Option<String>,
+    local: bool,
+}
+
+pub async fn change(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let (admin, _) = require_admin(&state, &headers, &["customers.edit"]).await?;
+    let body = Body::parse(&bytes).ok_or(FAILED)?;
+    if !body.has("userId") || !body.has("status") {
+        return Err(ApiError::Rejected(
+            StatusCode::BAD_REQUEST,
+            "Missing userId or status".to_owned(),
+        ));
+    }
+    let Some(status) = body
+        .get("status")
+        .and_then(Value::as_str)
+        .and_then(Status::parse)
+    else {
+        return Err(ApiError::Rejected(
+            StatusCode::BAD_REQUEST,
+            "Invalid status. Must be: active, isolated, blocked, or stop".to_owned(),
+        ));
+    };
+    let id = body.get("userId").and_then(Value::as_str).ok_or(FAILED)?;
+    let Some(customer) = load(&state.pool, id).await.map_err(failed)? else {
+        return Err(ApiError::Rejected(
+            StatusCode::NOT_FOUND,
+            "User not found".to_owned(),
+        ));
+    };
+
+    write(&state.pool, &customer, status)
+        .await
+        .map_err(failed)?;
+    let updated = customers::row(&state.pool, &customer.id)
+        .await
+        .map_err(failed)?
+        .ok_or(FAILED)?;
+    on_router(&state, &customer, status).await;
+    let coa = router_access::disconnect(&state, &customer.username).await;
+
+    let email: Option<String> = sqlx::query_scalar("SELECT email FROM admin_users WHERE id = ?")
+        .bind(&admin.id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(failed)?
+        .flatten();
+    audit::record(
+        &state.pool,
+        Entry {
+            username: email
+                .as_deref()
+                .filter(|e| !e.is_empty())
+                .unwrap_or("system"),
+            role: Some(&admin.role),
+            action: "status_change",
+            description: format!(
+                "Changed user {} status from {} to {}",
+                customer.username,
+                customer.status,
+                status.name()
+            ),
+            module: "pppoe",
+            ip_address: Some(&client_address(&headers)),
+            metadata: Some(json!({
+                "userId": customer.id,
+                "username": customer.username,
+                "name": customer.name,
+                "oldStatus": customer.status,
+                "newStatus": status.name(),
+            })),
+        },
+    )
+    .await;
+    if customer.status != status.name() {
+        notify(&state, &customer, status).await;
+    }
+    Ok(Json(
+        json!({ "success": true, "user": updated, "coa": coa }),
+    ))
+}
+
+async fn load(pool: &MySqlPool, id: &str) -> Result<Option<Customer>, sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT u.id, u.username, u.name, u.password, u.status, u.ipAddress, u.connectionType,
+                p.groupName, r.id AS routerId, r.authMode
+           FROM pppoe_users u
+           LEFT JOIN pppoe_profiles p ON p.id = u.profileId
+           LEFT JOIN nas r ON r.id = u.routerId
+          WHERE u.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let filled = |column: &str| -> Result<Option<String>, sqlx::Error> {
+        Ok(row
+            .try_get::<Option<String>, _>(column)?
+            .filter(|v| !v.is_empty()))
+    };
+    Ok(Some(Customer {
+        id: row.try_get("id")?,
+        username: row.try_get("username")?,
+        name: row.try_get("name")?,
+        password: row.try_get("password")?,
+        status: row.try_get("status")?,
+        address: filled("ipAddress")?,
+        connection: row.try_get("connectionType")?,
+        group: row.try_get("groupName")?,
+        router: filled("routerId")?,
+        local: filled("authMode")?.is_none_or(|mode| mode == "local"),
+    }))
+}
+
+/// The status and the RADIUS rows, all or nothing.
+async fn write(pool: &MySqlPool, who: &Customer, status: Status) -> Result<(), sqlx::Error> {
+    let nas = who.router.as_deref();
+    let name = who.username.as_str();
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE pppoe_users SET status = ?, updatedAt = ? WHERE id = ?")
+        .bind(status.name())
+        .bind(now_ms())
+        .bind(&who.id)
+        .execute(&mut *tx)
+        .await?;
+
+    // Rows of this router, or of every router for a customer without one.
+    let clear = |statement: &'static str| sqlx::query(statement).bind(name).bind(nas).bind(nas);
+    match status {
+        Status::Active | Status::Isolated => {
+            clear("DELETE FROM radcheck WHERE username = ? AND attribute = 'Auth-Type' AND (? IS NULL OR nas_identifier = ?)")
+                .execute(&mut *tx)
+                .await?;
+            clear("DELETE FROM radcheck WHERE username = ? AND attribute = 'NAS-IP-Address' AND (? IS NULL OR nas_identifier = ?)")
+                .execute(&mut *tx)
+                .await?;
+            clear("DELETE FROM radreply WHERE username = ? AND attribute = 'Reply-Message' AND (? IS NULL OR nas_identifier = ?)")
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO radcheck (username, attribute, op, value, nas_identifier)
+                 VALUES (?, 'Cleartext-Password', ':=', ?, ?) ON DUPLICATE KEY UPDATE value = ?",
+            )
+            .bind(name)
+            .bind(&who.password)
+            .bind(nas)
+            .bind(&who.password)
+            .execute(&mut *tx)
+            .await?;
+            clear(
+                "DELETE FROM radusergroup WHERE username = ? AND (? IS NULL OR nas_identifier = ?)",
+            )
+            .execute(&mut *tx)
+            .await?;
+            // An isolated customer still signs in, into the isolir group and without their fixed address.
+            let group = if status == Status::Isolated {
+                Some("isolir")
+            } else {
+                who.group.as_deref()
+            };
+            if let Some(group) = group {
+                sqlx::query(
+                    "INSERT INTO radusergroup (username, groupname, priority, nas_identifier) VALUES (?, ?, 1, ?)",
+                )
+                .bind(name)
+                .bind(group)
+                .bind(nas)
+                .execute(&mut *tx)
+                .await?;
+            }
+            if status == Status::Isolated {
+                clear("DELETE FROM radreply WHERE username = ? AND attribute = 'Framed-IP-Address' AND (? IS NULL OR nas_identifier = ?)")
+                    .execute(&mut *tx)
+                    .await?;
+            } else if let Some(address) = who.address.as_deref() {
+                sqlx::query(
+                    "INSERT INTO radreply (username, attribute, op, value, nas_identifier)
+                     VALUES (?, 'Framed-IP-Address', ':=', ?, ?) ON DUPLICATE KEY UPDATE value = ?",
+                )
+                .bind(name)
+                .bind(address)
+                .bind(nas)
+                .bind(address)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        Status::Blocked | Status::Stop => {
+            for statement in [
+                "DELETE FROM radcheck WHERE username = ? AND (? IS NULL OR nas_identifier = ?)",
+                "DELETE FROM radusergroup WHERE username = ? AND (? IS NULL OR nas_identifier = ?)",
+                "DELETE FROM radreply WHERE username = ? AND (? IS NULL OR nas_identifier = ?)",
+            ] {
+                clear(statement).execute(&mut *tx).await?;
+            }
+        }
+    }
+    tx.commit().await
+}
+
+/// A router in local mode: the PPP secret or hotspot user follows the status, and sessions are dropped whenever the
+/// profile they signed in with no longer applies.
+async fn on_router(state: &AppState, who: &Customer, status: Status) {
+    let Some(router) = who
+        .router
+        .as_deref()
+        .filter(|_| state.router_access && who.local)
+    else {
+        return;
+    };
+    let endpoint = match router_access::endpoint(&state.pool, router).await {
+        Ok(Some(endpoint)) => endpoint,
+        Ok(None) => return,
+        Err(error) => {
+            tracing::warn!(%error, "router of the customer not read");
+            return;
+        }
+    };
+    let username = who.username.as_str();
+    let comment = format!("Salfanet-{}", who.id.chars().take(8).collect::<String>());
+    let disabled = matches!(status, Status::Blocked | Status::Stop);
+    let hotspot = who.connection == "HOTSPOT";
+    let changed = if hotspot {
+        access::set_hotspot_user(&endpoint, username, &who.password, disabled, Some(&comment)).await
+    } else if disabled {
+        access::disable_ppp_secret(&endpoint, username, &who.password, Some(&comment)).await
+    } else {
+        let profile = if status == Status::Isolated {
+            "isolir"
+        } else {
+            who.group.as_deref().unwrap_or_default()
+        };
+        access::enable_ppp_secret(&endpoint, username, &who.password, profile, Some(&comment)).await
+    };
+    if let Err(error) = changed {
+        tracing::warn!(%error, username, "router account not changed");
+    }
+    let was_suspended = matches!(who.status.as_str(), "isolated" | "blocked" | "stop");
+    if status != Status::Active || was_suspended {
+        let kicked = if hotspot {
+            access::kick_hotspot(&endpoint, username).await
+        } else {
+            access::kick_ppp(&endpoint, username).await
+        };
+        if let Err(error) = kicked {
+            tracing::warn!(%error, username, "router session not dropped");
+        }
+    }
+}
+
+async fn notify(state: &AppState, who: &Customer, status: Status) {
+    let person = if who.name.is_empty() {
+        who.username.clone()
+    } else {
+        format!("{} ({})", who.username, who.name)
+    };
+    let search = format!("/admin/pppoe/users?search={}", who.username);
+    if status == Status::Isolated {
+        push::notify_admins(
+            state,
+            "user_isolated",
+            "User Diisolir",
+            &format!("User {person} telah diisolir - manual isolation"),
+            "/admin/isolated-users",
+        )
+        .await;
+        if let Err(error) = auto_isolir::notify(state, &who.id).await {
+            tracing::warn!(%error, username = %who.username, "isolation notice not sent");
+        }
+    } else if status == Status::Active && matches!(who.status.as_str(), "isolated" | "blocked") {
+        push::notify_admins(
+            state,
+            "user_reactivated",
+            "User Direaktivasi",
+            &format!("User {person} telah direaktivasi"),
+            &search,
+        )
+        .await;
+    } else {
+        push::notify_admins(
+            state,
+            "user_status_change",
+            "Status User Berubah",
+            &format!(
+                "Status user {person} berubah dari {} ke {}",
+                who.status,
+                status.name()
+            ),
+            &search,
+        )
+        .await;
+    }
+}
