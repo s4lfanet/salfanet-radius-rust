@@ -28,6 +28,8 @@ pub(crate) enum Audience {
     Customer(String),
     /// Every active admin who may see the bell.
     Admins,
+    /// One admin account.
+    Admin(String),
     Collector(String),
     Technician(String),
     AllTechnicians,
@@ -38,7 +40,7 @@ impl Audience {
     const fn table(&self) -> &'static str {
         match self {
             Self::Customer(_) => "customer_push_tokens",
-            Self::Admins => "admin_push_tokens",
+            Self::Admins | Self::Admin(_) => "admin_push_tokens",
             Self::Collector(_) => "collector_push_tokens",
             Self::Technician(_) | Self::AllTechnicians => "technician_push_tokens",
         }
@@ -48,7 +50,7 @@ impl Audience {
     const fn app(&self) -> &'static str {
         match self {
             Self::Customer(_) => "customer",
-            Self::Admins => "admin",
+            Self::Admins | Self::Admin(_) => "admin",
             Self::Collector(_) => "collector",
             Self::Technician(_) | Self::AllTechnicians => "technician",
         }
@@ -58,7 +60,7 @@ impl Audience {
     const fn home(&self) -> &'static str {
         match self {
             Self::Customer(_) => "/customer",
-            Self::Admins => "/admin",
+            Self::Admins | Self::Admin(_) => "/admin",
             Self::Collector(_) => "/collector/dashboard",
             Self::Technician(_) | Self::AllTechnicians => "/technician/dashboard",
         }
@@ -76,6 +78,9 @@ impl Audience {
             Self::Technician(id) => {
                 sqlx::query("SELECT id, token FROM technician_push_tokens WHERE technicianId = ?")
                     .bind(id)
+            }
+            Self::Admin(id) => {
+                sqlx::query("SELECT id, token FROM admin_push_tokens WHERE adminId = ?").bind(id)
             }
             Self::AllTechnicians => sqlx::query("SELECT id, token FROM technician_push_tokens"),
             Self::Admins => sqlx::query(

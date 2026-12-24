@@ -102,7 +102,12 @@ pub async fn put_ppp_secret(endpoint: &Endpoint, account: &Account<'_>) -> Resul
     .await
 }
 
-pub async fn delete_ppp_secret(endpoint: &Endpoint, username: &str) -> Result<String, Error> {
+/// With `only_comment` a secret whose comment does not start with it was made by someone else and stays.
+pub async fn delete_ppp_secret(
+    endpoint: &Endpoint,
+    username: &str,
+    only_comment: Option<&str>,
+) -> Result<String, Error> {
     within(async {
         let mut session = connect(endpoint).await?;
         let secrets = session.command(&["/ppp/secret/print"]).await?;
@@ -112,6 +117,13 @@ pub async fn delete_ppp_secret(endpoint: &Endpoint, username: &str) -> Result<St
         else {
             return Ok("Already absent".to_owned());
         };
+        if let Some(prefix) = filled(only_comment)
+            && !row.get("comment").is_some_and(|c| c.starts_with(prefix))
+        {
+            return Ok(format!(
+                "Dilewati: bukan secret buatan Salfanet (komentar tidak berawalan {prefix})"
+            ));
+        }
         run(
             &mut session,
             vec!["/ppp/secret/remove".to_owned(), row_id(row)?],

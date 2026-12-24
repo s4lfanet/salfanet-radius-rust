@@ -28,6 +28,7 @@ mod customer_reads;
 mod customer_requests;
 mod error;
 mod external_tasks;
+mod first_period;
 mod freeradius;
 mod freeradius_data;
 mod freeradius_files;
@@ -42,6 +43,8 @@ pub mod live;
 mod login;
 mod middleware;
 mod portal;
+mod pppoe_approvals;
+mod pppoe_create;
 mod pppoe_status;
 mod pppoe_sync;
 mod pppoe_update;
@@ -178,7 +181,14 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route("/api/invoices", get(admin::invoices))
         .route(
             "/api/pppoe/users",
-            get(admin::customers).put(pppoe_update::collection),
+            get(admin::customers)
+                .post(pppoe_create::create)
+                .put(pppoe_update::collection)
+                .delete(pppoe_create::remove),
+        )
+        .route(
+            "/api/pppoe/approvals",
+            get(pppoe_approvals::list).post(pppoe_approvals::decide),
         )
         .route(
             "/api/pppoe/users/online-status",

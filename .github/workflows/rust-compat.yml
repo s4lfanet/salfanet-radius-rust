@@ -571,6 +571,17 @@ jobs:
           (cd backend-rust/compat && CRON_SECRET=compat-ci node writes-external-tasks.mjs) | tee "$RUNNER_TEMP/external-tasks.txt" | tail -80
           stop_all
 
+      - name: "writes-pppoe-create.mjs: new customers, approvals and deletes, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_pnew" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-pppoe-create.mjs) | tee "$RUNNER_TEMP/pppoe-create.txt" | tail -110
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

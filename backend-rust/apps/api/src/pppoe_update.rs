@@ -87,7 +87,7 @@ async fn load(pool: &MySqlPool, id: &str) -> Result<Option<Current>, sqlx::Error
 }
 
 /// A field used only when truthy, which must then be text.
-fn given<'a>(body: &'a Body, name: &str) -> Result<Option<&'a str>, ApiError> {
+pub(crate) fn given<'a>(body: &'a Body, name: &str) -> Result<Option<&'a str>, ApiError> {
     match body.get(name) {
         Some(value) if truthy(value) => value.as_str().map(Some).ok_or(FAILED),
         _ => Ok(None),
@@ -104,14 +104,14 @@ fn sent<'a>(body: &'a Body, name: &str) -> Result<Option<Option<&'a str>>, ApiEr
 }
 
 /// JavaScript `String(value)`.
-fn shown(value: &Value) -> String {
+pub(crate) fn shown(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_owned)
 }
 
 /// The leading number of a text, as `parseInt` and `parseFloat` read it.
-fn leading(text: &str, fraction: bool) -> Option<f64> {
+pub(crate) fn leading(text: &str, fraction: bool) -> Option<f64> {
     let text = text.trim_start();
     let mut end = 0;
     let mut dot = !fraction;
@@ -128,7 +128,7 @@ fn leading(text: &str, fraction: bool) -> Option<f64> {
 }
 
 /// `null` for a placeholder or empty MAC address.
-fn clean_mac(mac: Option<&str>) -> Option<String> {
+pub(crate) fn clean_mac(mac: Option<&str>) -> Option<String> {
     let mac = mac?.trim();
     let upper = mac.to_ascii_uppercase();
     let parts: Vec<&str> = upper.split([':', '-']).collect();
@@ -142,7 +142,11 @@ fn clean_mac(mac: Option<&str>) -> Option<String> {
 }
 
 /// `new Date(value)`; a date without a time, saved as an expiry, means the end of that day in Jakarta.
-fn date(value: &Value, offset: TimeDelta, end_of_day: bool) -> Result<NaiveDateTime, ApiError> {
+pub(crate) fn date(
+    value: &Value,
+    offset: TimeDelta,
+    end_of_day: bool,
+) -> Result<NaiveDateTime, ApiError> {
     let at = parse_js_date(value, offset).ok_or(FAILED)?.naive_utc();
     let day_only = value
         .as_str()
@@ -155,7 +159,7 @@ fn date(value: &Value, offset: TimeDelta, end_of_day: bool) -> Result<NaiveDateT
 }
 
 /// What the request changes, read before anything is written.
-enum Field {
+pub(crate) enum Field {
     Text(Option<String>),
     Flag(bool),
     Number(Option<i64>),
@@ -277,7 +281,7 @@ fn changes(
 }
 
 /// The billing day sent, kept within 1..28.
-fn billing_day(body: &Body) -> Result<i64, ApiError> {
+pub(crate) fn billing_day(body: &Body) -> Result<i64, ApiError> {
     let value = body.get("billingDay").ok_or(FAILED)?;
     let day = leading(&shown(value), false).ok_or(FAILED)?;
     #[allow(clippy::cast_possible_truncation)]
@@ -306,7 +310,11 @@ async fn save(
     Ok(())
 }
 
-async fn exists(pool: &MySqlPool, sql: &'static str, value: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn exists(
+    pool: &MySqlPool,
+    sql: &'static str,
+    value: &str,
+) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query(sql)
         .bind(value)
         .fetch_optional(pool)

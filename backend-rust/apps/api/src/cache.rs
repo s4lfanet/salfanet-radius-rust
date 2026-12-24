@@ -21,6 +21,8 @@ use tokio::{
 
 /// `CACHE_KEYS.areas` in `backend/src/server/cache/redis.ts`.
 pub const AREAS_KEY: &str = "pppoe:areas";
+/// `CACHE_KEYS.profiles`.
+pub const PROFILES_KEY: &str = "pppoe:profiles";
 
 /// The legacy client uses `connectTimeout: 2000`.
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(2000);

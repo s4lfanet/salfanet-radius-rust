@@ -102,7 +102,7 @@ fn cookie_header(headers: &HeaderMap) -> &str {
         .unwrap_or("")
 }
 
-async fn check_password(password: String, hash: String) -> bool {
+pub(crate) async fn check_password(password: String, hash: String) -> bool {
     // bcrypt is slow on purpose; keep it off the async workers.
     tokio::task::spawn_blocking(move || bcrypt::verify(password, &hash))
         .await
