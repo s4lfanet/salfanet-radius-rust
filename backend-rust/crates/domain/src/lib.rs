@@ -13,7 +13,7 @@ pub mod customers;
 pub mod dashboard;
 pub mod installers;
 pub mod invoices;
-mod json;
+pub mod json;
 pub mod monitoring;
 pub mod online;
 pub mod outbox;

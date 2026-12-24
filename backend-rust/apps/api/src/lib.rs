@@ -34,6 +34,7 @@ mod freeradius_data;
 mod freeradius_files;
 mod gateway;
 mod hotspot_profiles;
+mod hotspot_status;
 mod hotspot_vouchers;
 mod installers;
 mod internal;
@@ -64,6 +65,7 @@ mod speed;
 pub use scheduler::start as start_scheduler;
 mod system;
 mod totp;
+mod voucher_print;
 mod whatsapp;
 
 use std::{sync::Arc, time::Duration};
@@ -558,6 +560,32 @@ fn hotspot_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/hotspot/voucher/resync",
             post(hotspot_vouchers::resync),
+        )
+        .route(
+            "/api/hotspot/voucher/sync-status",
+            post(hotspot_status::sync),
+        )
+        .route(
+            "/api/hotspot/voucher/cleanup-mikrotik",
+            post(hotspot_status::clean_up),
+        )
+        .route(
+            "/api/hotspot/voucher/print-html",
+            post(voucher_print::print),
+        )
+        .route(
+            "/api/voucher-templates",
+            get(voucher_print::list).post(voucher_print::create),
+        )
+        .route(
+            "/api/voucher-templates/presets",
+            get(voucher_print::preset_list).post(voucher_print::preset_install),
+        )
+        .route(
+            "/api/voucher-templates/{id}",
+            get(voucher_print::one)
+                .put(voucher_print::update)
+                .delete(voucher_print::remove),
         )
         .route(
             "/api/hotspot/voucher/send-whatsapp",

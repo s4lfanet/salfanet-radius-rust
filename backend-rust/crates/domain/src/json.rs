@@ -49,7 +49,7 @@ pub(crate) fn javascript_numbers(value: Value) -> Value {
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 /// Prisma `DateTime` columns hold UTC; JavaScript prints milliseconds and `Z`.
-pub(crate) fn utc<S: Serializer>(value: &NaiveDateTime, s: S) -> Result<S::Ok, S::Error> {
+pub fn utc<S: Serializer>(value: &NaiveDateTime, s: S) -> Result<S::Ok, S::Error> {
     s.collect_str(&value.format("%Y-%m-%dT%H:%M:%S%.3fZ"))
 }
 
