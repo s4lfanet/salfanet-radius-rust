@@ -48,6 +48,8 @@ pub struct Config {
     /// `RUST_CRON_ENABLED=true`: `POST /api/cron` runs jobs here. Off unless asked for, because the legacy
     /// backend runs the same jobs.
     pub cron_enabled: bool,
+    /// The built-in scheduler: on with `cron_enabled`, unless `RUST_SCHEDULER_ENABLED=false`.
+    pub scheduler_enabled: bool,
     /// `CRON_SECRET`, which the legacy cron runner sends.
     pub cron_secret: Option<SecretString>,
     /// `None` unless `RUST_PUSH_ENABLED=true`: no push message leaves this process then.
@@ -151,6 +153,8 @@ impl Config {
             wa_service_port,
             router_access_enabled: get("RUST_ROUTER_ACCESS_ENABLED").as_deref() == Some("true"),
             cron_enabled: get("RUST_CRON_ENABLED").as_deref() == Some("true"),
+            scheduler_enabled: get("RUST_CRON_ENABLED").as_deref() == Some("true")
+                && get("RUST_SCHEDULER_ENABLED").as_deref() != Some("false"),
             cron_secret: get("CRON_SECRET")
                 .filter(|s| !s.is_empty())
                 .map(SecretString::from),

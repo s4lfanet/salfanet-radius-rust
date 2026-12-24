@@ -2,7 +2,9 @@ use std::{net::SocketAddr, sync::Arc};
 
 use anyhow::Context;
 use metrics_exporter_prometheus::PrometheusBuilder;
-use salfanet_api::{AppState, cache::Invalidator, rate_limit::RateLimiter, router};
+use salfanet_api::{
+    AppState, cache::Invalidator, rate_limit::RateLimiter, router, start_scheduler,
+};
 use salfanet_auth::Authenticator;
 use salfanet_integrations::{fcm, whatsapp};
 use salfanet_platform::{config::Config, db, telemetry};
@@ -28,7 +30,7 @@ async fn main() -> anyhow::Result<()> {
         .install_recorder()
         .context("metrics recorder")?;
 
-    let app = router(Arc::new(AppState {
+    let state = Arc::new(AppState {
         pool: pool.clone(),
         auth,
         metrics,
@@ -64,7 +66,11 @@ async fn main() -> anyhow::Result<()> {
         } else {
             None
         },
-    }));
+    });
+    if config.scheduler_enabled {
+        start_scheduler(state.clone());
+    }
+    let app = router(state);
     let listener = TcpListener::bind(config.bind)
         .await
         .with_context(|| format!("bind {}", config.bind))?;
