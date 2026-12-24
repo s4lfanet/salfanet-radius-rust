@@ -37,7 +37,7 @@ for (const [id, name] of [['nw_t1', 'NW Teknisi Tertaut'], ['nw_t2', 'NW Teknisi
 }
 await seed(`INSERT INTO installers (id, name, isActive, technician_id, createdAt, updatedAt) VALUES
   ('nw_i1', 'NW Instalatur A', 1, 'nw_t1', '${old}', '${old}'), ('nw_i2', 'NW Teknisi Senama', 1, NULL, '${old}', '${old}'), ('nw_off', 'NW Nonaktif', 0, NULL, '${old}', '${old}')`);
-await seed(`INSERT INTO pppoe_customers (id, customer_id, name, phone, createdAt, updatedAt) VALUES ('nw_person', 'NW-1', 'Orang Tertaut', '0812000', '${old}', '${old}')`);
+await seed(`INSERT INTO pppoe_customers (id, customerId, name, phone, createdAt, updatedAt) VALUES ('nw_person', 'NW-1', 'Orang Tertaut', '0812000', '${old}', '${old}')`);
 
 const ok = { status: 201, success: true, radiusSynced: true };
 const later = ['expiredAt'];
