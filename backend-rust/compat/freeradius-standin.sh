@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands in for systemctl, pgrep, ps and freeradius (by the name it is installed under). The service state is one file
+# Stands in for systemctl, pgrep, ps, radtest and freeradius (by the name it is installed under). The service state is one file
 # per backend, FR_STATE; nothing on the machine is started or stopped.
 : "${FR_STATE:?}"
 active() { [ "$(cat "$FR_STATE" 2>/dev/null)" = active ]; }
@@ -13,5 +13,13 @@ case "$(basename "$0")" in
     esac;;
   pgrep) active && echo 4242;;
   ps) case "$*" in *%cpu*) echo " 1.5  2.0";; *rss*) echo "20480";; esac;;
-  freeradius) echo "radiusd: FreeRADIUS Version 3.0.26, for host x86_64";;
+  freeradius)
+    if [ "${1:-}" = -C ]; then
+      if grep -qs BROKEN /etc/freeradius/3.0/users; then echo "users: parse error" >&2; exit 1; fi
+    else echo "radiusd: FreeRADIUS Version 3.0.26, for host x86_64"; fi;;
+  radtest)
+    echo "$*" >> "$FR_STATE.radtest"
+    echo "Sent Access-Request Id 1"
+    if [ "$2" = benar ]; then printf 'Received Access-Accept Id 1 from 127.0.0.1:1812\n\tFramed-IP-Address = 10.0.0.1\n\tReply-Message = "halo"\n'
+    else echo 'Received Access-Reject Id 1'; echo 'radtest: rejected' >&2; exit 1; fi;;
 esac

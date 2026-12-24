@@ -524,6 +524,28 @@ jobs:
           (cd backend-rust/compat && node writes-freeradius.mjs) | tee "$RUNNER_TEMP/freeradius.txt" | tail -40
           stop_all
 
+      - name: "writes-freeradius-pages.mjs: FreeRADIUS menu with stand-in radtest and freeradius, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_frpage" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          BIN="$RUNNER_TEMP/standin-frpage"; export FR_STATES="$RUNNER_TEMP/frpage-state"
+          mkdir -p "$BIN" "$FR_STATES"
+          for name in radtest freeradius; do install -m 755 backend-rust/compat/freeradius-standin.sh "$BIN/$name"; done
+          # Sample files at the paths both backends name; the runner is thrown away afterwards.
+          sudo mkdir -p /etc/freeradius/3.0 /var/log/freeradius
+          sudo chown -R "$(id -u)" /etc/freeradius /var/log/freeradius
+          (cd /etc/freeradius/3.0
+           mkdir -p sites-available sites-enabled mods-available mods-enabled policy.d certs
+           echo 'name = radiusd' > radiusd.conf; echo '# users' > users; echo 'key' > certs/server.key
+           echo 'server default {}' > sites-available/default; ln -sf ../sites-available/default sites-enabled/default
+           echo 'pap {}' > mods-available/pap; ln -sf ../mods-available/pap mods-enabled/pap; echo 'policy {}' > policy.d/filter)
+          PATH="$BIN:$PATH" FR_STATE="$FR_STATES/legacy" start_node "$DB" 3101
+          PATH="$BIN:$PATH" FR_STATE="$FR_STATES/rust" start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-freeradius-pages.mjs) | tee "$RUNNER_TEMP/freeradius-pages.txt" | tail -60
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

@@ -39,11 +39,11 @@ const masks = [];
 export const mask = (pattern, name) => masks.push([pattern, name]);
 export const masked = (text) => masks.reduce((t, [pattern, name]) => t.replace(pattern, name), text);
 
-const normalise = (value, saved) => {
+const normalise = (value, saved, keepTimes) => {
   const names = Object.entries(saved);
   const walk = (v) => {
     if (typeof v === 'string') {
-      if (ISO.test(v)) return '<time>';
+      if (ISO.test(v) && !keepTimes) return '<time>';
       return names
         .reduce((text, [name, id]) => text.split(id).join(`{{${name}}}`), masked(v))
         .replace(GENERATED_ID, '<id>');
@@ -99,7 +99,7 @@ export async function scenario(name, steps) {
     if (step.statusOnly) for (const side of [a, b]) side.body = null;
     checkTimes('legacy', a.body, label, step.future);
     checkTimes('rust', b.body, label, step.future);
-    const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved)), JSON.stringify(normalise(b, sides.rust.saved))];
+    const [x, y] = [JSON.stringify(normalise(a, sides.legacy.saved, step.keepTimes)), JSON.stringify(normalise(b, sides.rust.saved, step.keepTimes))];
     if (x !== y) fail(`${label}\n  legacy: ${x.slice(0, 400)}\n  rust:   ${y.slice(0, 400)}`);
     else console.log(`ok   ${label} → ${a.status}`);
   }

@@ -28,6 +28,8 @@ mod customer_reads;
 mod customer_requests;
 mod error;
 mod freeradius;
+mod freeradius_data;
+mod freeradius_files;
 mod gateway;
 mod installers;
 mod internal;
@@ -128,6 +130,27 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route("/api/pppoe/profiles", get(admin::pppoe_profiles))
         .route("/api/radius/coa", get(coa::info).post(coa::act))
         .route("/api/freeradius/status", get(freeradius::status))
+        .route("/api/freeradius/config/list", get(freeradius_files::list))
+        .route(
+            "/api/freeradius/config/read",
+            axum::routing::post(freeradius_files::read),
+        )
+        .route(
+            "/api/freeradius/config/save",
+            axum::routing::post(freeradius_files::save),
+        )
+        .route("/api/freeradius/logs", get(freeradius_files::logs))
+        .route(
+            "/api/freeradius/radtest",
+            axum::routing::post(freeradius_data::radtest),
+        )
+        .route(
+            "/api/freeradius/radcheck",
+            get(freeradius_data::radcheck_list)
+                .post(freeradius_data::radcheck_create)
+                .delete(freeradius_data::radcheck_delete),
+        )
+        .route("/api/freeradius/auth-log", get(freeradius_data::auth_log))
         .route(
             "/api/freeradius/start",
             axum::routing::post(freeradius::start),
