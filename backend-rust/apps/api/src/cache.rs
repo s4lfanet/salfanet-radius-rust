@@ -23,6 +23,8 @@ use tokio::{
 pub const AREAS_KEY: &str = "pppoe:areas";
 /// `CACHE_KEYS.profiles`.
 pub const PROFILES_KEY: &str = "pppoe:profiles";
+/// `CACHE_KEYS.routers`.
+pub const ROUTERS_KEY: &str = "network:routers";
 
 /// The legacy client uses `connectTimeout: 2000`.
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(2000);
