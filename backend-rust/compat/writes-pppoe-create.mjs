@@ -32,12 +32,12 @@ await plan('nw_month', 'MONTHS', 1, 0, 'mt-cr');
 await plan('nw_tax', 'MONTHS', 1, 1, '');
 await plan('nw_days', 'DAYS', 30, 0, '');
 await seed(`INSERT INTO pppoe_areas (id, name, isActive, createdAt, updatedAt) VALUES ('nw_area', 'Area CR', 1, '${old}', '${old}')`);
-for (const [id, name] of [['nw_t1', 'Teknisi Tertaut'], ['nw_t2', 'Teknisi Senama'], ['nw_t3', 'Teknisi Baru']]) {
+for (const [id, name] of [['nw_t1', 'NW Teknisi Tertaut'], ['nw_t2', 'NW Teknisi Senama'], ['nw_t3', 'NW Teknisi Baru']]) {
   await seed(`INSERT INTO technicians (id, name, phoneNumber, createdAt, updatedAt) VALUES ('${id}', '${name}', '0899-${id}', '${old}', '${old}')`);
 }
 await seed(`INSERT INTO installers (id, name, isActive, technician_id, createdAt, updatedAt) VALUES
-  ('nw_i1', 'Instalatur A', 1, 'nw_t1', '${old}', '${old}'), ('nw_i2', 'Teknisi Senama', 1, NULL, '${old}', '${old}'), ('nw_off', 'Nonaktif', 0, NULL, '${old}', '${old}')`);
-await seed(`INSERT INTO pppoe_customers (id, customer_id, name, phone, createdAt, updatedAt) VALUES ('nw_person', 'CR-1', 'Orang Tertaut', '0812000', '${old}', '${old}')`);
+  ('nw_i1', 'NW Instalatur A', 1, 'nw_t1', '${old}', '${old}'), ('nw_i2', 'NW Teknisi Senama', 1, NULL, '${old}', '${old}'), ('nw_off', 'NW Nonaktif', 0, NULL, '${old}', '${old}')`);
+await seed(`INSERT INTO pppoe_customers (id, customer_id, name, phone, createdAt, updatedAt) VALUES ('nw_person', 'NW-1', 'Orang Tertaut', '0812000', '${old}', '${old}')`);
 
 const ok = { status: 201, success: true, radiusSynced: true };
 const later = ['expiredAt'];
