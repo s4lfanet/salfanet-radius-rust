@@ -16,7 +16,7 @@ mask(/\b[0-9a-f]{64}\b/g, '<token>');
 mask(/(create|approve)_user(_email)?_[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1_user$2_<id>');
 mask(/Salfanet-[0-9a-f]{8}\b/g, 'Salfanet-<id>');
 mask(/KC-[1-9]\d{7}\b/g, '<pelanggan>');
-mask(/\b[A-HJKMNP-Z2-9]{8}\b/g, '<referral>');
+mask(/\b[A-HJKMNP-Z2-9]{8}\b(?!-)/g, '<referral>');
 
 // ── The data ──
 await seed(`UPDATE admin_users SET ${secretColumn} = '${bcrypt.hashSync(own, 4)}' WHERE role = 'SUPER_ADMIN'`);

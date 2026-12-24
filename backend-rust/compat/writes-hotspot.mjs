@@ -23,7 +23,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // What each backend draws by itself.
 mask(/VX[1-9]{6}\b/g, 'VX<kode>');
-mask(/\b[1-9]{8}\b/g, '<sandi>');
+mask(/\b[1-9]{8}\b(?!-)/g, '<sandi>');
 mask(/BATCH-\d{8}-\d{4}/g, 'BATCH-<waktu>');
 mask(/IMPORT-\d{13}/g, 'IMPORT-<waktu>');
 
