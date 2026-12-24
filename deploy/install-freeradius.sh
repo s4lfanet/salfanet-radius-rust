@@ -4,6 +4,9 @@
 #
 #   bash /opt/salfanet-rust/deploy/install-freeradius.sh          # pasang atau perbarui
 #   bash /opt/salfanet-rust/deploy/install-freeradius.sh nas      # tulis ulang daftar router (NAS) saja
+#   bash /opt/salfanet-rust/deploy/install-freeradius.sh auto     # dipakai update-vm.sh: pasang penuh hanya bila ada yang berubah
+#
+# Daftar router diperiksa otomatis tiap menit (/etc/cron.d/salfanet-freeradius); FreeRADIUS hanya di-restart bila berubah.
 #
 # Dijalankan sebagai root. Konfigurasi lama dicadangkan lebih dulu dan dipulihkan bila yang baru ditolak.
 # Tidak menampilkan sandi. Menolak berjalan di server panel Node.
@@ -18,7 +21,8 @@ WHAT=${1:-all}
 say()  { printf '\n== %s\n' "$*"; }
 fail() { printf 'GAGAL: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "jalankan sebagai root"
-case "$WHAT" in all|nas) ;; *) fail "pilihan: all | nas";; esac
+case "$WHAT" in all|nas|auto) ;; *) fail "pilihan: all | nas | auto";; esac
+if [ "$WHAT" = auto ] && [ -d "$NODE_DIR" ]; then echo "$NODE_DIR ada (server panel Node); FreeRADIUS tidak diubah"; exit 0; fi
 [ ! -d "$NODE_DIR" ] || fail "$NODE_DIR ada: ini server panel Node, FreeRADIUS-nya tidak boleh diubah oleh skrip ini"
 ENVF="$RUST_DIR/backend/.env"
 SRC="$WEB_DIR/backend/freeradius-config"
@@ -29,6 +33,17 @@ DATABASE_URL=$(value DATABASE_URL)
 PORT=$(value RUST_BACKEND_PORT); PORT=${PORT:-3002}
 [ -n "$DATABASE_URL" ] || fail "DATABASE_URL kosong di $ENVF"
 export DATABASE_URL
+
+MARK="$FR/.salfanet-rust"
+HELPER=${HELPER:-/usr/local/sbin/salfanet-freeradius}
+CRON=${CRON:-/etc/cron.d/salfanet-freeradius}
+# Sidik jari skrip, sumber konfigurasi, dan port: berubah berarti konfigurasi harus dipasang ulang.
+fingerprint() {
+  { cat "$0"; find "$SRC" -type f -print0 | LC_ALL=C sort -z | xargs -0 cat; echo "$PORT $DATABASE_URL"; } | sha256sum | cut -d' ' -f1
+}
+if [ "$WHAT" = auto ]; then
+  if [ -f "$MARK" ] && [ "$(cat "$MARK")" = "$(fingerprint)" ]; then WHAT=nas; else WHAT=all; fi
+fi
 
 # Menjalankan kueri dengan klien mysql; sandi lewat lingkungan, bukan argumen.
 query() {
@@ -80,17 +95,24 @@ restart() {
 
 if [ "$WHAT" = nas ]; then
   [ -d "$FR" ] || fail "FreeRADIUS belum dipasang"
+  LIST="$FR/clients.d/nas-from-db.conf"
+  OLD=$(mktemp); trap 'rm -f "$OLD"' EXIT
+  [ -f "$LIST" ] && cp -p "$LIST" "$OLD"
   write_nas
-  freeradius -XC >/dev/null 2>&1 || fail "konfigurasi ditolak; periksa: freeradius -XC"
+  if cmp -s "$OLD" "$LIST"; then echo "daftar router tidak berubah"; exit 0; fi
+  if ! freeradius -XC >/dev/null 2>&1; then
+    if [ -s "$OLD" ]; then cp -p "$OLD" "$LIST"; else rm -f "$LIST"; fi
+    fail "konfigurasi ditolak; daftar router lama dipakai lagi (periksa: freeradius -XC)"
+  fi
   restart || fail "FreeRADIUS tidak hidup; periksa: journalctl -u freeradius -n 40"
   echo "Selesai."; exit 0
 fi
 
 [ -f "$SRC/mods-available/rest" ] || fail "$SRC tidak lengkap (frontend belum dipasang oleh install-frontend-rust.sh?)"
-command -v mysql >/dev/null || fail "klien mysql tidak ada"
 
 say "1. Paket"
 export DEBIAN_FRONTEND=noninteractive
+command -v mysql >/dev/null || apt-get install -y -q default-mysql-client >/dev/null || fail "klien mysql tidak bisa dipasang"
 apt-get install -y -q freeradius freeradius-mysql freeradius-rest freeradius-utils >/dev/null \
   || { apt-get update -q >/dev/null && apt-get install -y -q freeradius freeradius-mysql freeradius-rest freeradius-utils >/dev/null; } \
   || fail "pemasangan paket gagal"
@@ -198,6 +220,16 @@ case "$ANSWER" in
   *Access-Reject*) fail "FreeRADIUS menjawab, tetapi backend Rust tidak dipanggil; periksa: pm2 logs salfanet-rust";;
   *) fail "FreeRADIUS tidak menjawab; periksa: systemctl stop freeradius && freeradius -X";;
 esac
+
+# Salinan tetap, karena checkout $RUST_DIR bisa berpindah commit saat pembaruan.
+install -m 755 "$0" "$HELPER"
+cat > "$CRON" <<EOT
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * root RUST_DIR=$RUST_DIR WEB_DIR=$WEB_DIR flock -n /run/salfanet-freeradius.lock $HELPER nas >/dev/null 2>&1
+EOT
+chmod 644 "$CRON"
+fingerprint > "$MARK"
+
 echo
 echo "Selesai. Buka port 1812/udp, 1813/udp, 3799/udp dari MikroTik ke server ini."
-echo "Setelah menambah atau mengubah router di panel: bash $RUST_DIR/deploy/install-freeradius.sh nas"
+echo "Router yang ditambah atau diubah di panel masuk otomatis dalam 1 menit."

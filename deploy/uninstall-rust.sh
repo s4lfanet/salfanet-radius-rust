@@ -42,6 +42,7 @@ elif [ -e "$WEB_DIR" ]; then say "  ! $WEB_DIR ada tetapi tanpa .salfanet-web-in
 if [ "$rust_ok" = 1 ]; then say "  - folder: $RUST_DIR (termasuk backend/.env berisi rahasia)"
 elif [ -e "$RUST_DIR" ]; then say "  ! $RUST_DIR bukan clone repo salfanet-radius-rust: DILEWATI"; fi
 for f in "$STATE_DIR" /var/lock/salfanet-rust-update.lock /tmp/salfanet-rust-update.log; do [ -e "$f" ] && say "  - $f"; done
+for f in /etc/cron.d/salfanet-freeradius /usr/local/sbin/salfanet-freeradius; do [ -e "$f" ] && say "  - $f"; done
 say "Tidak disentuh: database, paket sistem, FreeRADIUS, MikroTik, situs Nginx lain."
 
 if [ "$YES" != 1 ]; then say; say "Ini hanya tampilan. Untuk menghapus: bash $0 --yes"; exit 0; fi
@@ -59,5 +60,6 @@ fi
 if command -v nginx >/dev/null 2>&1; then nginx -t >/dev/null 2>&1 && systemctl reload nginx 2>/dev/null || say "peringatan: nginx -t gagal; periksa konfigurasi Nginx sendiri"; fi
 if [ "$web_ok" = 1 ]; then rm -rf "$WEB_DIR" "$WEB_DIR.new" "$WEB_DIR.prev" "$WEB_DIR.failed"; fi
 if [ "$rust_ok" = 1 ]; then rm -rf "$RUST_DIR"; fi
+rm -f /etc/cron.d/salfanet-freeradius /usr/local/sbin/salfanet-freeradius /etc/freeradius/3.0/.salfanet-rust
 rm -rf "$STATE_DIR"; rm -f /var/lock/salfanet-rust-update.lock /tmp/salfanet-rust-update.log /tmp/salfanet-uninstall-rust.sh
 say "Selesai. Database tidak dihapus; hapus sendiri bila tidak dipakai lagi."

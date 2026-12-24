@@ -4,6 +4,7 @@
 #   bash /opt/salfanet-rust/deploy/update-vm.sh            # backend lalu frontend, hanya bagian yang berubah
 #   bash /opt/salfanet-rust/deploy/update-vm.sh backend    # hanya biner Rust
 #   bash /opt/salfanet-rust/deploy/update-vm.sh frontend   # hanya frontend
+#   bash /opt/salfanet-rust/deploy/update-vm.sh freeradius # hanya FreeRADIUS (lewati pada "all" dengan SKIP_FREERADIUS=1)
 #
 # Dijalankan sebagai root di VM hasil install-frontend-rust.sh. Tidak membaca atau menampilkan sandi; berkas
 # frontend/.env dipakai ulang apa adanya. Frontend lama disimpan di $WEB_DIR.prev dan dipulihkan bila build baru gagal.
@@ -17,7 +18,13 @@ WHAT=${1:-all}
 say()  { printf '\n== %s\n' "$*"; }
 fail() { printf 'GAGAL: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "jalankan sebagai root"
-case "$WHAT" in all|backend|frontend) ;; *) fail "pilihan: all | backend | frontend";; esac
+case "$WHAT" in all|backend|frontend|freeradius) ;; *) fail "pilihan: all | backend | frontend | freeradius";; esac
+
+freeradius_step() {
+  [ "${SKIP_FREERADIUS:-0}" = 1 ] && return 0
+  say "FreeRADIUS"
+  RUST_DIR="$RUST_DIR" WEB_DIR="$WEB_DIR" bash "$RUST_DIR/deploy/install-freeradius.sh" auto
+}
 
 # 1. Kode di $RUST_DIR (skrip deploy dan legacy-ref.txt) mengikuti main, kecuali ada perubahan lokal.
 say "Kode deploy ($RUST_DIR)"
@@ -29,7 +36,7 @@ fi
 echo "commit: $(git -C "$RUST_DIR" rev-parse --short HEAD)"
 
 # 2. Backend
-if [ "$WHAT" != frontend ]; then
+if [ "$WHAT" = all ] || [ "$WHAT" = backend ]; then
   say "Backend Rust"
   bash "$RUST_DIR/deploy/rust-update.sh" apply
 fi
@@ -39,6 +46,7 @@ back_to_main() {
     git -C "$RUST_DIR" checkout -q --detach origin/main || true
   fi
 }
+[ "$WHAT" = freeradius ] && { back_to_main; freeradius_step; echo; echo "Selesai (FreeRADIUS)."; exit 0; }
 [ "$WHAT" = backend ] && { back_to_main; echo; echo "Selesai (backend)."; exit 0; }
 
 # 3. Frontend
@@ -52,7 +60,7 @@ have=""; [ -f "$WEB_DIR/.salfanet-web-ref" ] && have=$(tr -d '[:space:]' < "$WEB
 [ -f "$WEB_DIR/frontend/.env" ] || fail "$WEB_DIR/frontend/.env tidak ada (bukan pemasangan frontend Rust?)"
 [ -f "$WEB_DIR/frontend/.next/standalone/frontend/server.js" ] || fail "$WEB_DIR belum berisi build frontend"
 back_to_main
-if [ "$have" = "$want" ]; then echo "frontend sudah di ${want:0:7}; tidak ada yang dibangun"; echo; echo "Selesai."; exit 0; fi
+if [ "$have" = "$want" ]; then echo "frontend sudah di ${want:0:7}; tidak ada yang dibangun"; [ "$WHAT" = all ] && freeradius_step; echo; echo "Selesai."; exit 0; fi
 echo "frontend: ${have:+${have:0:7}}${have:-(tidak tercatat)} -> ${want:0:7}"
 
 command -v pnpm >/dev/null && command -v pm2 >/dev/null || fail "pnpm dan pm2 harus terpasang"
@@ -96,4 +104,5 @@ else
   healthy_front && fail "frontend baru tidak sehat; sudah dikembalikan ke ${have:0:7} (sisa build: $WEB_DIR.failed)"
   fail "frontend baru DAN lama tidak menjawab; periksa: pm2 logs salfanet-frontend"
 fi
+[ "$WHAT" = all ] && freeradius_step
 echo; echo "Selesai."
