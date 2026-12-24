@@ -607,6 +607,17 @@ jobs:
           (cd backend-rust/compat && node writes-profiles-routers.mjs) | tee "$RUNNER_TEMP/profiles-routers.txt" | tail -110
           stop_all
 
+      - name: "writes-hotspot.mjs: hotspot profiles and vouchers with stand-in routers and gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_hot" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RUST_ROUTER_ACCESS_ENABLED=true RUST_WHATSAPP_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-hotspot.mjs) | tee "$RUNNER_TEMP/hotspot.txt" | tail -130
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

@@ -33,6 +33,8 @@ pub(crate) enum Audience {
     Collector(String),
     Technician(String),
     AllTechnicians,
+    /// A voucher agent.
+    Agent(String),
 }
 
 impl Audience {
@@ -43,6 +45,7 @@ impl Audience {
             Self::Admins | Self::Admin(_) => "admin_push_tokens",
             Self::Collector(_) => "collector_push_tokens",
             Self::Technician(_) | Self::AllTechnicians => "technician_push_tokens",
+            Self::Agent(_) => "agent_push_tokens",
         }
     }
 
@@ -53,6 +56,7 @@ impl Audience {
             Self::Admins | Self::Admin(_) => "admin",
             Self::Collector(_) => "collector",
             Self::Technician(_) | Self::AllTechnicians => "technician",
+            Self::Agent(_) => "agent",
         }
     }
 
@@ -63,6 +67,7 @@ impl Audience {
             Self::Admins | Self::Admin(_) => "/admin",
             Self::Collector(_) => "/collector/dashboard",
             Self::Technician(_) | Self::AllTechnicians => "/technician/dashboard",
+            Self::Agent(_) => "/agent/dashboard",
         }
     }
 
@@ -83,6 +88,9 @@ impl Audience {
                 sqlx::query("SELECT id, token FROM admin_push_tokens WHERE adminId = ?").bind(id)
             }
             Self::AllTechnicians => sqlx::query("SELECT id, token FROM technician_push_tokens"),
+            Self::Agent(id) => {
+                sqlx::query("SELECT id, token FROM agent_push_tokens WHERE agentId = ?").bind(id)
+            }
             Self::Admins => sqlx::query(
                 "SELECT t.id, t.token, t.adminId FROM admin_push_tokens t
                    JOIN admin_users a ON a.id = t.adminId WHERE a.isActive = 1",
@@ -291,6 +299,35 @@ pub(crate) async fn ont_task_cancelled(state: &AppState, task: &MySqlRow, messag
     if let Some(collector) = assigned("assigned_collector_id") {
         notify(state, &collector, KIND, TITLE, message, "/collector/ont").await;
     }
+}
+
+/// `createAgentNotificationAndPush`: the row behind the agent's bell, and the phones.
+pub(crate) async fn agent(state: &AppState, id: &str, kind: &str, title: &str, message: &str) {
+    let stored = sqlx::query(
+        "INSERT INTO agent_notifications (id, agentId, type, title, message, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(id)
+    .bind(kind)
+    .bind(title)
+    .bind(message)
+    .bind(now_utc_ms())
+    .execute(&state.pool)
+    .await;
+    if let Err(error) = stored {
+        tracing::warn!(%error, "could not store the agent's notification");
+    }
+    send(
+        state,
+        Audience::Agent(id.to_owned()),
+        Message {
+            title: title.to_owned(),
+            body: message.to_owned(),
+            url: None,
+            tag: Some(kind.to_owned()),
+            data: vec![pair("type", kind)],
+        },
+    );
 }
 
 struct Recipient {

@@ -2,6 +2,8 @@
 //! with an empty one. Text is Windows-1252, as the legacy `node-routeros`
 //! reads and writes it.
 
+use std::borrow::Cow;
+
 use encoding_rs::WINDOWS_1252;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -24,13 +26,32 @@ fn push_length(buffer: &mut Vec<u8>, length: usize) -> Result<(), Error> {
     Ok(())
 }
 
+/// A character outside Windows-1252 becomes `?`, one for each of its UTF-16 units, as `node-routeros` sends it.
+fn encode(word: &str) -> Cow<'_, [u8]> {
+    let (bytes, _, unknown) = WINDOWS_1252.encode(word);
+    if !unknown {
+        return bytes;
+    }
+    let mut out = Vec::with_capacity(word.len());
+    for c in word.chars() {
+        let mut one = [0; 4];
+        let (bytes, _, unknown) = WINDOWS_1252.encode(c.encode_utf8(&mut one));
+        if unknown {
+            out.extend(std::iter::repeat_n(b'?', c.len_utf16()));
+        } else {
+            out.extend_from_slice(&bytes);
+        }
+    }
+    Cow::Owned(out)
+}
+
 pub(super) async fn write_sentence<W: AsyncWrite + Unpin>(
     stream: &mut W,
     words: &[&str],
 ) -> Result<(), Error> {
     let mut buffer = Vec::new();
     for word in words {
-        let (bytes, _, _) = WINDOWS_1252.encode(word);
+        let bytes = encode(word);
         push_length(&mut buffer, bytes.len())?;
         buffer.extend_from_slice(&bytes);
     }
@@ -90,6 +111,12 @@ mod tests {
             assert_eq!(read_sentence(&mut far).await?, [word, "é".to_owned()]);
         }
         Ok(())
+    }
+
+    #[test]
+    fn characters_the_router_cannot_take_become_question_marks() {
+        assert_eq!(&*encode("Kafé ✓"), b"Kaf\xE9 ?");
+        assert_eq!(&*encode("🎟a"), b"??a");
     }
 
     #[tokio::test]

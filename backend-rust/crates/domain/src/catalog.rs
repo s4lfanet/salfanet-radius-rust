@@ -160,6 +160,26 @@ pub async fn hotspot_profiles(pool: &MySqlPool) -> Result<Vec<HotspotProfile>, s
     Ok(profiles)
 }
 
+/// One hotspot profile, every column.
+pub async fn hotspot_profile(
+    pool: &MySqlPool,
+    id: &str,
+) -> Result<Option<HotspotProfile>, sqlx::Error> {
+    let mut profile: Option<HotspotProfile> = sqlx::query_as(
+        "SELECT id, name, sharedUsers, createdAt, updatedAt, agentAccess, costPrice,
+                eVoucherAccess, groupProfile, isActive, resellerFee, sellingPrice, speed,
+                validityUnit, validityValue, usageQuota, usageDuration, usageDurationUnit
+         FROM hotspot_profiles WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    if let Some(profile) = &mut profile {
+        profile.usage_quota = profile.usage_quota.filter(|q| *q != 0);
+    }
+    Ok(profile)
+}
+
 /// What the public registration form lists.
 #[derive(Serialize, FromRow)]
 pub struct PublicArea {
