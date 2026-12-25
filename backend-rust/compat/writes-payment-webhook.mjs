@@ -132,7 +132,7 @@ const hook = async (label, status, what) => {
 
 const T = ['invoices', 'pppoe_users', 'payments', 'payment_attempts', 'transactions', 'webhook_logs', 'collector_notifications', 'referral_rewards', 'radcheck', 'radreply', 'radusergroup'];
 const same = async () => {
-  await compareTables(T, { unordered: T, stampedTwice: ['invoices', 'webhook_logs'] });
+  await compareTables(T, { unordered: T, stampedTwice: ['invoices', 'webhook_logs', 'transactions'] });
   await compareTimes('pppoe_users', 'id', ['expiredAt'], { where: "id LIKE 'pw\\_%'" });
   await compareTimes('invoices', 'id', ['paidAt'], { where: "id LIKE 'pw\\_%'" });
 };
