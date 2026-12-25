@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (pembayaran portal)**: `GET /api/customer/payment-methods` dan `GET`/`POST /api/customer/payments` ada di Rust, diuji dengan gateway tiruan. Unggah bukti (`/payments/{id}/proof`) belum.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (bukti bayar)**: `POST /api/customer/payments/{id}/proof` ada di Rust. Sengaja lebih ketat: isi file harus gambar dan menentukan ekstensinya; klaim yang sudah disetujui tidak dikembalikan ke pending.
+
+**Diperbarui 26 Des 2026 (pembayaran portal)**: `GET /api/customer/payment-methods` dan `GET`/`POST /api/customer/payments` ada di Rust, diuji dengan gateway tiruan. Unggah bukti (`/payments/{id}/proof`) belum.
 
 **Diperbarui 25 Des 2026 (cek pesanan)**: `GET /api/payment/check-order` dan `/api/payment/duitku-methods` ada di Rust, diuji dengan gateway tiruan. Perlu ditinjau: `check-order` tanpa login mengembalikan nama, nomor HP, username, dan token bayar pelanggan (sama seperti Node).
 

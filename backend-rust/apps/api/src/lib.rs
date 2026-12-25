@@ -606,6 +606,10 @@ fn upload_routes() -> Router<Arc<AppState>> {
     with_api_headers(
         Router::new()
             .route("/api/upload/payment-proof", post(public_pay::upload))
+            .route(
+                "/api/customer/payments/{id}/proof",
+                post(customer_transfers::proof),
+            )
             .route_layer(DefaultBodyLimit::disable())
             .route_layer(RequestBodyLimitLayer::new(UPLOAD_LIMIT))
             .route_layer(request_limit()),

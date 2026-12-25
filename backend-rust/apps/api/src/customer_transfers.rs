@@ -1,14 +1,12 @@
 //! The customer portal's channel list and manual payments: `GET /api/customer/payment-methods` and
-//! `GET`/`POST /api/customer/payments`.
-//!
-//! The proof picture upload (`.../payments/{id}/proof`) is not in Rust yet.
+//! `GET`/`POST /api/customer/payments`, and `POST .../payments/{id}/proof` for the picture of a transfer.
 
 use std::sync::Arc;
 
 use axum::{
     Json,
     body::Bytes,
-    extract::{RawQuery, State},
+    extract::{Multipart, Path, RawQuery, State, multipart::MultipartRejection},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -24,8 +22,10 @@ use crate::{
     collector_setoran::now_ms,
     customer_reads::{Page, Says, filled, known_customer},
     pppoe_update::leading,
+    public_pay::image_type,
     push,
     query::Params,
+    rate_limit,
 };
 
 fn reply(status: StatusCode, body: Value) -> Response {
@@ -492,4 +492,144 @@ async fn store(
 
 fn number_of(stored: &str) -> Value {
     stored.parse().map_or(Value::Null, number)
+}
+
+// ── The picture ──
+
+const MAX_PROOF: usize = 5 * 1024 * 1024;
+const TYPES: [&str; 4] = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const NOT_AN_IMAGE: &str = "File harus berupa gambar (JPG, PNG, WEBP)";
+const TOO_LARGE: &str = "Ukuran file maksimal 5MB";
+
+/// `POST /api/customer/payments/{id}/proof`, a form with `file`. The claim goes back to the admin to check.
+///
+/// Stricter than legacy on purpose: the bytes must be an image and name the extension (legacy takes it from the
+/// sender's file name), and an approved claim is left alone (legacy sets it back to pending).
+pub async fn proof(
+    State(state): State<Arc<AppState>>,
+    Path(payment): Path<String>,
+    headers: HeaderMap,
+    form: Result<Multipart, MultipartRejection>,
+) -> Response {
+    let customer = match may_send(&state, &headers, &payment).await {
+        Ok(customer) => customer,
+        Err(response) => {
+            // Read what is still coming, or the sender may lose the answer with the connection.
+            drain(form).await;
+            return response;
+        }
+    };
+    let (bytes, kind) = match picture(form).await {
+        Ok(picture) => picture,
+        Err(response) => return response,
+    };
+    // The id is one the database has for this customer, so it is safe in a file name.
+    let filename = format!("payment-proof-{payment}-{}.{kind}", rate_limit::now_ms());
+    let directory = state.upload_dir.join("payments");
+    let written = async {
+        tokio::fs::create_dir_all(&directory).await?;
+        tokio::fs::write(directory.join(&filename), &bytes).await
+    };
+    if let Err(error) = written.await {
+        tracing::error!(%error, "payment proof not stored");
+        return Says::Message.failed();
+    }
+    let url = format!("/uploads/payments/{filename}");
+    let updated = sqlx::query(
+        "UPDATE manual_payments SET receiptImage = ?, status = 'PENDING', updatedAt = ?
+          WHERE id = ? AND status <> 'APPROVED'",
+    )
+    .bind(&url)
+    .bind(now_ms())
+    .bind(&payment)
+    .execute(&state.pool)
+    .await;
+    if let Err(error) = updated {
+        return Says::Message.sql()(error);
+    }
+    let name = filled(&customer, "name")
+        .or_else(|| text(&customer, "username"))
+        .unwrap_or_default();
+    push::notify_admins(
+        &state,
+        "manual_payment_submitted",
+        "Bukti Pembayaran Baru",
+        &format!("{name} mengunggah bukti pembayaran"),
+        "/admin/manual-payments",
+    )
+    .await;
+    reply(
+        StatusCode::OK,
+        json!({
+            "success": true,
+            "message": "Bukti pembayaran berhasil diupload. Menunggu konfirmasi admin.",
+            "data": { "id": payment, "proofUrl": url, "status": "pending" },
+        }),
+    )
+}
+
+/// The customer, if this claim is theirs and still open to a picture.
+async fn may_send(
+    state: &AppState,
+    headers: &HeaderMap,
+    payment: &str,
+) -> Result<MySqlRow, Response> {
+    let customer = signed(state, headers).await?;
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT CAST(status AS CHAR) FROM manual_payments WHERE id = ? AND userId = ?",
+    )
+    .bind(payment)
+    .bind(text(&customer, "id").unwrap_or_default())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(Says::Message.sql())?;
+    match status.as_deref() {
+        Some("APPROVED") => {
+            Err(Says::Message.refuse(StatusCode::BAD_REQUEST, "Pembayaran ini sudah disetujui"))
+        }
+        Some(_) => Ok(customer),
+        None => Err(Says::Message.refuse(StatusCode::NOT_FOUND, "Payment tidak ditemukan")),
+    }
+}
+
+/// Reads a refused form to its end; the route's size and time limits bound it.
+async fn drain(form: Result<Multipart, MultipartRejection>) {
+    let Ok(mut form) = form else { return };
+    while let Ok(Some(mut field)) = form.next_field().await {
+        while let Ok(Some(_)) = field.chunk().await {}
+    }
+}
+
+/// The `file` field's bytes and the extension they call for.
+async fn picture(
+    form: Result<Multipart, MultipartRejection>,
+) -> Result<(Bytes, &'static str), Response> {
+    let refused = |message: &str| Says::Message.refuse(StatusCode::BAD_REQUEST, message);
+    let unreadable = |status: StatusCode| {
+        if status == StatusCode::PAYLOAD_TOO_LARGE {
+            refused(TOO_LARGE)
+        } else {
+            Says::Message.failed()
+        }
+    };
+    let mut form = form.map_err(|_| Says::Message.failed())?;
+    while let Some(field) = form
+        .next_field()
+        .await
+        .map_err(|e| unreadable(e.status()))?
+    {
+        if field.name() != Some("file") {
+            continue;
+        }
+        let declared = field.content_type().is_some_and(|t| TYPES.contains(&t));
+        let bytes = field.bytes().await.map_err(|e| unreadable(e.status()))?;
+        let Some(kind) = image_type(&bytes).filter(|_| declared) else {
+            return Err(refused(NOT_AN_IMAGE));
+        };
+        if bytes.len() > MAX_PROOF {
+            return Err(refused(TOO_LARGE));
+        }
+        return Ok((bytes, kind));
+    }
+    Err(refused("File tidak ditemukan"))
 }
