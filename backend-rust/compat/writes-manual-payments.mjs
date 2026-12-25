@@ -129,6 +129,13 @@ const orders = async (label, some) => {
   heard.legacy.length = heard.rust.length = 0;
 };
 
+// The legacy route drops the session of every customer it approves, Rust only of those who were cut off or moved.
+const stays = (label) => {
+  check(`${label}: Node memutus sesi`, asked('legacy'), ['/ppp/active/remove =.id=*A']);
+  check(`${label}: Rust membiarkan sesi`, asked('rust'), []);
+  heard.legacy.length = heard.rust.length = 0;
+};
+
 // ── Read ──
 await scenario('transfer: lihat', [
   { ...at('GET', 'mpt_run'), actor: undefined, note: 'tanpa sesi', expect: { status: 401 } },
@@ -182,14 +189,14 @@ await messages('tolak', 1);
 await scenario('transfer: putuskan', [decide('mpt_no2', { action: 'REJECT', rejectionReason: 'Salah rekening' }, 'tolak tanpa nomor')]);
 calls.legacy.length = calls.rust.length = 0;
 for (const [id, note, sent, router] of [
-  ['mpt_run', 'setuju, pelanggan aktif', 1, false],
+  ['mpt_run', 'setuju, pelanggan aktif', 1, null],
   ['mpt_iso', 'setuju, terisolir', 1, true],
-  ['mpt_new', 'setuju, tagihan pertama', 2, false],
+  ['mpt_new', 'setuju, tagihan pertama', 2, null],
   ['mpt_none', 'setuju, tanpa paket', 1, false],
 ]) {
   await scenario('transfer: putuskan', [decide(id, { action: 'approve' }, note)]);
   await messages(note, sent);
-  await orders(note, router);
+  if (router === null) stays(note); else await orders(note, router);
 }
 await scenario('transfer: putuskan', [
   decide('mpt_chg', yes, 'setuju, ganti paket', { status: 200, packageChanged: true, newProfileId: 'mp_d' }),

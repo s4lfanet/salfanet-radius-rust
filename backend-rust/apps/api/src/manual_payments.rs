@@ -226,8 +226,19 @@ pub async fn submit(
         shown("user", "username"),
         shown("invoice", "invoiceNumber"),
     );
-    data["user"] = json!({ "name": name, "username": username });
-    data["invoice"] = json!({ "invoiceNumber": number, "amount": data["invoice"]["amount"] });
+    let due = data["invoice"]["amount"].take();
+    if let Some(data) = data.as_object_mut() {
+        // This answer names the customer before the bill, the list the other way round.
+        data.shift_remove("invoice");
+        data.insert(
+            "user".to_owned(),
+            json!({ "name": name, "username": username }),
+        );
+        data.insert(
+            "invoice".to_owned(),
+            json!({ "invoiceNumber": number, "amount": due }),
+        );
+    }
     push::notify_admins(
         &state,
         "manual_payment_submitted",
