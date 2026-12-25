@@ -51,6 +51,7 @@ mod login;
 mod manual_payments;
 mod middleware;
 mod payment_create;
+mod payment_lookup;
 mod payment_webhook;
 mod payments_ledger;
 mod portal;
@@ -562,6 +563,11 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/payment/create",
             get(payment_create::not_allowed).post(payment_create::create),
+        )
+        .route("/api/payment/check-order", get(payment_lookup::check_order))
+        .route(
+            "/api/payment/duitku-methods",
+            get(payment_lookup::duitku_methods),
         )
         // A gateway's callback settles a bill and reopens a customer; cut short, the rest would be lost.
         .route(

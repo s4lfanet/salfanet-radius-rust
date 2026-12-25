@@ -242,6 +242,50 @@ impl Gateways {
         }
     }
 
+    /// The channels Duitku offers for `amount` (`None`: not a number, as legacy sends it).
+    ///
+    /// # Errors
+    ///
+    /// Why there is no list.
+    pub async fn duitku_methods(
+        &self,
+        production: bool,
+        merchant: &str,
+        api_key: &str,
+        amount: Option<i64>,
+        datetime: &str,
+    ) -> Result<Vec<Value>, String> {
+        let host = if production {
+            "passport.duitku.com"
+        } else {
+            "sandbox.duitku.com"
+        };
+        let signed = amount.map_or_else(|| "NaN".to_owned(), |a| a.to_string());
+        let signature = hex(&Md5::digest(
+            format!("{merchant}{signed}{datetime}{api_key}").as_bytes(),
+        ));
+        let body = json!({ "merchantcode": merchant, "amount": amount, "datetime": datetime, "signature": signature });
+        let response = self
+            .http
+            .post(self.url(host, "/webapi/api/merchant/paymentmethod/getpaymentmethod"))
+            .timeout(Duration::from_secs(8))
+            .header("content-type", "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .map_err(|e| e.without_url().to_string())?;
+        let ok = response.status().is_success();
+        let text = response
+            .text()
+            .await
+            .map_err(|e| e.without_url().to_string())?;
+        let mut answer: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        match answer.get_mut("paymentFee").map(Value::take) {
+            Some(Value::Array(methods)) if ok && !methods.is_empty() => Ok(methods),
+            _ => Err("no paymentFee".to_owned()),
+        }
+    }
+
     /// `now` is the Unix time in seconds and `expires` the same moment a day later, as ISO text.
     ///
     /// # Errors
