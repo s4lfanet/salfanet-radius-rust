@@ -669,7 +669,7 @@ async fn tell(
 /// The referrer's reward for a customer's first payment, once.
 async fn referral(pool: &MySqlPool, user_id: &str) -> Result<(), sqlx::Error> {
     let referrer: Option<String> = sqlx::query_scalar::<_, Option<String>>(
-        "SELECT referredById FROM pppoe_users WHERE id = ?",
+        "SELECT referred_by_id FROM pppoe_users WHERE id = ?",
     )
     .bind(user_id)
     .fetch_optional(pool)

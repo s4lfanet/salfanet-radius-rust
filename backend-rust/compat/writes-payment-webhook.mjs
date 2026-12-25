@@ -80,7 +80,7 @@ await plan('pw_m', 150000);
 await plan('pw_up', 250000);
 await seed(`DELETE FROM transaction_categories WHERE name = 'Pembayaran PPPoE'`).catch(() => seed(`UPDATE transaction_categories SET name = 'Lama PW' WHERE name = 'Pembayaran PPPoE'`));
 await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('pw_cat', 'Pembayaran PPPoE', 'INCOME', '${old}', '${old}')`);
-const customer = (id, o = {}) => seed(`INSERT INTO pppoe_users (id, username, ${secretColumn}, name, phone, address, status, profileId, areaId, routerId, referredById, expiredAt, createdAt, updatedAt)
+const customer = (id, o = {}) => seed(`INSERT INTO pppoe_users (id, username, ${secretColumn}, name, phone, address, status, profileId, areaId, routerId, referred_by_id, expiredAt, createdAt, updatedAt)
   VALUES ('${id}', 'u-${id}', 'rahasia-${id}', 'Pelanggan ${id}', '08123456789', 'Jl. Kenanga', '${o.status ?? 'active'}', 'pw_m', 'pw_area', ${lit(o.router)}, ${lit(o.referrer)}, '${o.expires ?? ago(-10)}', '${o.created ?? old}', '${old}')`);
 let n = 0;
 const invoice = (id, user, o = {}) => { n++; return seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, dueDate, createdAt, updatedAt, customerName, invoiceType, addonAmount, additionalFees${o.status === 'PAID' ? ', paidAt' : ''})
