@@ -57,6 +57,7 @@ mod pppoe_status;
 mod pppoe_sync;
 mod pppoe_update;
 mod public;
+mod public_pay;
 mod push;
 mod push_token;
 mod query;
@@ -76,6 +77,7 @@ use std::{sync::Arc, time::Duration};
 
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     http::{HeaderName, HeaderValue, StatusCode, header},
     routing::{get, post},
 };
@@ -94,8 +96,10 @@ use tower_http::{
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Upload routes will raise this individually; nginx allows 50 MB.
+/// Upload routes are added outside this limit with their own.
 const BODY_LIMIT: usize = 1024 * 1024;
+/// A receipt photo: the route refuses over 5 MB itself; nginx stops at this size too.
+const UPLOAD_LIMIT: usize = 20 * 1024 * 1024;
 
 pub struct AppState {
     pub pool: MySqlPool,
@@ -118,6 +122,8 @@ pub struct AppState {
     pub cron_secret: Option<secrecy::SecretString>,
     /// `None` unless `RUST_WHATSAPP_ENABLED=true`: nothing is sent then.
     pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
+    /// `UPLOAD_DIR`: where uploaded files are kept and nginx serves `/uploads/` from.
+    pub upload_dir: std::path::PathBuf,
 }
 
 /// Headers `backend/next.config.ts` puts on every `/api` response.
@@ -500,6 +506,9 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/public/apk-releases", get(apk::apk_releases))
         .route("/api/health", get(public::health))
+        // Opened from a payment link, without signing in.
+        .route("/api/pay/manual", get(public_pay::manual))
+        .route("/api/pay/{token}", get(public_pay::by_token))
         .route(
             "/api/payment-gateway/qris-mandiri/unmatched",
             get(gateway::qris_unmatched),
@@ -546,6 +555,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/invoices/send-reminder",
             post(invoices_write::send_reminder),
         );
+    with_api_headers(routes)
+}
+
+fn with_api_headers(mut routes: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     for (name, value) in API_HEADERS {
         routes = routes.route_layer(SetResponseHeaderLayer::overriding(
             name,
@@ -553,6 +566,17 @@ fn api_routes() -> Router<Arc<AppState>> {
         ));
     }
     routes
+}
+
+/// Routes that take files, so the general body limit does not apply to them.
+fn upload_routes() -> Router<Arc<AppState>> {
+    with_api_headers(
+        Router::new()
+            .route("/api/upload/payment-proof", post(public_pay::upload))
+            .route_layer(DefaultBodyLimit::disable())
+            .route_layer(RequestBodyLimitLayer::new(UPLOAD_LIMIT))
+            .route_layer(request_limit()),
+    )
 }
 
 fn hotspot_routes() -> Router<Arc<AppState>> {
@@ -655,6 +679,8 @@ pub fn router(state: Arc<AppState>) -> Router {
 
     internal
         .merge(api_routes())
+        .layer(RequestBodyLimitLayer::new(BODY_LIMIT))
+        .merge(upload_routes())
         .route_layer(axum::middleware::from_fn(middleware::record_metrics))
         .layer(
             ServiceBuilder::new()
@@ -662,8 +688,7 @@ pub fn router(state: Arc<AppState>) -> Router {
                 // Path only: query strings and headers can carry tokens.
                 .layer(TraceLayer::new_for_http().make_span_with(middleware::request_span))
                 .layer(PropagateRequestIdLayer::x_request_id())
-                .layer(CatchPanicLayer::new())
-                .layer(RequestBodyLimitLayer::new(BODY_LIMIT)),
+                .layer(CatchPanicLayer::new()),
         )
         .with_state(state)
 }

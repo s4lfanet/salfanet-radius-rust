@@ -11,6 +11,7 @@ const DEFAULT_REDIS_HOST: &str = "127.0.0.1";
 const DEFAULT_REDIS_PORT: u16 = 6379;
 const DEFAULT_WA_SERVICE_PORT: u16 = 4000;
 const DEFAULT_FIREBASE_DIR: &str = "/var/data/salfanet/firebase";
+const DEFAULT_UPLOAD_DIR: &str = "/var/data/salfanet/uploads";
 const MIN_AGENT_SECRET_LEN: usize = 32;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -52,6 +53,8 @@ pub struct Config {
     pub scheduler_enabled: bool,
     /// `CRON_SECRET`, which the legacy cron runner sends.
     pub cron_secret: Option<SecretString>,
+    /// `UPLOAD_DIR`, the same folder the legacy backend writes to and nginx serves as `/uploads/`.
+    pub upload_dir: String,
     /// `None` unless `RUST_PUSH_ENABLED=true`: no push message leaves this process then.
     pub push: Option<PushConfig>,
 }
@@ -158,6 +161,7 @@ impl Config {
             cron_secret: get("CRON_SECRET")
                 .filter(|s| !s.is_empty())
                 .map(SecretString::from),
+            upload_dir: get("UPLOAD_DIR").unwrap_or_else(|| DEFAULT_UPLOAD_DIR.to_owned()),
             push,
             bind,
             database_url: require("DATABASE_URL")?.into(),

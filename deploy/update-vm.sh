@@ -35,6 +35,35 @@ else
 fi
 echo "commit: $(git -C "$RUST_DIR" rev-parse --short HEAD)"
 
+# Situs nginx dari pemasang lama belum menyajikan /uploads/ (bukti transfer). Tambahkan bila belum ada.
+uploads_step() {
+  local site=/etc/nginx/sites-available/salfanet-rust dir backup
+  [ -f "$site" ] || return 0
+  dir=$(sed -n 's/^UPLOAD_DIR=//p' "$RUST_DIR/backend/.env" 2>/dev/null | tail -1 | tr -d "\"'\r")
+  dir=${dir:-/var/data/salfanet/uploads}; dir=${dir%/}/
+  mkdir -p "$dir"
+  grep -q 'location /uploads/' "$site" && return 0
+  say "Nginx: /uploads/"
+  backup=$(mktemp); cp -p "$site" "$backup"
+  awk -v dir="$dir" '
+    /^[[:space:]]*location \/ \{/ {
+      print "    location /uploads/ {"
+      print "        alias " dir ";"
+      print "        access_log off;"
+      print "        try_files $uri =404;"
+      print "        location ~* \\.(php|js|mjs|html|htm|xhtml|svg|exe|sh|css)$ { deny all; }"
+      print "        expires 30d;"
+      print "        add_header X-Content-Type-Options \"nosniff\" always;"
+      print "    }"
+    }
+    { print }
+  ' "$backup" > "$site"
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx; echo "/uploads/ disajikan dari $dir"
+  else cp -p "$backup" "$site"; echo "peringatan: nginx -t menolak blok /uploads/; situs dikembalikan"; fi
+  rm -f "$backup"
+}
+[ "$WHAT" = all ] || [ "$WHAT" = backend ] && uploads_step
+
 # 2. Backend
 if [ "$WHAT" = all ] || [ "$WHAT" = backend ]; then
   say "Backend Rust"
