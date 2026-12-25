@@ -131,6 +131,8 @@ pub(crate) struct Paid {
     pub number: String,
     pub amount: i64,
     pub expires: Option<NaiveDateTime>,
+    /// Whether the message names the area and address, as only some legacy callers do.
+    pub with_place: bool,
 }
 
 /// `sendPaymentSuccess` and, after a customer's first bill, `notifyFirstActivation`. Runs on its own: the payment
@@ -190,9 +192,15 @@ async fn paid_message(
             ("username", own("username")),
             ("password", own("password")),
             ("profileName", own("plan")),
-            // The legacy caller does not pass these two.
-            ("area", "-".to_owned()),
-            ("address", "-".to_owned()),
+            // Only some legacy callers pass these two.
+            (
+                "area",
+                or_dash(text(customer, "area").filter(|_| paid.with_place)),
+            ),
+            (
+                "address",
+                or_dash(text(customer, "address").filter(|_| paid.with_place)),
+            ),
             ("invoiceNumber", paid.number.clone()),
             ("amount", format!("Rp {}", thousands(paid.amount))),
             (

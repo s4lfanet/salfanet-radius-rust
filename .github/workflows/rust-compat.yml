@@ -674,6 +674,17 @@ jobs:
           (cd backend-rust/compat && node writes-public-pay.mjs) | tee "$RUNNER_TEMP/writes-public-pay.txt" | tail -400
           stop_all
 
+      - name: "writes-payment-webhook.mjs: gateway callbacks, stand-in router and WhatsApp, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_phook" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RUST_WHATSAPP_ENABLED=true RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-payment-webhook.mjs) | tee "$RUNNER_TEMP/writes-payment-webhook.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

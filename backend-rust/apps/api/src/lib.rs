@@ -35,6 +35,7 @@ mod freeradius;
 mod freeradius_data;
 mod freeradius_files;
 mod gateway;
+mod gateway_callback;
 mod hotspot_profiles;
 mod hotspot_status;
 mod hotspot_vouchers;
@@ -49,6 +50,7 @@ pub mod live;
 mod login;
 mod manual_payments;
 mod middleware;
+mod payment_webhook;
 mod portal;
 mod pppoe_approvals;
 mod pppoe_create;
@@ -550,6 +552,11 @@ fn api_routes() -> Router<Arc<AppState>> {
         // These wait for every router, and a batch can be large.
         .merge(hotspot_routes())
         // One bill per customer, or a message gateway that is slow to answer.
+        // A gateway's callback settles a bill and reopens a customer; cut short, the rest would be lost.
+        .route(
+            "/api/payment/webhook",
+            get(payment_webhook::back).post(payment_webhook::receive),
+        )
         .route("/api/invoices/generate", post(invoices_write::generate))
         .route(
             "/api/invoices/send-reminder",
