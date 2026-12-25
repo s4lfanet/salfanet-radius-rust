@@ -1,7 +1,7 @@
 //! `/api/payment/webhook`: a gateway reports what became of a payment. A paid PPPoE bill is settled here.
 //!
-//! Orders that are not PPPoE bills (`EVC-` vouchers, `TOPUP-` balance, agent deposits) are not handled yet: they are
-//! answered 500 and logged as failed, so the gateway sends them again and nothing is marked done.
+//! Balance top-ups and agent deposits are settled in [`crate::webhook_balance`]. `EVC-` voucher orders are not
+//! handled yet: they are answered 500 and logged as failed, so the gateway sends them again and nothing is marked done.
 //!
 //! Meant to differ from the legacy route:
 //! - an expired or cancelled payment link leaves the bill open. The legacy route cancels the bill, so an unpaid
@@ -37,17 +37,8 @@ use crate::{
     gateway_callback::{self, Callback, Proof, Refusal, Secrets},
     invoices_write::{base_url, company_url, new_package, tell_collectors},
     push, router_access,
+    webhook_balance::{self, Failure},
 };
-
-#[derive(Debug, thiserror::Error)]
-enum Failure {
-    #[error("AMOUNT_MISMATCH")]
-    AmountMismatch,
-    #[error("Order type not handled by the Rust backend yet")]
-    Unhandled,
-    #[error(transparent)]
-    Database(#[from] sqlx::Error),
-}
 
 fn answer(status: StatusCode, body: Value) -> Response {
     (status, Json(body)).into_response()
@@ -323,17 +314,14 @@ async fn settle_order(
 ) -> Result<(), Failure> {
     let pool = &state.pool;
     let order = callback.order_id.as_str();
-    if order.starts_with("EVC-") || order.starts_with("TOPUP-") {
+    if order.starts_with("EVC-") {
         return Err(Failure::Unhandled);
     }
-    if !order.starts_with("INV-") {
-        let deposit = sqlx::query("SELECT 1 FROM agent_deposits WHERE id = ?")
-            .bind(order)
-            .fetch_optional(pool)
-            .await?;
-        if deposit.is_some() {
-            return Err(Failure::Unhandled);
-        }
+    if order.starts_with("TOPUP-") {
+        return webhook_balance::top_up(state, callback, amount).await;
+    }
+    if !order.starts_with("INV-") && webhook_balance::deposit(state, callback, amount).await? {
+        return Ok(());
     }
     let number = bill_number(order);
     let find = |number: String| async move {

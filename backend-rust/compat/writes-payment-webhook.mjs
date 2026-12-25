@@ -203,6 +203,46 @@ check('ganti paket: Rust memindahkan grup', groups.rust.map((r) => r.groupname),
 // Orders Rust does not handle yet fail on both sides here (unknown to the legacy side, too).
 await hook('pesanan voucher tak dikenal', 500, { body: midtrans('evc', { order: 'EVC-20990101-9999' }) });
 
+// ── Balances: a customer's top-up and an agent's deposit ──
+await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('pw_top', 'Top-Up Saldo', 'INCOME', '${old}', '${old}')`)
+  .catch(() => seed(`UPDATE transaction_categories SET id = 'pw_top' WHERE name = 'Top-Up Saldo'`));
+await customer('pw_top');
+const topUp = (id, o = {}) => seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, dueDate, createdAt, updatedAt, customerName, invoiceType, addonAmount)
+  VALUES ('${id}', '${o.number}', 'pw_top', 50000, 'PENDING', '${ago(-1)}', '${old}', '${old}', 'Top up', 'TOPUP', 0)`);
+await topUp('pw_t1', { number: 'TOPUP-1798000000001-1' });
+await topUp('pw_t2', { number: 'TOPUP-1798000000002-2' });
+await seed(`INSERT INTO agents (id, name, phone, balance, createdAt, updatedAt) VALUES ('pw_ag', 'Agen PW', '08129999999', 1000, '${old}', '${old}')`);
+const deposit = (id) => seed(`INSERT INTO agent_deposits (id, agentId, amount, status, createdAt, updatedAt) VALUES ('${id}', 'pw_ag', 100000, 'PENDING', '${old}', '${old}')`);
+await deposit('pw_d1');
+await deposit('pw_d2');
+const paying = (order, amount, o = {}) => ({ body: midtrans(order, { order, amount, ...o }) });
+
+await hook('top-up nominal beda', 400, paying('TOPUP-1798000000001-1-x', '1000.00'));
+await hook('deposit nominal beda', 400, paying('pw_d1', '1000.00'));
+await messages('saldo ditolak', 0);
+await hook('top-up menunggu', 200, paying('TOPUP-1798000000001-1-x', '50000.00', { status: 'pending' }));
+await hook('top-up lunas', 200, paying('TOPUP-1798000000001-1-x', '50000.00'));
+await messages('top-up', 1);
+await hook('top-up diulang', 200, paying('TOPUP-1798000000001-1-x', '50000.00'));
+await hook('top-up batal', 200, paying('TOPUP-1798000000002-2-x', '50000.00', { status: 'cancel' }));
+await hook('top-up tanpa tagihan', 200, paying('TOPUP-1798000000009-9-x', '50000.00'));
+await messages('tanpa top-up', 0);
+await hook('deposit lunas', 200, paying('pw_d1', '100000.00'));
+await messages('deposit', 1);
+await hook('deposit diulang', 200, paying('pw_d1', '100000.00'));
+await hook('deposit kedaluwarsa', 200, paying('pw_d2', '100000.00', { status: 'expire' }));
+await messages('tanpa deposit', 0);
+await same();
+await compareTables(['agents', 'agent_deposits', 'agent_notifications'], { unordered: ['agent_deposits', 'agent_notifications'], stampedTwice: ['agent_deposits'] });
+const balances = await read(`SELECT (SELECT CAST(balance AS SIGNED) FROM pppoe_users WHERE id = 'pw_top') AS customer, (SELECT CAST(balance AS SIGNED) FROM agents WHERE id = 'pw_ag') AS agent`);
+check('saldo', balances.legacy.map((r) => [Number(r.customer), Number(r.agent)]), [[50000, 101000]]);
+check('saldo sama', balances.legacy, balances.rust);
+const more = await read(`SELECT type, title, message FROM notifications WHERE type = 'agent_deposit' OR message LIKE '%Rp 50.000%' ORDER BY message`);
+check('notifikasi saldo', more.legacy, more.rust);
+const acted = await read(`SELECT username, userRole, action, description, module FROM activity_logs WHERE action IN ('CUSTOMER_TOPUP', 'AGENT_DEPOSIT') ORDER BY description`);
+if (acted.legacy.length !== 2) weak(`activity log: legacy wrote ${acted.legacy.length}`);
+check('catatan saldo', acted.legacy, acted.rust);
+
 // ── The browser sent back here ──
 for (const query of ['?order_id=A%20b&status_code=200&order_id=C', '?foo=1', '']) {
   const go = async (side) => {
