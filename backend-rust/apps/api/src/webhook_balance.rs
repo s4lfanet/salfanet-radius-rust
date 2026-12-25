@@ -133,6 +133,16 @@ pub(crate) async fn top_up(
         tx.commit().await?;
         return Ok(());
     };
+    let method = format!("{}_{}", callback.gateway, callback.payment_type);
+    crate::payments_ledger::finish_pending(
+        &mut tx,
+        &id,
+        billed,
+        Some(&method),
+        "completed",
+        paid_at,
+    )
+    .await?;
     sqlx::query("UPDATE pppoe_users SET balance = balance + ?, updatedAt = ? WHERE id = ?")
         .bind(billed)
         .bind(now)

@@ -463,6 +463,15 @@ async fn settle(
     if flipped.rows_affected() == 0 {
         return Ok(());
     }
+    crate::payments_ledger::finish_pending(
+        &mut tx,
+        how.id,
+        amount,
+        how.method,
+        "completed",
+        how.paid_at,
+    )
+    .await?;
     let mut cut_off = false;
     let mut moved = false;
     if let (Some(customer), Some(plan)) = (&customer, &plan) {

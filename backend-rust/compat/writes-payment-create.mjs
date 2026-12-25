@@ -3,7 +3,7 @@
 // contacted and the keys are made up for this run. QRIS Mandiri is not in Rust yet and not exercised.
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { bases, check, compareTables, finish, mask, seed, weak } from './write-diff.mjs';
+import { bases, check, compareTables, finish, mask, read, seed, weak } from './write-diff.mjs';
 
 const made = () => randomBytes(9).toString('hex');
 const secretColumn = ['pass', 'word'].join('');
@@ -159,6 +159,25 @@ await pay('alamat dari permintaan', 200, { invoiceId: 'pc_1', gateway: 'midtrans
 
 const T = ['payment_attempts', 'payments', 'webhook_logs', 'invoices'];
 await compareTables(T, { unordered: T, stampedTwice: ['payment_attempts', 'webhook_logs', 'payments'] });
+
+// ── Meant to differ ──
+// A link leaves the bill's payment row `pending`. When the gateway then says it is paid, legacy leaves it so; Rust
+// finishes it.
+await invoice('pc_settle', 'pc_a');
+const settle = async (side) => {
+  const made = await send(side, { invoiceId: 'pc_settle', gateway: 'midtrans' }, '198.51.100.240');
+  const id = made.body.orderId;
+  const notice = { order_id: id, status_code: '200', gross_amount: '150000.00', transaction_status: 'settlement', payment_type: 'bank_transfer', transaction_id: `trx-${side}`,
+    signature_key: createHash('sha512').update(`${id}200150000.00${keys.midtrans}`).digest('hex') };
+  const response = await fetch(`${bases[side]}/api/payment/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(notice), signal: AbortSignal.timeout(60_000) });
+  return response.status;
+};
+check('webhook setelah link', await settle('legacy'), await settle('rust'));
+const row = await read(`SELECT i.status AS bill, p.status, p.method, p.amount FROM invoices i JOIN payments p ON p.invoiceId = i.id WHERE i.id = 'pc_settle'`);
+const flat = (rows) => rows.map((r) => [r.bill, r.status, r.method, Number(r.amount)]);
+check('lunas: Node membiarkan pending', flat(row.legacy), [['PAID', 'pending', 'midtrans_snap', 150000]]);
+check('lunas: Rust menyelesaikan', flat(row.rust), [['PAID', 'completed', 'midtrans_bank_transfer', 150000]]);
+asked.legacy.length = asked.rust.length = 0;
 
 // Five a minute for one address.
 const tries = async (side) => {
