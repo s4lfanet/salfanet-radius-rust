@@ -685,6 +685,17 @@ jobs:
           (cd backend-rust/compat && node writes-payment-webhook.mjs) | tee "$RUNNER_TEMP/writes-payment-webhook.txt" | tail -400
           stop_all
 
+      - name: "writes-payment-create.mjs: payment links against a stand-in gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_pcreate" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          NODE_OPTIONS="--require $PWD/backend-rust/compat/standin-gateway.cjs" start_node "$DB" 3101
+          RUST_GATEWAY_STANDIN=http://127.0.0.1:3202/rust start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-payment-create.mjs) | tee "$RUNNER_TEMP/writes-payment-create.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

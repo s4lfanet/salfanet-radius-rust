@@ -55,6 +55,8 @@ pub struct Config {
     pub cron_secret: Option<SecretString>,
     /// `UPLOAD_DIR`, the same folder the legacy backend writes to and nginx serves as `/uploads/`.
     pub upload_dir: String,
+    /// `RUST_GATEWAY_STANDIN`: a test server on this machine in place of the payment gateways.
+    pub gateway_standin: Option<String>,
     /// `None` unless `RUST_PUSH_ENABLED=true`: no push message leaves this process then.
     pub push: Option<PushConfig>,
 }
@@ -161,6 +163,7 @@ impl Config {
             cron_secret: get("CRON_SECRET")
                 .filter(|s| !s.is_empty())
                 .map(SecretString::from),
+            gateway_standin: get("RUST_GATEWAY_STANDIN"),
             upload_dir: get("UPLOAD_DIR").unwrap_or_else(|| DEFAULT_UPLOAD_DIR.to_owned()),
             push,
             bind,
