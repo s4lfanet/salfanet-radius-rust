@@ -432,6 +432,41 @@ fn answer(kind: Kind, status: u16, text: &str) -> Result<Created, String> {
     }
 }
 
+impl Gateways {
+    /// Tripay's answer to "which channels are there".
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    pub async fn tripay_channels(&self, production: bool, api_key: &str) -> Result<Value, String> {
+        let path = if production {
+            "/api/merchant/payment-channel"
+        } else {
+            "/api-sandbox/merchant/payment-channel"
+        };
+        let response = self
+            .http
+            .get(self.url("tripay.co.id", path))
+            .timeout(Duration::from_secs(20))
+            .header("content-type", "application/json")
+            .bearer_auth(api_key)
+            .send()
+            .await
+            .map_err(|e| e.without_url().to_string())?;
+        let ok = response.status().is_success();
+        let text = response
+            .text()
+            .await
+            .map_err(|e| e.without_url().to_string())?;
+        let answer: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        if ok {
+            Ok(answer)
+        } else {
+            Err("Failed to get payment channels".to_owned())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

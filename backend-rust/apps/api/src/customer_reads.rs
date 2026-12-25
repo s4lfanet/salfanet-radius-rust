@@ -129,14 +129,14 @@ pub(crate) fn filled(row: &MySqlRow, name: &str) -> Option<String> {
 
 /// `page` and `limit` as the legacy routes use them. `None` where Prisma refuses the numbers.
 #[derive(Debug, PartialEq)]
-struct Page {
+pub(crate) struct Page {
     page: i64,
     limit: i64,
     skip: i64,
 }
 
 impl Page {
-    fn read(params: &Params, default_limit: i64) -> Option<Self> {
+    pub(crate) fn read(params: &Params, default_limit: i64) -> Option<Self> {
         let number = |name: &str, default| match params.get(name) {
             None | Some("") => Some(default),
             Some(_) => params.number(name),
@@ -149,7 +149,7 @@ impl Page {
 
     /// Ends a query that has no ORDER BY yet. A negative `take` means the last rows, so the order is turned round
     /// here and the rows are turned back by [`Page::arrange`].
-    fn push(&self, query: &mut QueryBuilder<MySql>, column: &'static str) {
+    pub(crate) fn push(&self, query: &mut QueryBuilder<MySql>, column: &'static str) {
         query
             .push(" ORDER BY ")
             .push(column)
@@ -160,13 +160,13 @@ impl Page {
             .push_bind(self.skip);
     }
 
-    fn arrange(&self, rows: &mut [MySqlRow]) {
+    pub(crate) fn arrange(&self, rows: &mut [MySqlRow]) {
         if self.limit < 0 {
             rows.reverse();
         }
     }
 
-    fn json(&self, total: i64) -> Value {
+    pub(crate) fn json(&self, total: i64) -> Value {
         // `Math.ceil(total / 0)` is Infinity or NaN, which JSON writes as null.
         let pages = (self.limit != 0).then(|| -((-total).div_euclid(self.limit)));
         let pages = if self.limit < 0 {
