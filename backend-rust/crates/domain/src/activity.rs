@@ -142,7 +142,9 @@ fn manual_payment(row: &MySqlRow) -> Result<ManualPayment, sqlx::Error> {
     Ok(payment)
 }
 
+#[derive(Default)]
 pub struct ManualPaymentFilter {
+    pub id: Option<String>,
     pub user_id: Option<String>,
     pub status: Option<&'static str>,
     pub created: Option<(NaiveDateTime, NaiveDateTime)>,
@@ -164,6 +166,9 @@ pub async fn manual_payments(
          JOIN pppoe_users u ON u.id = m.userId
          WHERE 1 = 1",
     );
+    if let Some(id) = &filter.id {
+        query.push(" AND m.id = ").push_bind(id.clone());
+    }
     if let Some(id) = &filter.user_id {
         query.push(" AND m.userId = ").push_bind(id.clone());
     }

@@ -211,6 +211,8 @@ export const check = (label, legacy, rust) => {
 export const remember = async (variable, sql) => {
   for (const side of Object.values(sides)) side.saved[variable] = String(Object.values((await side.prisma.$queryRawUnsafe(sql))[0] ?? { none: '' })[0]);
 };
+// The rows a statement gives on each side, for what the two are meant to differ in.
+export const read = async (sql) => ({ legacy: await sides.legacy.prisma.$queryRawUnsafe(sql), rust: await sides.rust.prisma.$queryRawUnsafe(sql) });
 export const bases = { legacy: sides.legacy.base, rust: sides.rust.base };
 export const weak = (label) => { failures++; console.log(`WEAK ${label}`); };
 export const failureCount = () => failures;

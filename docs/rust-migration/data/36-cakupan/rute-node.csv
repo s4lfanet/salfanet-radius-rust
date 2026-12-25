@@ -301,8 +301,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/keuangan/kewajiban/adjustments,DELETE|POST,69,,,belum,backend/src/app/api/keuangan/kewajiban/adjustments/route.ts
 /api/keuangan/kewajiban/settings,PUT,43,,,belum,backend/src/app/api/keuangan/kewajiban/settings/route.ts
 /api/keuangan/transactions,DELETE|GET|POST|PUT,371,admin_app|frontend,,belum,backend/src/app/api/keuangan/transactions/route.ts
-/api/manual-payments,GET|POST,203,admin_app|frontend,GET,sebagian,backend/src/app/api/manual-payments/route.ts
-/api/manual-payments/:id,DELETE|GET|PATCH,616,admin_app|frontend,,belum,backend/src/app/api/manual-payments/[id]/route.ts
+/api/manual-payments,GET|POST,203,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/manual-payments/route.ts
+/api/manual-payments/:id,DELETE|GET|PATCH,616,admin_app|frontend,DELETE|GET|PATCH,lengkap,backend/src/app/api/manual-payments/[id]/route.ts
 /api/monitoring/pppoe-event,GET,22,,,belum,backend/src/app/api/monitoring/pppoe-event/route.ts
 /api/network/auto-connect,POST,333,,,belum,backend/src/app/api/network/auto-connect/route.ts
 /api/network/cables,GET|POST,254,admin_app|collector_app|frontend,,belum,backend/src/app/api/network/cables/route.ts

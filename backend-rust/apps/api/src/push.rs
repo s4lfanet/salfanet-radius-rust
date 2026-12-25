@@ -726,6 +726,61 @@ fn short_date(clock: &CompanyClock, at: NaiveDateTime) -> String {
     format!("{} {month} {}", day.day(), day.year())
 }
 
+/// The `payment-rejected` template: a transfer the admin did not accept.
+pub(crate) async fn payment_rejected(
+    state: &AppState,
+    user_id: &str,
+    invoice: &str,
+    amount: i64,
+    reason: &str,
+    (company, phone): (&str, &str),
+) {
+    const LINK: &str = "/(tabs)/invoices";
+    let Some(who) = recipient(state, user_id).await else {
+        return;
+    };
+    let name = if who.name.is_empty() {
+        "Pelanggan"
+    } else {
+        &who.name
+    };
+    let sum = if amount == 0 {
+        String::new()
+    } else {
+        format!(" sebesar Rp {}", thousands(amount))
+    };
+    let footer = if phone.is_empty() {
+        format!("\n{company}")
+    } else {
+        format!("\n{company} ☎️ {phone}")
+    };
+    let body = format!(
+        "Halo {name},\n\nPembayaran Anda untuk invoice {invoice}{sum} telah ditolak.\n\nAlasan: {reason}\n\nSilakan upload ulang bukti pembayaran yang valid atau hubungi admin untuk bantuan.{footer}"
+    );
+    let mut data = vec![
+        pair("type", "payment-rejected"),
+        pair("invoiceNumber", invoice),
+    ];
+    if amount != 0 {
+        data.push(pair("amount", amount.to_string()));
+    }
+    if !who.name.is_empty() {
+        data.push(pair("customerName", who.name.clone()));
+    }
+    if let Some(address) = who.address.clone() {
+        data.push(pair("customerAddress", address));
+    }
+    data.push(pair("link", LINK));
+    let message = Message {
+        title: format!("❌ Pembayaran Ditolak - {invoice}"),
+        body,
+        url: Some(LINK.to_owned()),
+        tag: Some("payment-rejected".to_owned()),
+        data,
+    };
+    to_customer(state, user_id, message).await;
+}
+
 /// The `payment-success` template.
 pub(crate) async fn payment_success(
     state: &AppState,
