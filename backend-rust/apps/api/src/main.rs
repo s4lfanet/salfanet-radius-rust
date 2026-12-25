@@ -36,6 +36,9 @@ async fn main() -> anyhow::Result<()> {
         metrics,
         radius_server_ip: config.radius_server_ip,
         upload_dir: config.upload_dir.into(),
+        gateways: salfanet_integrations::payment_gateway::Gateways::new(
+            config.gateway_standin.as_deref(),
+        ),
         fallback_timezone: match config.timezone {
             Some(name) => name
                 .parse()

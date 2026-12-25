@@ -50,6 +50,7 @@ pub mod live;
 mod login;
 mod manual_payments;
 mod middleware;
+mod payment_create;
 mod payment_webhook;
 mod portal;
 mod pppoe_approvals;
@@ -128,6 +129,8 @@ pub struct AppState {
     pub whatsapp: Option<salfanet_integrations::whatsapp::Client>,
     /// `UPLOAD_DIR`: where uploaded files are kept and nginx serves `/uploads/` from.
     pub upload_dir: std::path::PathBuf,
+    /// Where payment links are asked for.
+    pub gateways: salfanet_integrations::payment_gateway::Gateways,
 }
 
 /// Headers `backend/next.config.ts` puts on every `/api` response.
@@ -554,6 +557,11 @@ fn api_routes() -> Router<Arc<AppState>> {
         // These wait for every router, and a batch can be large.
         .merge(hotspot_routes())
         // One bill per customer, or a message gateway that is slow to answer.
+        // The gateway may take its own 20 seconds; cut short, the link it made would not be recorded.
+        .route(
+            "/api/payment/create",
+            get(payment_create::not_allowed).post(payment_create::create),
+        )
         // A gateway's callback settles a bill and reopens a customer; cut short, the rest would be lost.
         .route(
             "/api/payment/webhook",

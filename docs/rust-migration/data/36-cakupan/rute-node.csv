@@ -399,7 +399,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/payment-gateway/qris-mandiri/unmatched/:id,POST,91,frontend,,belum,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/[id]/route.ts
 /api/payment-gateway/webhook-logs,GET,76,admin_app|frontend,,belum,backend/src/app/api/payment-gateway/webhook-logs/route.ts
 /api/payment/check-order,GET,147,,,belum,backend/src/app/api/payment/check-order/route.ts
-/api/payment/create,GET|POST,734,customer_app|frontend,,belum,backend/src/app/api/payment/create/route.ts
+/api/payment/create,GET|POST,734,customer_app|frontend,GET|POST,sebagian,backend/src/app/api/payment/create/route.ts
 /api/payment/duitku-methods,GET,111,frontend,,belum,backend/src/app/api/payment/duitku-methods/route.ts
 /api/payment/qris-notify,GET|POST,234,admin_app,,belum,backend/src/app/api/payment/qris-notify/route.ts
 /api/payment/qris-status,GET,74,customer_app|frontend,,belum,backend/src/app/api/payment/qris-status/route.ts

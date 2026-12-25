@@ -2128,12 +2128,14 @@ name = "salfanet-integrations"
 version = "0.1.1"
 dependencies = [
  "encoding_rs",
+ "hmac",
  "jsonwebtoken",
  "md-5",
  "reqwest",
  "secrecy",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tracing",
