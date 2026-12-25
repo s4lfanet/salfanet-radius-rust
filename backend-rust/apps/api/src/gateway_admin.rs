@@ -265,13 +265,10 @@ fn filtered(query: &mut QueryBuilder<MySql>, params: &Params) {
         query.push(" AND gateway = ").push_bind(gateway);
     }
     if let Some(order) = params.non_empty("orderId") {
-        let part = order
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
+        // `%` and `_` are wildcards, as in the legacy search.
         query
             .push(" AND orderId LIKE ")
-            .push_bind(format!("%{part}%"));
+            .push_bind(format!("%{order}%"));
     }
     if let Some(status) = params.non_empty("status") {
         query.push(" AND status = ").push_bind(status);
