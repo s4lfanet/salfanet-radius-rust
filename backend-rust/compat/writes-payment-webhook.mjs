@@ -227,6 +227,48 @@ const acted = await read(`SELECT username, userRole, action, description, module
 if (acted.legacy.length !== 2) weak(`activity log: legacy wrote ${acted.legacy.length}`);
 check('catatan saldo', acted.legacy, acted.rust);
 
+// ── E-voucher orders ──
+await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('pw_hs', 'Pembayaran Hotspot', 'INCOME', '${old}', '${old}')`)
+  .catch(() => seed(`UPDATE transaction_categories SET id = 'pw_hs' WHERE name = 'Pembayaran Hotspot'`));
+await seed(`DELETE FROM whatsapp_templates WHERE type IN ('voucher-purchase-success', 'voucher-purchase')`);
+await seed(`INSERT INTO hotspot_profiles (id, name, costPrice, sellingPrice, speed, validityUnit, validityValue, createdAt, updatedAt)
+  VALUES ('pw_hp', 'Paket Voucher PW', 4000, 5000, '5M/5M', 'DAYS', 1, '${old}', '${old}')`);
+const voucherOrder = (id, number, quantity) => seed(`INSERT INTO voucher_orders (id, orderNumber, profileId, quantity, customerName, customerPhone, totalAmount, status, paymentLink, createdAt, updatedAt)
+  VALUES ('${id}', '${number}', 'pw_hp', ${quantity}, 'Pembeli PW', '08127777777', ${5000 * quantity}, 'PENDING', 'https://isp.example.test/evoucher/pay/x', '${ago(0.1)}', '${old}')`);
+await voucherOrder('pw_o1', 'EVC-20261225-0001', 2);
+await voucherOrder('pw_o2', 'EVC-20261225-0002', 1);
+// The codes are drawn at random on each side.
+const codes = (side) => calls[side].flatMap((m) => m.match(/\b[A-HJ-NP-Z2-9]{8}\b/g) ?? []);
+const uncoded = (side) => calls[side].map((m) => codes(side).reduce((t, c) => t.replaceAll(c, '<kode>'), m));
+await hook('voucher nominal beda', 400, paying('EVC-20261225-0001-1798000000000', '100.00'));
+await hook('voucher menunggu', 200, paying('EVC-20261225-0001-1798000000000', '10000.00', { status: 'pending' }));
+await messages('voucher belum lunas', 0);
+await hook('voucher lunas', 200, paying('EVC-20261225-0001-1798000000000', '10000.00'));
+await settled();
+check('voucher: kode di pesan', [codes('legacy').length, codes('rust').length], [2, 2]);
+check('voucher: pesan', uncoded('legacy'), uncoded('rust'));
+const sent = { legacy: codes('legacy'), rust: codes('rust') };
+calls.legacy.length = calls.rust.length = 0;
+const commands = (side) => [...new Set(asked(side).map((c) => sent[side].reduce((t, code) => t.replaceAll(code, '<kode>'), c)))].sort();
+if (commands('legacy').length === 0) weak('voucher: legacy sent no router changes');
+check('voucher: perintah router', commands('legacy'), commands('rust'));
+heard.legacy.length = heard.rust.length = 0;
+await hook('voucher diulang', 200, paying('EVC-20261225-0001-1798000000000', '10000.00'));
+await messages('voucher diulang', 0);
+const made_ = await read(`SELECT code, batchCode, status, orderId FROM hotspot_vouchers WHERE orderId IN ('pw_o1', 'pw_o2')`);
+for (const side of ['legacy', 'rust']) {
+  check(`voucher ${side}: kode tersimpan sama dengan yang dikirim`, made_[side].map((v) => v.code).sort(), [...sent[side]].sort());
+  const rows = await read(`SELECT c.username, g.groupname, r.attribute, r.value FROM radcheck c JOIN radusergroup g ON g.username = c.username JOIN radgroupreply r ON r.groupname = g.groupname WHERE c.username IN (SELECT code FROM hotspot_vouchers WHERE orderId = 'pw_o1') ORDER BY c.username, r.attribute`);
+  check(`voucher ${side}: baris RADIUS`, rows[side].length, 6);
+}
+const radius = await read(`SELECT r.attribute, r.value FROM hotspot_vouchers v JOIN radgroupreply r ON r.groupname = CONCAT('hotspot-paketvoucherpw-', v.code) WHERE v.orderId = 'pw_o1' ORDER BY r.attribute, r.value`);
+check('voucher: atribut RADIUS', radius.legacy, radius.rust);
+const paidOrders = await read(`SELECT orderNumber, status FROM voucher_orders WHERE id IN ('pw_o1', 'pw_o2') ORDER BY orderNumber`);
+check('voucher: status pesanan', paidOrders.legacy, paidOrders.rust);
+const income = await read(`SELECT categoryId, amount, description, reference, notes FROM transactions WHERE reference LIKE 'EVC-%'`);
+if (income.legacy.length !== 1) weak(`voucher ledger: legacy wrote ${income.legacy.length}`);
+check('voucher: pembukuan', income.legacy, income.rust);
+
 // ── Meant to differ ──
 await hook('tautan kedaluwarsa', 200, { body: midtrans('pw_exp_b', { status: 'expire' }) });
 const expired = await read(`SELECT status FROM invoices WHERE id = 'pw_exp_b'`);

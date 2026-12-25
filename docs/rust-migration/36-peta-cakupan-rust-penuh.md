@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 25 Des 2026 (webhook saldo)**: webhook kini juga menangani top-up saldo pelanggan dan deposit agen; yang belum hanya pesanan voucher (`EVC-`).
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 25 Des 2026 (webhook voucher)**: webhook kini juga menangani pesanan voucher (`EVC-`); semua jenis pesanan webhook sudah ada, kecuali e-mail.
+
+**Diperbarui 25 Des 2026 (webhook saldo)**: webhook kini juga menangani top-up saldo pelanggan dan deposit agen; yang belum hanya pesanan voucher (`EVC-`).
 
 **Diperbarui 25 Des 2026 (webhook gateway)**: `/api/payment/webhook` ada di Rust untuk tagihan PPPoE; voucher, top-up dan deposit agen belum. Diuji hanya dengan tanda tangan buatan di CI, belum dengan sandbox gateway. Jangan arahkan webhook gateway asli ke Rust sebelum itu.
 

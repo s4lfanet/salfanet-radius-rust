@@ -124,7 +124,7 @@ fn alphabet(kind: &str) -> Vec<char> {
     kind.parts.iter().flat_map(|p| p.chars()).collect()
 }
 
-fn draw(alphabet: &[char], length: usize) -> Result<String, sqlx::Error> {
+pub(crate) fn draw(alphabet: &[char], length: usize) -> Result<String, sqlx::Error> {
     let limit = 256 - 256 % alphabet.len();
     let mut out = String::with_capacity(length);
     while out.len() < length {
@@ -598,6 +598,19 @@ async fn routers(pool: &MySqlPool) -> Result<HashMap<String, Endpoint>, sqlx::Er
 struct Reached {
     total: usize,
     failed: usize,
+}
+
+/// Puts new vouchers in RADIUS and, where router access is on, on the routers. Trouble with either is logged.
+pub(crate) async fn publish(state: &AppState, ids: Vec<String>) {
+    for id in &ids {
+        if let Err(error) = sync_radius(&state.pool, id).await {
+            tracing::error!(%error, "voucher not put in RADIUS");
+        }
+    }
+    if state.router_access && !ids.is_empty() {
+        let pool = state.pool.clone();
+        on_routers(async move { to_routers(&pool, &ids).await }).await;
+    }
 }
 
 /// Puts vouchers on their router, or on every router when they have none.
