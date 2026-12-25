@@ -35,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
         auth,
         metrics,
         radius_server_ip: config.radius_server_ip,
+        upload_dir: config.upload_dir.into(),
         fallback_timezone: match config.timezone {
             Some(name) => name
                 .parse()

@@ -391,8 +391,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/olt/metrics,GET,47,admin_app,,belum,backend/src/app/api/olt/metrics/route.ts
 /api/olt/monitoring,GET|POST,91,admin_app|frontend,,belum,backend/src/app/api/olt/monitoring/route.ts
 /api/olt/test-connection,POST,235,admin_app|frontend,,belum,backend/src/app/api/olt/test-connection/route.ts
-/api/pay/:token,GET,107,frontend,,belum,backend/src/app/api/pay/[token]/route.ts
-/api/pay/manual,GET,106,frontend,,belum,backend/src/app/api/pay/manual/route.ts
+/api/pay/:token,GET,107,frontend,GET,lengkap,backend/src/app/api/pay/[token]/route.ts
+/api/pay/manual,GET,106,frontend,GET,lengkap,backend/src/app/api/pay/manual/route.ts
 /api/payment-gateway/config,GET|POST,108,admin_app|frontend,,belum,backend/src/app/api/payment-gateway/config/route.ts
 /api/payment-gateway/qris-mandiri,GET|POST,136,admin_app|frontend,,belum,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
 /api/payment-gateway/qris-mandiri/unmatched,GET,99,frontend,GET,lengkap,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/route.ts
@@ -547,7 +547,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/tracking/status,GET,18,collector_app|technician_app,,belum,backend/src/app/api/tracking/status/route.ts
 /api/upload/banner,POST,96,admin_app|frontend,,belum,backend/src/app/api/upload/banner/route.ts
 /api/upload/logo,POST,92,admin_app|frontend,,belum,backend/src/app/api/upload/logo/route.ts
-/api/upload/payment-proof,POST,105,agent_app|frontend,,belum,backend/src/app/api/upload/payment-proof/route.ts
+/api/upload/payment-proof,POST,105,agent_app|frontend,POST,lengkap,backend/src/app/api/upload/payment-proof/route.ts
 /api/upload/pppoe-customer,POST,72,admin_app|frontend,,belum,backend/src/app/api/upload/pppoe-customer/route.ts
 /api/uploads/banners/:filename,GET,58,,,belum,backend/src/app/api/uploads/banners/[filename]/route.ts
 /api/uploads/logos/:filename,GET,78,,,belum,backend/src/app/api/uploads/logos/[filename]/route.ts

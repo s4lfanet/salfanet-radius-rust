@@ -662,6 +662,18 @@ jobs:
           (cd backend-rust/compat && node writes-manual-payments.mjs) | tee "$RUNNER_TEMP/writes-manual-payments.txt" | tail -400
           stop_all
 
+      - name: "writes-public-pay.mjs: payment link pages and receipt uploads, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_ppay" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          export LEGACY_UPLOADS="$RUNNER_TEMP/uploads-legacy" RUST_UPLOADS="$RUNNER_TEMP/uploads-rust"
+          UPLOAD_DIR="$LEGACY_UPLOADS" start_node "$DB" 3101
+          UPLOAD_DIR="$RUST_UPLOADS" start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-public-pay.mjs) | tee "$RUNNER_TEMP/writes-public-pay.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
