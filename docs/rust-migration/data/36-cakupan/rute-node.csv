@@ -404,7 +404,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/payment/qris-notify,GET|POST,234,admin_app,,belum,backend/src/app/api/payment/qris-notify/route.ts
 /api/payment/qris-status,GET,74,customer_app|frontend,,belum,backend/src/app/api/payment/qris-status/route.ts
 /api/payment/qris-test,POST,82,admin_app|frontend,,belum,backend/src/app/api/payment/qris-test/route.ts
-/api/payment/webhook,GET|POST,489,,,belum,backend/src/app/api/payment/webhook/route.ts
+/api/payment/webhook,GET|POST,489,,GET|POST,sebagian,backend/src/app/api/payment/webhook/route.ts
 /api/permissions,GET,27,admin_app|frontend,GET,lengkap,backend/src/app/api/permissions/route.ts
 /api/permissions/role-templates,GET,55,admin_app|frontend,GET,lengkap,backend/src/app/api/permissions/role-templates/route.ts
 /api/permissions/role/:role,GET,39,,GET,lengkap,backend/src/app/api/permissions/role/[role]/route.ts

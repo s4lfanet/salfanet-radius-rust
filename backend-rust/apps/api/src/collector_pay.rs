@@ -645,7 +645,7 @@ pub(crate) async fn record_income(
 }
 
 /// `cancelPendingOntTasksForPaidUser`: nobody should be sent to pull the ONT of a customer who has just paid.
-async fn cancel_ont_tasks(state: &AppState, username: &str) {
+pub(crate) async fn cancel_ont_tasks(state: &AppState, username: &str) {
     let pool = &state.pool;
     let tasks = sqlx::query(
         "SELECT assigned_technician_id, assigned_collector_id FROM ont_removal_tasks WHERE username = ? AND status = 'PENDING'",

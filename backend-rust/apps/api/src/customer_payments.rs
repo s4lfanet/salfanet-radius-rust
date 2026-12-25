@@ -286,6 +286,7 @@ async fn announce(state: &AppState, customer: &Customer, paid: &Settled) {
             number: paid.numbers.clone(),
             amount: paid.total,
             expires: paid.expires,
+            with_place: false,
         },
         clock,
     );

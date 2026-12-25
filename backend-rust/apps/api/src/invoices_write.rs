@@ -533,6 +533,7 @@ async fn settle(
             number: number.clone(),
             amount,
             expires,
+            with_place: false,
         },
         clock,
     );
