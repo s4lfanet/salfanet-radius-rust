@@ -183,30 +183,13 @@ const logs = await read(`SELECT username, action, description, module, status FR
 if (logs.legacy.length === 0) weak('activity log: legacy wrote none');
 check('catatan aktivitas', logs.legacy, logs.rust);
 
-// ── Meant to differ ──
-await hook('tautan kedaluwarsa', 200, { body: midtrans('pw_exp_b', { status: 'expire' }) });
-const expired = await read(`SELECT status FROM invoices WHERE id = 'pw_exp_b'`);
-check('kedaluwarsa: Node membatalkan tagihan', expired.legacy[0].status, 'CANCELLED');
-check('kedaluwarsa: Rust membiarkan terbuka', expired.rust[0].status, 'PENDING');
-await hook('ganti paket', 200, { body: midtrans('pw_chg_b') });
-await settled();
-// The legacy message names the package the customer just left.
-check('ganti paket: Node menyebut paket lama', calls.legacy.map((m) => m.includes('profileName=Paket pw_m')), [true]);
-check('ganti paket: Rust menyebut paket baru', calls.rust.map((m) => m.includes('profileName=Paket pw_up')), [true]);
-check('ganti paket: selain itu sama', calls.legacy.map((m) => m.replace('Paket pw_m', 'Paket pw_up')), calls.rust);
-calls.legacy.length = calls.rust.length = 0;
-await settled();
-const groups = await read(`SELECT groupname FROM radusergroup WHERE username = 'u-pw_chg'`);
-check('ganti paket: Node tidak menulis grup', groups.legacy.length, 0);
-check('ganti paket: Rust memindahkan grup', groups.rust.map((r) => r.groupname), ['grp_pw_up']);
-
-// Orders Rust does not handle yet fail on both sides here (unknown to the legacy side, too).
-await hook('pesanan voucher tak dikenal', 500, { body: midtrans('evc', { order: 'EVC-20990101-9999' }) });
-
 // ── Balances: a customer's top-up and an agent's deposit ──
 await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('pw_top', 'Top-Up Saldo', 'INCOME', '${old}', '${old}')`)
   .catch(() => seed(`UPDATE transaction_categories SET id = 'pw_top' WHERE name = 'Top-Up Saldo'`));
 await customer('pw_top');
+// Both sides book under the same category; each would otherwise make its own, with its own id.
+await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('pw_dep', 'Deposit Agent', 'INCOME', '${old}', '${old}')`)
+  .catch(() => seed(`UPDATE transaction_categories SET id = 'pw_dep' WHERE name = 'Deposit Agent'`));
 const topUp = (id, o = {}) => seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, dueDate, createdAt, updatedAt, customerName, invoiceType, addonAmount)
   VALUES ('${id}', '${o.number}', 'pw_top', 50000, 'PENDING', '${ago(-1)}', '${old}', '${old}', 'Top up', 'TOPUP', 0)`);
 await topUp('pw_t1', { number: 'TOPUP-1798000000001-1' });
@@ -242,6 +225,26 @@ check('notifikasi saldo', more.legacy, more.rust);
 const acted = await read(`SELECT username, userRole, action, description, module FROM activity_logs WHERE action IN ('CUSTOMER_TOPUP', 'AGENT_DEPOSIT') ORDER BY description`);
 if (acted.legacy.length !== 2) weak(`activity log: legacy wrote ${acted.legacy.length}`);
 check('catatan saldo', acted.legacy, acted.rust);
+
+// ── Meant to differ ──
+await hook('tautan kedaluwarsa', 200, { body: midtrans('pw_exp_b', { status: 'expire' }) });
+const expired = await read(`SELECT status FROM invoices WHERE id = 'pw_exp_b'`);
+check('kedaluwarsa: Node membatalkan tagihan', expired.legacy[0].status, 'CANCELLED');
+check('kedaluwarsa: Rust membiarkan terbuka', expired.rust[0].status, 'PENDING');
+await hook('ganti paket', 200, { body: midtrans('pw_chg_b') });
+await settled();
+// The legacy message names the package the customer just left.
+check('ganti paket: Node menyebut paket lama', calls.legacy.map((m) => m.includes('profileName=Paket pw_m')), [true]);
+check('ganti paket: Rust menyebut paket baru', calls.rust.map((m) => m.includes('profileName=Paket pw_up')), [true]);
+check('ganti paket: selain itu sama', calls.legacy.map((m) => m.replace('Paket pw_m', 'Paket pw_up')), calls.rust);
+calls.legacy.length = calls.rust.length = 0;
+await settled();
+const groups = await read(`SELECT groupname FROM radusergroup WHERE username = 'u-pw_chg'`);
+check('ganti paket: Node tidak menulis grup', groups.legacy.length, 0);
+check('ganti paket: Rust memindahkan grup', groups.rust.map((r) => r.groupname), ['grp_pw_up']);
+
+// Orders Rust does not handle yet fail on both sides here (unknown to the legacy side, too).
+await hook('pesanan voucher tak dikenal', 500, { body: midtrans('evc', { order: 'EVC-20990101-9999' }) });
 
 // ── The browser sent back here ──
 for (const query of ['?order_id=A%20b&status_code=200&order_id=C', '?foo=1', '']) {
