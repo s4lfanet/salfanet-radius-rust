@@ -206,6 +206,165 @@ async fn paid_message(
     ))
 }
 
+/// What an admin decided about a customer's transfer.
+pub(crate) enum Decision {
+    /// Approved, with the customer's date.
+    Approved(Option<NaiveDateTime>),
+    Rejected(String),
+}
+
+pub(crate) struct Transfer {
+    pub user_id: String,
+    pub invoice_id: String,
+    pub number: String,
+    pub amount: i64,
+    pub decision: Decision,
+}
+
+/// The "manual-payment-approval" or "manual-payment-rejection" message, after the account details when this was a new
+/// customer's first bill.
+pub(crate) fn transfer_decided(state: &AppState, transfer: Transfer, clock: CompanyClock) {
+    let Some(client) = state.whatsapp.clone() else {
+        return;
+    };
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let written = transfer_messages(&pool, &transfer, &clock).await;
+        let (phone, messages) = match written {
+            Ok(written) => written,
+            Err(error) => {
+                tracing::warn!(%error, "WhatsApp about a transfer not written");
+                return;
+            }
+        };
+        for message in messages {
+            if let Err(error) = send_message(&pool, &client, &phone, &message).await {
+                tracing::warn!(%error, "WhatsApp about a transfer not sent");
+            }
+        }
+    });
+}
+
+async fn transfer_messages(
+    pool: &MySqlPool,
+    transfer: &Transfer,
+    clock: &CompanyClock,
+) -> Result<(String, Vec<String>), sqlx::Error> {
+    let customer = sqlx::query(CUSTOMER)
+        .bind(&transfer.user_id)
+        .fetch_one(pool)
+        .await?;
+    let own = |column: &str| text(&customer, column).unwrap_or_default();
+    let phone = own("phone");
+    let mut messages = Vec::new();
+    if phone.is_empty() {
+        return Ok((phone, messages));
+    }
+    let bill = sqlx::query(
+        "SELECT c.name, c.phone, c.baseUrl, CAST(c.bankAccounts AS CHAR) AS accounts, i.paymentToken
+           FROM invoices i LEFT JOIN (SELECT * FROM companies LIMIT 1) c ON 1 = 1 WHERE i.id = ?",
+    )
+    .bind(&transfer.invoice_id)
+    .fetch_one(pool)
+    .await?;
+    let set = |column: &str| text(&bill, column).unwrap_or_default();
+    let kind = match transfer.decision {
+        Decision::Approved(_) => "manual-payment-approval",
+        Decision::Rejected(_) => "manual-payment-rejection",
+    };
+    if matches!(transfer.decision, Decision::Approved(_))
+        && phone != "-"
+        && is_first_bill(pool, &transfer.user_id, &transfer.invoice_id).await?
+    {
+        messages.extend(account_message(pool, clock, &customer).await);
+    }
+    if let Some(chosen) = template(pool, kind).await {
+        let mut values = vec![
+            ("customerName", own("name")),
+            ("customerUsername", own("username")),
+            ("customerId", or_dash(text(&customer, "customer_id"))),
+            ("invoiceNumber", transfer.number.clone()),
+            // `Intl` puts a no-break space after the currency.
+            ("amount", format!("Rp\u{a0}{}", thousands(transfer.amount))),
+        ];
+        match &transfer.decision {
+            Decision::Approved(expires) => values.push((
+                "expiredDate",
+                expires.map_or_else(|| "-".to_owned(), |at| short_numbers(clock, at)),
+            )),
+            Decision::Rejected(reason) => {
+                values.push(("rejectionReason", reason.clone()));
+                values.push((
+                    "paymentLink",
+                    format!(
+                        "{}/pay-manual?token={}",
+                        set("baseUrl"),
+                        set("paymentToken")
+                    ),
+                ));
+            }
+        }
+        values.extend([
+            ("profileName", or_dash(text(&customer, "plan"))),
+            ("area", or_dash(text(&customer, "area"))),
+        ]);
+        if matches!(transfer.decision, Decision::Approved(_)) {
+            values.push(("address", or_dash(text(&customer, "address"))));
+        }
+        values.extend([
+            ("companyName", set("name")),
+            ("companyPhone", set("phone")),
+            (
+                "bankAccounts",
+                bank_accounts_text(text(&bill, "accounts")).unwrap_or_default(),
+            ),
+        ]);
+        messages.push(render(&chosen, &values));
+    }
+    Ok((phone, messages))
+}
+
+/// `toLocaleDateString('id-ID')`: day/month/year without leading zeros.
+fn short_numbers(clock: &CompanyClock, at: NaiveDateTime) -> String {
+    clock.today(at.and_utc()).format("%-d/%-m/%Y").to_string()
+}
+
+/// `notifyAdminsViaWhatsApp`: the company's admin phone and every active super admin with one.
+pub(crate) fn tell_admins(state: &AppState, message: String) {
+    let Some(client) = state.whatsapp.clone() else {
+        return;
+    };
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let main: Result<Option<Option<String>>, _> =
+            sqlx::query_scalar("SELECT adminPhone FROM companies LIMIT 1")
+                .fetch_optional(&pool)
+                .await;
+        let others: Result<Vec<String>, _> = sqlx::query_scalar(
+            "SELECT phone FROM admin_users WHERE role = 'SUPER_ADMIN' AND isActive = 1 AND phone IS NOT NULL",
+        )
+        .fetch_all(&pool)
+        .await;
+        let mut phones: Vec<String> = Vec::new();
+        let main = main.ok().flatten().flatten().unwrap_or_default();
+        let others = others.unwrap_or_default();
+        let others = others
+            .iter()
+            .filter(|p| p.chars().filter(char::is_ascii_digit).count() >= 10);
+        for phone in std::iter::once(&main).chain(others) {
+            let phone = phone.trim();
+            if !phone.is_empty() && !phones.iter().any(|p| p == phone) {
+                phones.push(phone.to_owned());
+            }
+        }
+        for phone in phones {
+            if let Err(error) = send_message(&pool, &client, &phone, &message).await {
+                tracing::warn!(%error, "WhatsApp to an admin not sent");
+            }
+        }
+    });
+}
+
 pub(crate) struct Extension {
     pub user_id: String,
     pub phone: String,

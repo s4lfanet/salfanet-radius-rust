@@ -47,6 +47,7 @@ mod invoices_write;
 mod js_date;
 pub mod live;
 mod login;
+mod manual_payments;
 mod middleware;
 mod portal;
 mod pppoe_approvals;
@@ -234,7 +235,16 @@ fn api_routes() -> Router<Arc<AppState>> {
                 .put(activity::mark_notifications_read)
                 .delete(activity::delete_notifications),
         )
-        .route("/api/manual-payments", get(activity::manual_payments))
+        .route(
+            "/api/manual-payments",
+            get(activity::manual_payments).post(manual_payments::submit),
+        )
+        .route(
+            "/api/manual-payments/{id}",
+            get(manual_payments::one)
+                .patch(manual_payments::decide)
+                .delete(manual_payments::remove),
+        )
         .route("/api/admin/registrations", get(activity::registrations))
         .route(
             "/api/admin/users/{id}/permissions",

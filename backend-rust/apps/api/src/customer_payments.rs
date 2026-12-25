@@ -58,7 +58,7 @@ fn no_customer() -> ApiError {
     refuse(StatusCode::NOT_FOUND, "User not found")
 }
 
-async fn give_access(state: &AppState, customer: &Customer, group: &str, kick: bool) {
+pub(crate) async fn give_access(state: &AppState, customer: &Customer, group: &str, kick: bool) {
     if let Err(error) = restore_radius(&state.pool, customer, group, true).await {
         tracing::warn!(%error, "RADIUS restore after a payment failed");
         return;

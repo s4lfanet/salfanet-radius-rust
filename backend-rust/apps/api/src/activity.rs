@@ -182,6 +182,7 @@ pub async fn manual_payments(
         None => None,
     };
     let filter = ManualPaymentFilter {
+        id: None,
         user_id: params.non_empty("userId"),
         status,
         created,
