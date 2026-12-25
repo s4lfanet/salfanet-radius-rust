@@ -511,28 +511,14 @@ pub async fn proof(
     headers: HeaderMap,
     form: Result<Multipart, MultipartRejection>,
 ) -> Response {
-    let customer = match signed(&state, &headers).await {
+    let customer = match may_send(&state, &headers, &payment).await {
         Ok(customer) => customer,
-        Err(response) => return response,
+        Err(response) => {
+            // Read what is still coming, or the sender may lose the answer with the connection.
+            drain(form).await;
+            return response;
+        }
     };
-    let user = text(&customer, "id").unwrap_or_default();
-    let status: Result<Option<String>, _> = sqlx::query_scalar(
-        "SELECT CAST(status AS CHAR) FROM manual_payments WHERE id = ? AND userId = ?",
-    )
-    .bind(&payment)
-    .bind(&user)
-    .fetch_optional(&state.pool)
-    .await;
-    match status {
-        Ok(Some(status)) if status == "APPROVED" => {
-            return Says::Message.refuse(StatusCode::BAD_REQUEST, "Pembayaran ini sudah disetujui");
-        }
-        Ok(Some(_)) => {}
-        Ok(None) => {
-            return Says::Message.refuse(StatusCode::NOT_FOUND, "Payment tidak ditemukan");
-        }
-        Err(error) => return Says::Message.sql()(error),
-    }
     let (bytes, kind) = match picture(form).await {
         Ok(picture) => picture,
         Err(response) => return response,
@@ -580,6 +566,38 @@ pub async fn proof(
             "data": { "id": payment, "proofUrl": url, "status": "pending" },
         }),
     )
+}
+
+/// The customer, if this claim is theirs and still open to a picture.
+async fn may_send(
+    state: &AppState,
+    headers: &HeaderMap,
+    payment: &str,
+) -> Result<MySqlRow, Response> {
+    let customer = signed(state, headers).await?;
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT CAST(status AS CHAR) FROM manual_payments WHERE id = ? AND userId = ?",
+    )
+    .bind(payment)
+    .bind(text(&customer, "id").unwrap_or_default())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(Says::Message.sql())?;
+    match status.as_deref() {
+        Some("APPROVED") => {
+            Err(Says::Message.refuse(StatusCode::BAD_REQUEST, "Pembayaran ini sudah disetujui"))
+        }
+        Some(_) => Ok(customer),
+        None => Err(Says::Message.refuse(StatusCode::NOT_FOUND, "Payment tidak ditemukan")),
+    }
+}
+
+/// Reads a refused form to its end; the route's size and time limits bound it.
+async fn drain(form: Result<Multipart, MultipartRejection>) {
+    let Ok(mut form) = form else { return };
+    while let Ok(Some(mut field)) = form.next_field().await {
+        while let Ok(Some(_)) = field.chunk().await {}
+    }
 }
 
 /// The `file` field's bytes and the extension they call for.
