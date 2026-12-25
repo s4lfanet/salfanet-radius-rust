@@ -18,8 +18,8 @@ use crate::{
 pub(crate) enum Failure {
     #[error("AMOUNT_MISMATCH")]
     AmountMismatch,
-    #[error("Order type not handled by the Rust backend yet")]
-    Unhandled,
+    #[error("Voucher order not found: {0}")]
+    NoOrder(String),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 }
@@ -369,7 +369,7 @@ pub(crate) async fn deposit(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn book(
+pub(crate) async fn book(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     category: &str,
     amount: i64,

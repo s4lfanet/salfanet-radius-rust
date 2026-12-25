@@ -74,6 +74,7 @@ mod system;
 mod totp;
 mod voucher_print;
 mod webhook_balance;
+mod webhook_voucher;
 mod whatsapp;
 
 use std::{sync::Arc, time::Duration};

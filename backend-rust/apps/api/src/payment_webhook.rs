@@ -1,7 +1,7 @@
 //! `/api/payment/webhook`: a gateway reports what became of a payment. A paid PPPoE bill is settled here.
 //!
-//! Balance top-ups and agent deposits are settled in [`crate::webhook_balance`]. `EVC-` voucher orders are not
-//! handled yet: they are answered 500 and logged as failed, so the gateway sends them again and nothing is marked done.
+//! Balance top-ups and agent deposits are settled in [`crate::webhook_balance`], `EVC-` voucher orders in
+//! [`crate::webhook_voucher`].
 //!
 //! Meant to differ from the legacy route:
 //! - an expired or cancelled payment link leaves the bill open. The legacy route cancels the bill, so an unpaid
@@ -38,6 +38,7 @@ use crate::{
     invoices_write::{base_url, company_url, new_package, tell_collectors},
     push, router_access,
     webhook_balance::{self, Failure},
+    webhook_voucher,
 };
 
 fn answer(status: StatusCode, body: Value) -> Response {
@@ -315,7 +316,7 @@ async fn settle_order(
     let pool = &state.pool;
     let order = callback.order_id.as_str();
     if order.starts_with("EVC-") {
-        return Err(Failure::Unhandled);
+        return webhook_voucher::order(state, callback, amount).await;
     }
     if order.starts_with("TOPUP-") {
         return webhook_balance::top_up(state, callback, amount).await;
