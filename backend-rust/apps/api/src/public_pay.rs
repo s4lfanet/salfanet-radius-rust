@@ -292,6 +292,10 @@ pub async fn upload(
         STRICT,
         rate_limit::now_ms(),
     ) {
+        // Read what is being sent first: closing on a sender mid-body loses the answer.
+        if let Ok(mut form) = form {
+            drain(&mut form).await;
+        }
         return refused(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many uploads. Try again later.",
@@ -305,6 +309,13 @@ pub async fn upload(
         }))
         .into_response(),
         Err(response) => response,
+    }
+}
+
+/// Reads the rest of a form and throws it away; the route's body limit bounds it.
+async fn drain(form: &mut Multipart) {
+    while let Ok(Some(mut field)) = form.next_field().await {
+        while let Ok(Some(_)) = field.chunk().await {}
     }
 }
 
@@ -327,9 +338,8 @@ async fn store(
         .await
         .map_err(|e| unreadable(e.status()))?
     {
-        if field.name() == Some("file") {
+        if file.is_none() && field.name() == Some("file") {
             file = Some(field.bytes().await.map_err(|e| unreadable(e.status()))?);
-            break;
         }
     }
     let Some(file) = file else {
