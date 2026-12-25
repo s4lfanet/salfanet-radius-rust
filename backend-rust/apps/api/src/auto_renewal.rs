@@ -288,6 +288,7 @@ async fn let_back_in(state: &AppState, who: &Due) {
                 group: &who.group,
                 router_id: who.router_id.as_deref(),
                 hotspot_if_typed: None,
+                kick: true,
             },
         )
         .await;

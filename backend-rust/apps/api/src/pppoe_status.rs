@@ -107,7 +107,11 @@ pub async fn change(
         .await
         .map_err(failed)?
         .ok_or(FAILED)?;
-    on_router(&state, &customer, status).await;
+    let comment = format!(
+        "Salfanet-{}",
+        customer.id.chars().take(8).collect::<String>()
+    );
+    on_router(&state, &customer, status, Some(&comment)).await;
     let coa = router_access::disconnect(&state, &customer.username).await;
 
     let email: Option<String> = sqlx::query_scalar("SELECT email FROM admin_users WHERE id = ?")
@@ -149,6 +153,22 @@ pub async fn change(
     Ok(Json(
         json!({ "success": true, "user": updated, "coa": coa }),
     ))
+}
+
+/// Isolates a customer whose promise to pay was cancelled, and tells them unless they were isolated already.
+pub(crate) async fn isolate(state: &AppState, id: &str) -> Result<(), sqlx::Error> {
+    let Some(customer) = load(&state.pool, id).await? else {
+        return Ok(());
+    };
+    write(&state.pool, &customer, Status::Isolated).await?;
+    on_router(state, &customer, Status::Isolated, None).await;
+    router_access::disconnect(state, &customer.username).await;
+    if customer.status != "isolated"
+        && let Err(error) = auto_isolir::notify(state, &customer.id).await
+    {
+        tracing::warn!(%error, username = %customer.username, "isolation notice not sent");
+    }
+    Ok(())
 }
 
 async fn load(pool: &MySqlPool, id: &str) -> Result<Option<Customer>, sqlx::Error> {
@@ -273,7 +293,7 @@ async fn write(pool: &MySqlPool, who: &Customer, status: Status) -> Result<(), s
 
 /// A router in local mode: the PPP secret or hotspot user follows the status, and sessions are dropped whenever the
 /// profile they signed in with no longer applies.
-async fn on_router(state: &AppState, who: &Customer, status: Status) {
+async fn on_router(state: &AppState, who: &Customer, status: Status, comment: Option<&str>) {
     let Some(router) = who
         .router
         .as_deref()
@@ -290,20 +310,19 @@ async fn on_router(state: &AppState, who: &Customer, status: Status) {
         }
     };
     let username = who.username.as_str();
-    let comment = format!("Salfanet-{}", who.id.chars().take(8).collect::<String>());
     let disabled = matches!(status, Status::Blocked | Status::Stop);
     let hotspot = who.connection == "HOTSPOT";
     let changed = if hotspot {
-        access::set_hotspot_user(&endpoint, username, &who.password, disabled, Some(&comment)).await
+        access::set_hotspot_user(&endpoint, username, &who.password, disabled, comment).await
     } else if disabled {
-        access::disable_ppp_secret(&endpoint, username, &who.password, Some(&comment)).await
+        access::disable_ppp_secret(&endpoint, username, &who.password, comment).await
     } else {
         let profile = if status == Status::Isolated {
             "isolir"
         } else {
             who.group.as_deref().unwrap_or_default()
         };
-        access::enable_ppp_secret(&endpoint, username, &who.password, profile, Some(&comment)).await
+        access::enable_ppp_secret(&endpoint, username, &who.password, profile, comment).await
     };
     if let Err(error) = changed {
         tracing::warn!(%error, username, "router account not changed");

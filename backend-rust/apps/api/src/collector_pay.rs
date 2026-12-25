@@ -18,7 +18,7 @@ use axum::{
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
 use salfanet_domain::period::CompanyClock;
 use serde_json::{Value, json};
-use sqlx::{MySqlPool, Row, mysql::MySqlRow};
+use sqlx::{MySql, MySqlExecutor, MySqlPool, Row, Transaction, mysql::MySqlRow};
 
 use crate::{
     AppState,
@@ -189,7 +189,7 @@ pub(crate) fn isolir_date_after_payment(
 }
 
 /// `expiryAfterPayment`: the date a payment gives, when it is not a first-period invoice.
-fn expiry_after_payment(
+pub(crate) fn expiry_after_payment(
     days: &CompanyClock,
     clock: &CompanyClock,
     customer: &Customer,
@@ -211,6 +211,7 @@ fn expiry_after_payment(
 
 /// `expiryForInvoicePayment`: the date paying this invoice gives its customer.
 pub(crate) async fn expiry_for_payment(
+    db: impl MySqlExecutor<'_>,
     state: &AppState,
     clock: &CompanyClock,
     customer: &Customer,
@@ -218,7 +219,7 @@ pub(crate) async fn expiry_for_payment(
     invoice: &MySqlRow,
     now: NaiveDateTime,
 ) -> Result<Option<NaiveDateTime>, sqlx::Error> {
-    if is_first_period(&state.pool, customer, invoice, now).await? {
+    if is_first_period(db, customer, invoice, now).await? {
         return Ok(customer.expired_at);
     }
     let days = CompanyClock::new(state.fallback_timezone);
@@ -231,7 +232,7 @@ pub(crate) async fn expiry_for_payment(
 /// `isFirstPeriodInvoice`: the customer's first bill, raised with the account, which must keep the expiry they were
 /// created with.
 async fn is_first_period(
-    pool: &MySqlPool,
+    db: impl MySqlExecutor<'_>,
     customer: &Customer,
     invoice: &MySqlRow,
     now: NaiveDateTime,
@@ -247,7 +248,7 @@ async fn is_first_period(
     .bind(&customer.id)
     .bind(&invoice_id)
     .bind(created)
-    .fetch_one(pool)
+    .fetch_one(db)
     .await?;
     if others > 0 {
         return Ok(false);
@@ -392,9 +393,17 @@ pub async fn mark_paid(
         .map_err(fail)?;
     let mut new_expiry = customer.expired_at;
     if let Some(plan) = &plan {
-        new_expiry = expiry_for_payment(&state, &clock, &customer, plan, &invoice, now_ms())
-            .await
-            .map_err(fail)?;
+        new_expiry = expiry_for_payment(
+            &state.pool,
+            &state,
+            &clock,
+            &customer,
+            plan,
+            &invoice,
+            now_ms(),
+        )
+        .await
+        .map_err(fail)?;
     }
 
     let amount = invoice.try_get::<i64, _>("amount").unwrap_or_default();
@@ -475,70 +484,26 @@ pub async fn mark_paid(
         .map_err(fail)?;
     }
 
-    // The ledger row (`recordInvoiceIncome`): one per invoice, under either spelling of its reference.
-    let reference = format!("INV-{number}");
-    let ledger: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM transactions WHERE reference IN (?, ?) LIMIT 1")
-            .bind(&reference)
-            .bind(&number)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(fail)?;
-    if ledger.is_none() {
-        let category: Option<(String,)> = sqlx::query_as(
-            "SELECT id FROM transaction_categories WHERE name = ? AND type = 'INCOME' LIMIT 1",
-        )
-        .bind(INCOME_CATEGORY)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(fail)?;
-        let category = match category {
-            Some((id,)) => id,
-            None => {
-                sqlx::query(
-                    "INSERT INTO transaction_categories (id, name, type, description, isActive, createdAt, updatedAt)
-                     VALUES ('cat-income-pppoe', ?, 'INCOME', 'Pendapatan dari pembayaran pelanggan PPPoE bulanan', 1, ?, ?)
-                     ON DUPLICATE KEY UPDATE id = id",
-                )
-                .bind(INCOME_CATEGORY)
-                .bind(paid_at)
-                .bind(paid_at)
-                .execute(&mut *tx)
-                .await
-                .map_err(fail)?;
-                "cat-income-pppoe".to_owned()
-            }
-        };
-        let how = if method == "cash" { "tunai" } else { method };
-        let by = if collector.name.is_empty() {
-            &collector.id
-        } else {
-            &collector.name
-        };
-        sqlx::query(
-            "INSERT INTO transactions (id, categoryId, type, amount, description, date, reference, notes, createdBy, createdAt, updatedAt)
-             VALUES (?, ?, 'INCOME', ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(uuid::Uuid::new_v4().to_string())
-        .bind(category)
-        .bind(amount)
-        .bind(format!(
-            "Pembayaran {} - {display_name}",
-            plan.as_ref()
-                .map(|p| p.name.as_str())
-                .filter(|n| !n.is_empty())
-                .unwrap_or("PPPoE")
-        ))
-        .bind(paid_at)
-        .bind(&reference)
-        .bind(format!("Dibayar {how} lewat kolektor {by}"))
-        .bind(&collector.id)
-        .bind(paid_at)
-        .bind(paid_at)
-        .execute(&mut *tx)
-        .await
-        .map_err(fail)?;
-    }
+    let how = if method == "cash" { "tunai" } else { method };
+    let by = if collector.name.is_empty() {
+        &collector.id
+    } else {
+        &collector.name
+    };
+    record_income(
+        &mut tx,
+        Income {
+            invoice: &number,
+            amount,
+            plan: plan.as_ref().map(|p| p.name.as_str()),
+            customer: &display_name,
+            notes: &format!("Dibayar {how} lewat kolektor {by}"),
+            by: Some(&collector.id),
+            at: paid_at,
+        },
+    )
+    .await
+    .map_err(fail)?;
 
     sqlx::query("UPDATE pppoe_users SET expiredAt = ?, status = ?, updatedAt = ? WHERE id = ?")
         .bind(new_expiry)
@@ -590,6 +555,7 @@ pub async fn mark_paid(
                         group: &plan.group,
                         router_id: customer.router_id.as_deref(),
                         hotspot_if_typed: Some(&customer.id),
+                        kick: true,
                     },
                 )
                 .await;
@@ -609,6 +575,73 @@ pub async fn mark_paid(
             "Invoice berhasil ditandai lunas"
         },
     })))
+}
+
+pub(crate) struct Income<'a> {
+    pub invoice: &'a str,
+    pub amount: i64,
+    pub plan: Option<&'a str>,
+    pub customer: &'a str,
+    pub notes: &'a str,
+    pub by: Option<&'a str>,
+    pub at: NaiveDateTime,
+}
+
+/// `recordInvoiceIncome`: one ledger row per invoice, under either spelling of its reference.
+pub(crate) async fn record_income(
+    tx: &mut Transaction<'_, MySql>,
+    income: Income<'_>,
+) -> Result<(), sqlx::Error> {
+    let reference = format!("INV-{}", income.invoice);
+    let booked: Option<(String,)> =
+        sqlx::query_as("SELECT id FROM transactions WHERE reference IN (?, ?) LIMIT 1")
+            .bind(&reference)
+            .bind(income.invoice)
+            .fetch_optional(&mut **tx)
+            .await?;
+    if booked.is_some() {
+        return Ok(());
+    }
+    let category: Option<(String,)> = sqlx::query_as(
+        "SELECT id FROM transaction_categories WHERE name = ? AND type = 'INCOME' LIMIT 1",
+    )
+    .bind(INCOME_CATEGORY)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let category = match category {
+        Some((id,)) => id,
+        None => {
+            sqlx::query(
+                "INSERT INTO transaction_categories (id, name, type, description, isActive, createdAt, updatedAt)
+                 VALUES ('cat-income-pppoe', ?, 'INCOME', 'Pendapatan dari pembayaran pelanggan PPPoE bulanan', 1, ?, ?)
+                 ON DUPLICATE KEY UPDATE id = id",
+            )
+            .bind(INCOME_CATEGORY)
+            .bind(income.at)
+            .bind(income.at)
+            .execute(&mut **tx)
+            .await?;
+            "cat-income-pppoe".to_owned()
+        }
+    };
+    let plan = income.plan.filter(|n| !n.is_empty()).unwrap_or("PPPoE");
+    sqlx::query(
+        "INSERT INTO transactions (id, categoryId, type, amount, description, date, reference, notes, createdBy, createdAt, updatedAt)
+         VALUES (?, ?, 'INCOME', ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(category)
+    .bind(income.amount)
+    .bind(format!("Pembayaran {plan} - {}", income.customer))
+    .bind(income.at)
+    .bind(&reference)
+    .bind(income.notes)
+    .bind(income.by)
+    .bind(income.at)
+    .bind(income.at)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// `cancelPendingOntTasksForPaidUser`: nobody should be sent to pull the ONT of a customer who has just paid.

@@ -124,15 +124,18 @@ const CUSTOMER: &str =
    LEFT JOIN pppoe_areas a ON a.id = u.areaId
   WHERE u.id = ?";
 
+/// What a payment settled: usually one bill, or all open bills of a customer at once.
+pub(crate) struct Paid {
+    pub ids: Vec<String>,
+    /// The bill's number, or all of them joined.
+    pub number: String,
+    pub amount: i64,
+    pub expires: Option<NaiveDateTime>,
+}
+
 /// `sendPaymentSuccess` and, after a customer's first bill, `notifyFirstActivation`. Runs on its own: the payment
 /// never waits for a gateway and never fails because of one.
-pub(crate) fn after_payment(
-    state: &AppState,
-    user_id: String,
-    invoice_id: String,
-    expires: Option<NaiveDateTime>,
-    clock: CompanyClock,
-) {
+pub(crate) fn after_payment(state: &AppState, user_id: String, paid: Paid, clock: CompanyClock) {
     let Some(client) = state.whatsapp.clone() else {
         return;
     };
@@ -150,14 +153,11 @@ pub(crate) fn after_payment(
             if phone.is_empty() {
                 return Ok(());
             }
-            let invoice =
-                sqlx::query("SELECT invoiceNumber, amount, status, invoiceType, createdAt FROM invoices WHERE id = ?")
-                    .bind(&invoice_id)
-                    .fetch_one(&pool)
-                    .await?;
-            let mut messages = vec![paid_message(&pool, &clock, &customer, &invoice, expires).await];
-            if phone != "-" && is_first_bill(&pool, &user_id, &invoice_id).await? {
-                messages.push(account_message(&pool, &clock, &customer).await);
+            let mut messages = vec![paid_message(&pool, &clock, &customer, &paid).await];
+            for id in paid.ids.iter().filter(|_| phone != "-") {
+                if is_first_bill(&pool, &user_id, id).await? {
+                    messages.push(account_message(&pool, &clock, &customer).await);
+                }
             }
             for message in messages.into_iter().flatten() {
                 if let Err(error) = send_message(&pool, &client, &phone, &message).await {
@@ -177,8 +177,7 @@ async fn paid_message(
     pool: &MySqlPool,
     clock: &CompanyClock,
     customer: &MySqlRow,
-    invoice: &MySqlRow,
-    expires: Option<NaiveDateTime>,
+    paid: &Paid,
 ) -> Option<String> {
     let chosen = template(pool, "payment-success").await?;
     let (name, phone) = company(pool).await;
@@ -194,22 +193,97 @@ async fn paid_message(
             // The legacy caller does not pass these two.
             ("area", "-".to_owned()),
             ("address", "-".to_owned()),
-            (
-                "invoiceNumber",
-                text(invoice, "invoiceNumber").unwrap_or_default(),
-            ),
-            (
-                "amount",
-                format!("Rp {}", thousands(invoice.try_get("amount").unwrap_or(0))),
-            ),
+            ("invoiceNumber", paid.number.clone()),
+            ("amount", format!("Rp {}", thousands(paid.amount))),
             (
                 "expiredDate",
-                expires.map_or_else(|| "-".to_owned(), |at| padded_date(clock, at)),
+                paid.expires
+                    .map_or_else(|| "-".to_owned(), |at| padded_date(clock, at)),
             ),
             ("companyName", signed(name)),
             ("companyPhone", phone),
         ],
     ))
+}
+
+pub(crate) struct Extension {
+    pub user_id: String,
+    pub phone: String,
+    pub plan: String,
+    pub amount: i64,
+    pub expires: NaiveDateTime,
+    pub number: String,
+    pub changed: bool,
+}
+
+/// The "manual-extension" message, on its own like [`after_payment`].
+pub(crate) fn extended(state: &AppState, sold: Extension, clock: CompanyClock) {
+    let Some(client) = state.whatsapp.clone() else {
+        return;
+    };
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let Some(chosen) = template(&pool, "manual-extension").await else {
+            return;
+        };
+        let customer = match sqlx::query(CUSTOMER)
+            .bind(&sold.user_id)
+            .fetch_one(&pool)
+            .await
+        {
+            Ok(customer) => customer,
+            Err(error) => {
+                tracing::warn!(%error, "WhatsApp after an extension not written");
+                return;
+            }
+        };
+        let (name, phone) = company(&pool).await;
+        let own = |column: &str| text(&customer, column).unwrap_or_default();
+        let message = render(
+            &chosen,
+            &[
+                ("customerName", own("name")),
+                ("customerId", or_dash(text(&customer, "customer_id"))),
+                ("customerUsername", own("username")),
+                ("profileName", sold.plan),
+                ("area", or_dash(text(&customer, "area"))),
+                ("address", or_dash(text(&customer, "address"))),
+                ("amount", thousands(sold.amount)),
+                ("newExpiredAt", long_date(&clock, sold.expires)),
+                ("invoiceNumber", sold.number),
+                (
+                    "companyName",
+                    Some(name)
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or_else(|| "Billing System".to_owned()),
+                ),
+                ("companyPhone", phone),
+            ],
+        );
+        let message = section(&message, "profileChanged", sold.changed);
+        if let Err(error) = send_message(&pool, &client, &sold.phone, &message).await {
+            tracing::warn!(%error, "WhatsApp after an extension not sent");
+        }
+    });
+}
+
+/// `{{#name}}...{{/name}}`: the text between stays or goes, the marks always go.
+fn section(text: &str, name: &str, keep: bool) -> String {
+    let (open, close) = (format!("{{{{#{name}}}}}"), format!("{{{{/{name}}}}}"));
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(&open) {
+        let Some((inner, tail)) = after.split_once(&close) else {
+            break;
+        };
+        out.push_str(before);
+        if keep {
+            out.push_str(inner);
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `sendAdminCreateUser`: the account a new customer signs in with.
@@ -267,4 +341,17 @@ async fn is_first_bill(
     };
     let first = text(&row, "invoiceType").as_deref() == Some("INSTALLATION") || near;
     Ok(first && row.try_get::<i64, _>("others")? == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::section;
+
+    #[test]
+    fn a_section_stays_or_goes() {
+        let text = "a{{#x}} b{{/x}} c{{#x}} d{{/x}}{{#x}} e";
+        assert_eq!(section(text, "x", true), "a b c d{{#x}} e");
+        assert_eq!(section(text, "x", false), "a c{{#x}} e");
+        assert_eq!(section("a", "x", false), "a");
+    }
 }

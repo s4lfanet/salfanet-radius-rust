@@ -23,6 +23,8 @@ pub(crate) struct Customer<'a> {
     /// The customer id when a hotspot customer gets the hotspot user instead of a PPP secret. The promise route
     /// gives none: it always writes a PPP secret.
     pub hotspot_if_typed: Option<&'a str>,
+    /// Whether to drop the running session, so that the customer signs in with what was restored.
+    pub kick: bool,
 }
 
 /// Re-enables the account on a router in local authentication mode and drops the sessions. Like the legacy route
@@ -36,18 +38,24 @@ pub(crate) async fn reopen(state: &AppState, customer: Customer<'_>) {
             let username = customer.username.to_owned();
             let password = customer.password.to_owned();
             let group = customer.group.to_owned();
+            let kick = customer.kick;
             tokio::spawn(async move {
-                let (enabled, kicked) = if hotspot {
-                    tokio::join!(
-                        access::set_hotspot_user(&endpoint, &username, &password, false, None),
-                        access::kick_hotspot(&endpoint, &username)
-                    )
-                } else {
-                    tokio::join!(
-                        access::enable_ppp_secret(&endpoint, &username, &password, &group, None),
-                        access::kick_ppp(&endpoint, &username)
-                    )
+                let enable = async {
+                    if hotspot {
+                        access::set_hotspot_user(&endpoint, &username, &password, false, None).await
+                    } else {
+                        access::enable_ppp_secret(&endpoint, &username, &password, &group, None)
+                            .await
+                    }
                 };
+                let drop_session = async {
+                    match (kick, hotspot) {
+                        (false, _) => Ok(()),
+                        (true, true) => access::kick_hotspot(&endpoint, &username).await.map(drop),
+                        (true, false) => access::kick_ppp(&endpoint, &username).await.map(drop),
+                    }
+                };
+                let (enabled, kicked) = tokio::join!(enable, drop_session);
                 if let Err(error) = enabled {
                     tracing::warn!(%error, %username, "router account not re-enabled");
                 }

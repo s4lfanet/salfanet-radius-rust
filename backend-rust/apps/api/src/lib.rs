@@ -25,6 +25,7 @@ mod cron;
 mod customer_auth;
 mod customer_dashboard;
 mod customer_notices;
+mod customer_payments;
 mod customer_reads;
 mod customer_requests;
 mod error;
@@ -260,6 +261,20 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/users/{id}",
             get(admin::customer).put(pppoe_update::one),
+        )
+        .route(
+            "/api/pppoe/users/{id}/mark-paid",
+            post(customer_payments::mark_paid),
+        )
+        .route(
+            "/api/pppoe/users/{id}/extend",
+            post(customer_payments::extend),
+        )
+        .route(
+            "/api/pppoe/users/{id}/promise",
+            get(customer_payments::promises)
+                .post(customer_payments::promise)
+                .delete(customer_payments::cancel_promise),
         )
         .route(
             "/api/pppoe/users/{id}/sync-radius",
