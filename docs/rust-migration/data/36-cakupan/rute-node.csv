@@ -393,11 +393,11 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/olt/test-connection,POST,235,admin_app|frontend,,belum,backend/src/app/api/olt/test-connection/route.ts
 /api/pay/:token,GET,107,frontend,GET,lengkap,backend/src/app/api/pay/[token]/route.ts
 /api/pay/manual,GET,106,frontend,GET,lengkap,backend/src/app/api/pay/manual/route.ts
-/api/payment-gateway/config,GET|POST,108,admin_app|frontend,,belum,backend/src/app/api/payment-gateway/config/route.ts
+/api/payment-gateway/config,GET|POST,108,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/payment-gateway/config/route.ts
 /api/payment-gateway/qris-mandiri,GET|POST,136,admin_app|frontend,,belum,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
 /api/payment-gateway/qris-mandiri/unmatched,GET,99,frontend,GET,lengkap,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/route.ts
 /api/payment-gateway/qris-mandiri/unmatched/:id,POST,91,frontend,,belum,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/[id]/route.ts
-/api/payment-gateway/webhook-logs,GET,76,admin_app|frontend,,belum,backend/src/app/api/payment-gateway/webhook-logs/route.ts
+/api/payment-gateway/webhook-logs,GET,76,admin_app|frontend,GET,lengkap,backend/src/app/api/payment-gateway/webhook-logs/route.ts
 /api/payment/check-order,GET,147,,GET,lengkap,backend/src/app/api/payment/check-order/route.ts
 /api/payment/create,GET|POST,734,customer_app|frontend,GET|POST,sebagian,backend/src/app/api/payment/create/route.ts
 /api/payment/duitku-methods,GET,111,frontend,GET,lengkap,backend/src/app/api/payment/duitku-methods/route.ts
