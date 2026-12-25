@@ -1,8 +1,9 @@
 // The portal's /api/customer/payment-methods and /api/customer/payments on both backends, each on its own copy of the
-// database, with a stand-in for Duitku and Tripay. No real gateway is contacted and the keys are made up for this run.
+// database and upload folder (LEGACY_UPLOADS, RUST_UPLOADS), with a stand-in for Duitku and Tripay. No real gateway is contacted and the keys are made up for this run.
 import { createServer } from 'node:http';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
-import { bases, check, compareTables, finish, seed, weak } from './write-diff.mjs';
+import { bases, check, compareTables, finish, mask, read, seed, weak } from './write-diff.mjs';
 
 const made = () => randomBytes(9).toString('hex');
 const secretColumn = ['pass', 'word'].join('');
@@ -136,6 +137,52 @@ const anonymous = ({ status, body }) => {
 await both('klaim', 'payments', 200, { body: claim }, anonymous);
 await both('klaim angka', 'payments', 200, { body: { invoiceId: 'ct_open', amount: 99000, method: 'DANA', accountName: 'Budi' } }, anonymous);
 
+// The picture of a transfer. The two names differ only by their time.
+const folders = { legacy: process.env.LEGACY_UPLOADS, rust: process.env.RUST_UPLOADS };
+if (!folders.legacy || !folders.rust) throw new Error('set LEGACY_UPLOADS and RUST_UPLOADS');
+const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(64)]);
+const upload = async (side, id, { who = 'ct_a', bytes = png, type = 'image/png', name = 'bukti.png', field = 'file' } = {}) => {
+  const form = new FormData();
+  if (bytes) form.append(field, new Blob([bytes], { type }), name);
+  else form.append('lain', 'x');
+  const response = await fetch(`${bases[side]}/api/customer/payments/${id}/proof`, { method: 'POST', headers: who ? { authorization: `Bearer uji-${who}` } : {}, body: form, signal: AbortSignal.timeout(60_000) });
+  return { status: response.status, body: await response.json() };
+};
+const uploaded = async (label, status, id, options) => {
+  const both_ = [await upload('legacy', id, options), await upload('rust', id, options)];
+  if (both_[0].status !== status) weak(`${label}: legacy said ${both_[0].status} ${JSON.stringify(both_[0].body).slice(0, 300)}`);
+  const [a, b] = both_.map(({ status: s, body }) => ({ status: s, body: body.data ? { ...body, data: { ...body.data, proofUrl: body.data.proofUrl.replace(/-\d{13}\./, '-<time>.') } } : body }));
+  check(`${label} → ${status}`, a, b);
+  return both_;
+};
+await uploaded('unggah tanpa token', 401, 'ct_m2', { who: null });
+await uploaded('unggah milik orang lain', 404, 'ct_m2', { who: 'ct_b' });
+await uploaded('unggah tanpa berkas', 400, 'ct_m2', { bytes: null });
+await uploaded('unggah bukan gambar', 400, 'ct_m2', { type: 'text/plain' });
+await uploaded('unggah terlalu besar', 400, 'ct_m2', { bytes: Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)]) });
+const done = await uploaded('unggah', 200, 'ct_m2', {});
+await uploaded('unggah ulang yang ditolak', 200, 'ct_m3', {});
+for (const [i, side] of ['legacy', 'rust'].entries()) {
+  const url = done[i].body.data.proofUrl;
+  check(`berkas ${side} sama`, readFileSync(`${folders[side]}${url.replace('/uploads', '')}`).equals(png), true);
+}
+check('jumlah berkas', readdirSync(`${folders.legacy}/payments`).length, readdirSync(`${folders.rust}/payments`).length);
+
+// Stored addresses carry each side's time.
+mask(/(payment-proof-ct_m\d)-\d{13}/g, '$1-<time>');
+
 const T = ['manual_payments', 'notifications', 'invoices', 'payments'];
 await compareTables(T, { unordered: T, stampedTwice: ['manual_payments'] });
+
+// ── Meant to differ ──
+const page = Buffer.from('<html><script>alert(1)</script></html>');
+const fake = { bytes: page, type: 'image/png', name: 'bukti.html' };
+const [a, b] = [await upload('legacy', 'ct_m2', fake), await upload('rust', 'ct_m2', fake)];
+check('halaman mengaku gambar: Node menyimpannya', [a.status, a.body.data?.proofUrl.endsWith('.html')], [200, true]);
+check('halaman mengaku gambar: Rust menolak', b.status, 400);
+const [c, d] = [await upload('legacy', 'ct_m1'), await upload('rust', 'ct_m1')];
+check('sudah disetujui: Node menerima', c.status, 200);
+check('sudah disetujui: Rust menolak', d.status, 400);
+const states = await read(`SELECT CAST(status AS CHAR) AS status FROM manual_payments WHERE id = 'ct_m1'`);
+check('sudah disetujui: status', [states.legacy[0].status, states.rust[0].status], ['PENDING', 'APPROVED']);
 await finish();
