@@ -73,6 +73,7 @@ pub use scheduler::start as start_scheduler;
 mod system;
 mod totp;
 mod voucher_print;
+mod webhook_balance;
 mod whatsapp;
 
 use std::{sync::Arc, time::Duration};

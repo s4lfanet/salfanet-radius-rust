@@ -175,6 +175,59 @@ pub(crate) fn after_payment(state: &AppState, user_id: String, paid: Paid, clock
     });
 }
 
+/// `sendPaymentSuccess` for a balance top-up. No package is named and no first activation follows.
+pub(crate) fn after_top_up(state: &AppState, user_id: String, number: String, amount: i64) {
+    let Some(client) = state.whatsapp.clone() else {
+        return;
+    };
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let sent: Result<(), sqlx::Error> = async {
+            let Some(customer) = sqlx::query(CUSTOMER)
+                .bind(&user_id)
+                .fetch_optional(&pool)
+                .await?
+            else {
+                return Ok(());
+            };
+            let phone = text(&customer, "phone").unwrap_or_default();
+            let Some(chosen) = template(&pool, "payment-success").await else {
+                return Ok(());
+            };
+            if phone.is_empty() {
+                return Ok(());
+            }
+            let (name, company_phone) = company(&pool).await;
+            let own = |column: &str| text(&customer, column).unwrap_or_default();
+            let message = render(
+                &chosen,
+                &[
+                    ("customerName", own("name")),
+                    ("customerId", or_dash(text(&customer, "customer_id"))),
+                    ("username", own("username")),
+                    ("password", own("password")),
+                    ("profileName", "Top-Up Saldo".to_owned()),
+                    ("area", or_dash(text(&customer, "area"))),
+                    ("address", or_dash(text(&customer, "address"))),
+                    ("invoiceNumber", number),
+                    ("amount", format!("Rp {}", thousands(amount))),
+                    ("expiredDate", "-".to_owned()),
+                    ("companyName", signed(name)),
+                    ("companyPhone", company_phone),
+                ],
+            );
+            if let Err(error) = send_message(&pool, &client, &phone, &message).await {
+                tracing::warn!(%error, "WhatsApp after a top-up not sent");
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = sent {
+            tracing::warn!(%error, "WhatsApp after a top-up not written");
+        }
+    });
+}
+
 async fn paid_message(
     pool: &MySqlPool,
     clock: &CompanyClock,
