@@ -554,6 +554,15 @@ async fn settle(
         .bind(&customer.id)
         .execute(&mut *tx)
         .await?;
+        crate::payments_ledger::finish_pending(
+            &mut tx,
+            &claim.invoice_id,
+            claim.amount,
+            Some("manual_transfer"),
+            "success",
+            now,
+        )
+        .await?;
         let paid: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM payments WHERE invoiceId = ?")
             .bind(&claim.invoice_id)
             .fetch_one(&mut *tx)

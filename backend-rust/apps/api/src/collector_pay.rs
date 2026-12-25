@@ -462,6 +462,17 @@ pub async fn mark_paid(
         }
     }
 
+    let by_collector = format!("collector_{method}");
+    crate::payments_ledger::finish_pending(
+        &mut tx,
+        invoice_id,
+        amount,
+        Some(&by_collector),
+        "completed",
+        paid_at,
+    )
+    .await
+    .map_err(fail)?;
     let payment: Option<(String,)> =
         sqlx::query_as("SELECT id FROM payments WHERE invoiceId = ? LIMIT 1")
             .bind(invoice_id)
@@ -476,7 +487,7 @@ pub async fn mark_paid(
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(invoice_id)
         .bind(amount)
-        .bind(format!("collector_{method}"))
+        .bind(by_collector)
         .bind(paid_at)
         .bind(paid_at)
         .execute(&mut *tx)

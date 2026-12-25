@@ -182,6 +182,19 @@ async fn charge(
         if settled.rows_affected() != 1 {
             return Ok(false);
         }
+        let amount: i64 = sqlx::query_scalar("SELECT amount FROM invoices WHERE id = ?")
+            .bind(&bill.id)
+            .fetch_one(&mut *tx)
+            .await?;
+        crate::payments_ledger::finish_pending(
+            &mut tx,
+            &bill.id,
+            amount,
+            Some("balance"),
+            "completed",
+            now,
+        )
+        .await?;
     }
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM transaction_categories WHERE name = 'Subscription' LIMIT 1",

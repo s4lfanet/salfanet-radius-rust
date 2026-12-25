@@ -431,6 +431,16 @@ async fn pay(
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
+    let method = format!("{}_{}", callback.gateway, callback.payment_type);
+    crate::payments_ledger::finish_pending(
+        &mut tx,
+        id,
+        amount,
+        Some(&method),
+        "completed",
+        paid_at,
+    )
+    .await?;
     if recorded == 0 {
         sqlx::query(
             "INSERT INTO payments (id, invoiceId, amount, method, status, paidAt, createdAt)
@@ -439,7 +449,7 @@ async fn pay(
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(id)
         .bind(amount)
-        .bind(format!("{}_{}", callback.gateway, callback.payment_type))
+        .bind(method)
         .bind(paid_at)
         .bind(now)
         .execute(&mut *tx)

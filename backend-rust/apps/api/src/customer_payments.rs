@@ -181,6 +181,16 @@ async fn settle_all(
     for bill in &bills {
         let number = text(bill, "invoiceNumber").unwrap_or_default();
         let amount: i64 = bill.try_get("amount")?;
+        let id: String = bill.try_get("id")?;
+        crate::payments_ledger::finish_pending(
+            &mut tx,
+            &id,
+            amount,
+            Some("balance"),
+            "completed",
+            now,
+        )
+        .await?;
         record_income(
             &mut tx,
             Income {

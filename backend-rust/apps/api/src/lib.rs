@@ -52,6 +52,7 @@ mod manual_payments;
 mod middleware;
 mod payment_create;
 mod payment_webhook;
+mod payments_ledger;
 mod portal;
 mod pppoe_approvals;
 mod pppoe_create;
