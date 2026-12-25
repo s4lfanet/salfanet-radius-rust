@@ -28,6 +28,7 @@ mod customer_notices;
 mod customer_payments;
 mod customer_reads;
 mod customer_requests;
+mod customer_transfers;
 mod error;
 mod external_tasks;
 mod first_period;
@@ -439,6 +440,14 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(customer_reads::payment_history),
         )
         .route("/api/customer/usage", get(customer_reads::usage))
+        .route(
+            "/api/customer/payment-methods",
+            get(customer_transfers::payment_methods),
+        )
+        .route(
+            "/api/customer/payments",
+            get(customer_transfers::list).post(customer_transfers::claim),
+        )
         .route(
             "/api/customer/app-notices",
             get(customer_reads::app_notices),

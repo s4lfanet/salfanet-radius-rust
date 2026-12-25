@@ -192,8 +192,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/customer/ont/reboot,POST,112,customer_app|frontend,,belum,backend/src/app/api/customer/ont/reboot/route.ts
 /api/customer/packages,GET,80,frontend,GET,lengkap,backend/src/app/api/customer/packages/route.ts
 /api/customer/payment-history,GET,130,frontend,GET,lengkap,backend/src/app/api/customer/payment-history/route.ts
-/api/customer/payment-methods,GET,124,customer_app|frontend,,belum,backend/src/app/api/customer/payment-methods/route.ts
-/api/customer/payments,GET|POST,316,frontend,,belum,backend/src/app/api/customer/payments/route.ts
+/api/customer/payment-methods,GET,124,customer_app|frontend,GET,lengkap,backend/src/app/api/customer/payment-methods/route.ts
+/api/customer/payments,GET|POST,316,frontend,GET|POST,lengkap,backend/src/app/api/customer/payments/route.ts
 /api/customer/payments/:id/proof,POST,142,frontend,,belum,backend/src/app/api/customer/payments/[id]/proof/route.ts
 /api/customer/profile,GET|PATCH,106,,GET|PATCH,lengkap,backend/src/app/api/customer/profile/route.ts
 /api/customer/push-token,DELETE|POST,66,customer_app,DELETE|POST,lengkap,backend/src/app/api/customer/push-token/route.ts
