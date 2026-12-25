@@ -6,7 +6,7 @@
 //! Meant to differ from the legacy route:
 //! - an expired or cancelled payment link leaves the bill open. The legacy route cancels the bill, so an unpaid
 //!   subscription is no longer asked for.
-//! - a package change paid this way also moves the RADIUS group, as the other ways of paying do.
+//! - a package change paid this way also moves the RADIUS group, as the other ways of paying do, and its message names the new package.
 //!
 //! Not in Rust yet: the e-mail and the browser push.
 

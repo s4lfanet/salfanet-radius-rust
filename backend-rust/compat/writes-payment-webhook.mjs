@@ -2,7 +2,7 @@
 // shapes, what a paid PPPoE bill changes, the router commands (stand-in router) and the WhatsApp messages (stand-in
 // gateway). No real payment gateway or router is contacted; the gateway secrets are made up for this run.
 // Meant to differ, and checked here: an expired payment link leaves the bill open in Rust, and a package change paid
-// this way also moves the RADIUS group.
+// this way also moves the RADIUS group and names the new package in the message.
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DONE, router } from './standin-router.mjs';
@@ -189,7 +189,12 @@ const expired = await read(`SELECT status FROM invoices WHERE id = 'pw_exp_b'`);
 check('kedaluwarsa: Node membatalkan tagihan', expired.legacy[0].status, 'CANCELLED');
 check('kedaluwarsa: Rust membiarkan terbuka', expired.rust[0].status, 'PENDING');
 await hook('ganti paket', 200, { body: midtrans('pw_chg_b') });
-await messages('ganti paket', 1);
+await settled();
+// The legacy message names the package the customer just left.
+check('ganti paket: Node menyebut paket lama', calls.legacy.map((m) => m.includes('profileName=Paket pw_m')), [true]);
+check('ganti paket: Rust menyebut paket baru', calls.rust.map((m) => m.includes('profileName=Paket pw_up')), [true]);
+check('ganti paket: selain itu sama', calls.legacy.map((m) => m.replace('Paket pw_m', 'Paket pw_up')), calls.rust);
+calls.legacy.length = calls.rust.length = 0;
 await settled();
 const groups = await read(`SELECT groupname FROM radusergroup WHERE username = 'u-pw_chg'`);
 check('ganti paket: Node tidak menulis grup', groups.legacy.length, 0);
