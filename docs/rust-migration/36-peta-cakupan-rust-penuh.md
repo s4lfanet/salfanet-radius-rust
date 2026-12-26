@@ -1,6 +1,6 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (sesi aktif):** `GET /api/sessions` sudah ada di Rust, termasuk pembacaan sesi langsung dari router. Belum dicoba pada router asli.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (sesi aktif):** `GET /api/sessions` sudah ada di Rust, termasuk pembacaan sesi langsung dari router. Belum dicoba pada router asli. **Diperbarui 26 Des 2026 (WhatsApp: webhook):** `GET` dan `POST /api/whatsapp/webhook` sudah ada di Rust. Rute ini terbuka tanpa login, sama seperti Node, karena gateway tidak mengirim kredensial.
 
 **Diperbarui 26 Des 2026 (WhatsApp: broadcast tagihan):** `POST /api/whatsapp/broadcast-invoice` sudah ada di Rust untuk WhatsApp, hanya aktif bila `RUST_WHATSAPP_ENABLED=true`. Tanpa `channel` (seperti halaman web) atau `both`: WhatsApp terkirim dan email dilaporkan dilewati. `email` saja ditolak (503). Belum: webhook, email.
 

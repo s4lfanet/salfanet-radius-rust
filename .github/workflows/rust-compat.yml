@@ -888,6 +888,17 @@ jobs:
           (cd backend-rust/compat && node sessions-diff.mjs) | tee "$RUNNER_TEMP/sessions.txt" | tail -80
           stop_all
 
+      - name: "writes-whatsapp-webhook.mjs: incoming messages, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wawh" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-whatsapp-webhook.mjs) | tee "$RUNNER_TEMP/writes-whatsapp-webhook.txt" | tail -100
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
