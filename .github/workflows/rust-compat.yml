@@ -796,6 +796,17 @@ jobs:
           (cd backend-rust/compat && node writes-company.mjs) | tee "$RUNNER_TEMP/writes-company.txt" | tail -400
           stop_all
 
+      - name: "writes-isolation.mjs: isolation settings, templates and date mode, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_isoln" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-isolation.mjs) | tee "$RUNNER_TEMP/writes-isolation.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

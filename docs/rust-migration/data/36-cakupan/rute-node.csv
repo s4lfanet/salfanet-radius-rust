@@ -493,10 +493,10 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/settings/genieacs/test,POST,114,admin_app|frontend,,belum,backend/src/app/api/settings/genieacs/test/route.ts
 /api/settings/genieacs/virtual-parameters,GET|POST,61,admin_app|frontend,,belum,backend/src/app/api/settings/genieacs/virtual-parameters/route.ts
 /api/settings/genieacs/virtual-parameters/:id,DELETE|PUT,62,frontend,,belum,backend/src/app/api/settings/genieacs/virtual-parameters/[id]/route.ts
-/api/settings/isolation,GET|PUT,253,admin_app|frontend,,belum,backend/src/app/api/settings/isolation/route.ts
-/api/settings/isolation/postpaid-mode,GET|POST,34,frontend,,belum,backend/src/app/api/settings/isolation/postpaid-mode/route.ts
-/api/settings/isolation/templates,GET|POST,76,admin_app|frontend,,belum,backend/src/app/api/settings/isolation/templates/route.ts
-/api/settings/isolation/templates/:id,DELETE|GET|PUT,106,frontend,,belum,backend/src/app/api/settings/isolation/templates/[id]/route.ts
+/api/settings/isolation,GET|PUT,253,admin_app|frontend,GET|PUT,lengkap,backend/src/app/api/settings/isolation/route.ts
+/api/settings/isolation/postpaid-mode,GET|POST,34,frontend,GET|POST,lengkap,backend/src/app/api/settings/isolation/postpaid-mode/route.ts
+/api/settings/isolation/templates,GET|POST,76,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/settings/isolation/templates/route.ts
+/api/settings/isolation/templates/:id,DELETE|GET|PUT,106,frontend,DELETE|GET|PUT,lengkap,backend/src/app/api/settings/isolation/templates/[id]/route.ts
 /api/settings/map,GET|PUT,79,admin_app|frontend,GET|PUT,lengkap,backend/src/app/api/settings/map/route.ts
 /api/settings/promo-banners,DELETE|GET|POST|PUT,138,admin_app|frontend,,belum,backend/src/app/api/settings/promo-banners/route.ts
 /api/settings/restart-services,GET|POST,159,admin_app|frontend,,belum,backend/src/app/api/settings/restart-services/route.ts

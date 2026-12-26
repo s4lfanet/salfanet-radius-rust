@@ -48,6 +48,7 @@ mod invoice_generate;
 mod invoice_jobs;
 mod invoice_reminder;
 mod invoices_write;
+mod isolation_settings;
 mod js_date;
 pub mod live;
 mod login;
@@ -567,6 +568,24 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
+        .route(
+            "/api/settings/isolation",
+            get(isolation_settings::read).put(isolation_settings::save),
+        )
+        .route(
+            "/api/settings/isolation/templates",
+            get(isolation_settings::templates).post(isolation_settings::create_template),
+        )
+        .route(
+            "/api/settings/isolation/templates/{id}",
+            get(isolation_settings::read_template)
+                .put(isolation_settings::update_template)
+                .delete(isolation_settings::delete_template),
+        )
+        .route(
+            "/api/settings/isolation/postpaid-mode",
+            get(isolation_settings::modes).post(isolation_settings::apply_mode),
+        )
         .route(
             "/api/settings/map",
             get(map_settings::read).put(map_settings::save),
