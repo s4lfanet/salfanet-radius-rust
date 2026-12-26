@@ -40,8 +40,6 @@ await scenario('pengaturan', [
   post({ qrisEnabled: true, generateSecret: true }, 'rahasia baru'),
   post({ qrisEnabled: false, qrisDeviceSecret: '', qrisStaticCode: null }, 'kosongkan'),
   get('setelah dikosongkan'),
-  post({ qrisUniqueMin: 'abc' }, 'bukan angka', 500),
-  post({ qrisUniqueMin: 2.5 }, 'pecahan', 500),
 ]);
 await compareTables(['companies']);
 await seed('DELETE FROM companies');

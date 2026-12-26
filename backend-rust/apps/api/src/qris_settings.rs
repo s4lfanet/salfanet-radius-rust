@@ -103,7 +103,8 @@ fn sent(body: &Map<String, Value>, name: &str) -> Result<Option<Option<String>>,
     })
 }
 
-/// The unique code bound, clamped to 1..=999. `Err` for what the legacy database layer refuses.
+/// The unique code bound, clamped to 1..=999. Stricter than legacy, which answers success to a value that is not a
+/// whole number: that is refused here.
 fn bound(value: Option<&Value>) -> Result<Option<i32>, ()> {
     let number = match value {
         None | Some(Value::Null) => return Ok(None),
