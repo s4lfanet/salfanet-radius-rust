@@ -663,6 +663,41 @@ impl Client {
         })
     }
 
+    /// Kirimi.id's own broadcast: one call for every number that gets the same text. The caller has checked that
+    /// the key is `user_code:secret` and that there is a device.
+    pub async fn kirimi_broadcast(
+        &self,
+        provider: &Provider,
+        numbers: &[String],
+        message: &str,
+        label: &str,
+    ) -> Result<(), String> {
+        let mut parts = provider.api_key.split(':');
+        let (user, secret) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let body = json!({
+            "user_code": user, "secret": secret, "device_id": provider.sender.as_deref().unwrap_or(""),
+            "label": label, "numbers": numbers, "message": message,
+            // Seconds between messages, as Kirimi.id recommends against a block.
+            "delay": 30,
+        });
+        let url = format!("{}/v1/broadcast-message", provider.base());
+        let answer = self.call(self.post_json(&url, &body)?).await?;
+        if !answer.ok() {
+            return Err(format!(
+                "Kirimi.id API error: {} - {}",
+                answer.status, answer.text
+            ));
+        }
+        let result = answer.json()?;
+        if result["success"] == false {
+            return Err(format!(
+                "Kirimi.id error: {}",
+                or_text(&result, "message", "Broadcast failed")
+            ));
+        }
+        Ok(())
+    }
+
     fn request(&self, method: Method, url: &str) -> Result<RequestBuilder, String> {
         // The text of Node's error names the address; it is the admin's own setting, without a key.
         let url = Url::parse(url).map_err(|_| format!("Failed to parse URL from {url}"))?;
