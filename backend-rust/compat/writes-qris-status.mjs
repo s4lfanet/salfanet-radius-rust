@@ -15,7 +15,7 @@ await row('qs_new', { status: 'paid', invoice: 'inv_b', created: '2026-02-02 00:
 await row('qs_late', { expired: true });
 await row('qs_done', { status: 'paid', expired: true });
 
-const get = (query, status = 200) => ({ method: 'GET', path: `${URL}${query}`, actor: null, expect: { status }, drop: ['qrImage'], keepTimes: true });
+const get = (query, status = 200) => ({ method: 'GET', path: `${URL}${query}`, actor: null, expect: { status }, drop: ['qrImage'], keepTimes: true, future: ['expiresAt'] });
 await scenario('status', [
   get('', 400),
   get('?orderId=&invoiceId=', 400),
