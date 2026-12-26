@@ -216,7 +216,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/dashboard/revenue-trend,GET,74,frontend,GET,lengkap,backend/src/app/api/dashboard/revenue-trend/route.ts
 /api/dashboard/stats,GET,574,admin_app|frontend,GET,lengkap,backend/src/app/api/dashboard/stats/route.ts
 /api/dashboard/traffic,GET,97,,,belum,backend/src/app/api/dashboard/traffic/route.ts
-/api/email/history,GET,54,admin_app|frontend,,belum,backend/src/app/api/email/history/route.ts
+/api/email/history,GET,54,admin_app|frontend,GET,lengkap,backend/src/app/api/email/history/route.ts
 /api/evoucher/order/:token,GET,92,frontend,,belum,backend/src/app/api/evoucher/order/[token]/route.ts
 /api/evoucher/profiles,GET,34,frontend,GET,lengkap,backend/src/app/api/evoucher/profiles/route.ts
 /api/evoucher/purchase,POST,150,frontend,,belum,backend/src/app/api/evoucher/purchase/route.ts
@@ -475,9 +475,9 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/sessions/realtime,GET,268,,,belum,backend/src/app/api/sessions/realtime/route.ts
 /api/sessions/sync,POST,42,admin_app|frontend,,belum,backend/src/app/api/sessions/sync/route.ts
 /api/settings/company,GET,49,,GET,lengkap,backend/src/app/api/settings/company/route.ts
-/api/settings/email,GET|POST,146,admin_app|frontend,,belum,backend/src/app/api/settings/email/route.ts
-/api/settings/email/templates,GET|POST,562,admin_app|frontend,,belum,backend/src/app/api/settings/email/templates/route.ts
-/api/settings/email/templates/:id,DELETE|PUT,67,frontend,,belum,backend/src/app/api/settings/email/templates/[id]/route.ts
+/api/settings/email,GET|POST,146,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/settings/email/route.ts
+/api/settings/email/templates,GET|POST,562,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/settings/email/templates/route.ts
+/api/settings/email/templates/:id,DELETE|PUT,67,frontend,DELETE|PUT,lengkap,backend/src/app/api/settings/email/templates/[id]/route.ts
 /api/settings/email/test,POST,45,admin_app|frontend,,belum,backend/src/app/api/settings/email/test/route.ts
 /api/settings/genieacs,GET|PATCH|POST,200,admin_app|frontend,,belum,backend/src/app/api/settings/genieacs/route.ts
 /api/settings/genieacs/devices,GET,385,admin_app|frontend,,belum,backend/src/app/api/settings/genieacs/devices/route.ts
