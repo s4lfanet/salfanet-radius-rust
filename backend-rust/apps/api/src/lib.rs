@@ -95,6 +95,7 @@ mod whatsapp_broadcast_invoice;
 mod whatsapp_device;
 mod whatsapp_send;
 mod whatsapp_settings;
+mod whatsapp_webhook;
 
 use std::{sync::Arc, time::Duration};
 
@@ -649,6 +650,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/whatsapp/providers/{id}/status",
             get(whatsapp_send::status),
+        )
+        .route(
+            "/api/whatsapp/webhook",
+            get(whatsapp_webhook::verify).post(whatsapp_webhook::receive),
         )
         .route("/api/whatsapp/history", get(whatsapp_settings::history))
         .route(
