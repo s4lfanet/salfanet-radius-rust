@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (pengaturan gateway)**: `GET`/`POST /api/payment-gateway/config` dan `GET /api/payment-gateway/webhook-logs` ada di Rust. Sengaja lebih ketat: id dan waktu tidak bisa ditulis dari halaman.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Desember 2026:** pengaturan QRIS Mandiri (`GET`/`POST /api/payment-gateway/qris-mandiri`) sudah ada di Rust. Lebih ketat dari Node: nilai berjenis salah ditolak. Notifikasi, status, simulasi, dan penanganan pembayaran tak cocok belum ada.
+
+**Diperbarui 26 Des 2026 (pengaturan gateway)**: `GET`/`POST /api/payment-gateway/config` dan `GET /api/payment-gateway/webhook-logs` ada di Rust. Sengaja lebih ketat: id dan waktu tidak bisa ditulis dari halaman.
 
 **Diperbarui 26 Des 2026 (bukti bayar)**: `POST /api/customer/payments/{id}/proof` ada di Rust. Sengaja lebih ketat: isi file harus gambar dan menentukan ekstensinya; klaim yang sudah disetujui tidak dikembalikan ke pending.
 

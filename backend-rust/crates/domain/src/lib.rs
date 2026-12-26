@@ -21,6 +21,7 @@ pub mod overview;
 pub mod people;
 pub mod period;
 pub mod qris;
+pub mod qris_code;
 pub mod rbac;
 pub mod requests;
 pub mod role_templates;
