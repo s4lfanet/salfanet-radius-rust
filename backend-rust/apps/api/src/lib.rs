@@ -90,6 +90,7 @@ mod voucher_print;
 mod webhook_balance;
 mod webhook_voucher;
 mod whatsapp;
+mod whatsapp_device;
 mod whatsapp_send;
 mod whatsapp_settings;
 
@@ -626,6 +627,11 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(whatsapp_settings::read_reminder).put(whatsapp_settings::save_reminder),
         )
         .route("/api/whatsapp/send", post(whatsapp_send::send))
+        .route("/api/whatsapp/providers/{id}/qr", get(whatsapp_device::qr))
+        .route(
+            "/api/whatsapp/providers/{id}/restart",
+            post(whatsapp_device::restart),
+        )
         .route(
             "/api/whatsapp/providers/{id}/test",
             post(whatsapp_send::test),

@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (WhatsApp: kirim, tes, status):** `POST /api/whatsapp/send`, tes penyedia dan status perangkat sudah ada di Rust. Ketiganya hanya menghubungi penyedia bila `RUST_WHATSAPP_ENABLED=true` (bawaan mati, jawaban 503). Beda yang disengaja: nomor atau pesan yang bukan teks ditolak, dan sertifikat TLS gateway `mpwa` tetap diperiksa. Teks galat jaringan berbeda dari Node. Belum: QR, restart, broadcast, webhook.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (WhatsApp: QR dan restart):** QR tautan perangkat dan restart sesi sudah ada di Rust, hanya aktif bila `RUST_WHATSAPP_ENABLED=true`. Beda yang disengaja: balasan 422 dari WAHA dibaca (Node kehilangan status sesinya), dan login GOWA hanya dikirim ke alamat gateway itu sendiri saat mengambil gambar QR. Belum: broadcast, broadcast tagihan, webhook.
+
+**Diperbarui 26 Des 2026 (WhatsApp: kirim, tes, status):** `POST /api/whatsapp/send`, tes penyedia dan status perangkat sudah ada di Rust. Ketiganya hanya menghubungi penyedia bila `RUST_WHATSAPP_ENABLED=true` (bawaan mati, jawaban 503). Beda yang disengaja: nomor atau pesan yang bukan teks ditolak, dan sertifikat TLS gateway `mpwa` tetap diperiksa. Teks galat jaringan berbeda dari Node. Belum: QR, restart, broadcast, webhook.
 
 **Diperbarui 26 Des 2026 (data WhatsApp):** penyedia, templat, pengaturan pengingat, dan riwayat WhatsApp sudah ada di Rust. QR, status, restart, tes, kirim, broadcast, dan webhook **belum**.
 

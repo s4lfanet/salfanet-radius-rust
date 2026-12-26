@@ -560,8 +560,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/whatsapp/history,GET,87,admin_app|frontend,GET,lengkap,backend/src/app/api/whatsapp/history/route.ts
 /api/whatsapp/providers,GET|POST,66,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/whatsapp/providers/route.ts
 /api/whatsapp/providers/:id,DELETE|PUT,67,admin_app|frontend,DELETE|PUT,lengkap,backend/src/app/api/whatsapp/providers/[id]/route.ts
-/api/whatsapp/providers/:id/qr,GET,196,frontend,,belum,backend/src/app/api/whatsapp/providers/[id]/qr/route.ts
-/api/whatsapp/providers/:id/restart,POST,119,frontend,,belum,backend/src/app/api/whatsapp/providers/[id]/restart/route.ts
+/api/whatsapp/providers/:id/qr,GET,196,frontend,GET,lengkap,backend/src/app/api/whatsapp/providers/[id]/qr/route.ts
+/api/whatsapp/providers/:id/restart,POST,119,frontend,POST,lengkap,backend/src/app/api/whatsapp/providers/[id]/restart/route.ts
 /api/whatsapp/providers/:id/status,GET,157,frontend,GET,lengkap,backend/src/app/api/whatsapp/providers/[id]/status/route.ts
 /api/whatsapp/providers/:id/test,POST,252,,POST,lengkap,backend/src/app/api/whatsapp/providers/[id]/test/route.ts
 /api/whatsapp/reminder-settings,GET|PUT,158,admin_app|frontend,GET|PUT,lengkap,backend/src/app/api/whatsapp/reminder-settings/route.ts

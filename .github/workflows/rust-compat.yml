@@ -841,6 +841,18 @@ jobs:
           (cd backend-rust/compat && RUST_OFF_URL=http://127.0.0.1:3103 node writes-whatsapp-send.mjs) | tee "$RUNNER_TEMP/writes-whatsapp-send.txt" | tail -250
           stop_all
 
+      - name: "writes-whatsapp-device.mjs: QR code and session restart over a stand-in gateway, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wadev" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RUST_WHATSAPP_ENABLED=true start_rust "$RDB" 3102
+          start_rust "$RDB" 3103
+          (cd backend-rust/compat && RUST_OFF_URL=http://127.0.0.1:3103 node writes-whatsapp-device.mjs) | tee "$RUNNER_TEMP/writes-whatsapp-device.txt" | tail -200
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
