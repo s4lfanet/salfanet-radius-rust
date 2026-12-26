@@ -25,10 +25,20 @@ pub async fn record(pool: &MySqlPool, entry: Entry<'_>) {
 
 /// [`record`] for the legacy callers that also store who acted by id.
 pub async fn record_for(pool: &MySqlPool, user_id: Option<&str>, entry: Entry<'_>) {
+    record_status(pool, user_id, "success", entry).await;
+}
+
+/// [`record_for`] with an outcome other than `success`.
+pub async fn record_status(
+    pool: &MySqlPool,
+    user_id: Option<&str>,
+    status: &str,
+    entry: Entry<'_>,
+) {
     let result = sqlx::query(
         "INSERT INTO activity_logs
            (id, userId, username, userRole, action, description, module, status, ipAddress, metadata, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'success', ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(Uuid::new_v4().to_string())
     .bind(user_id)
@@ -37,6 +47,7 @@ pub async fn record_for(pool: &MySqlPool, user_id: Option<&str>, entry: Entry<'_
     .bind(entry.action)
     .bind(&entry.description)
     .bind(entry.module)
+    .bind(status)
     .bind(entry.ip_address)
     .bind(entry.metadata.map(|m| m.to_string()))
     .bind(now_utc_ms())
