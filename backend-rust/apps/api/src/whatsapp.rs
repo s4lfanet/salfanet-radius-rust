@@ -2,8 +2,8 @@
 //! one fails, and a `whatsapp_history` row for every attempt.
 
 use salfanet_integrations::whatsapp::{Client, Provider, clean_phone};
-use serde_json::json;
-use sqlx::{MySqlPool, Row};
+use serde_json::{Value, json};
+use sqlx::{MySqlPool, Row, mysql::MySqlRow};
 
 use crate::{collector_pay::text, collector_setoran::now_ms, collector_users::render};
 
@@ -14,6 +14,36 @@ pub(crate) async fn send_message(
     phone: &str,
     message: &str,
 ) -> Result<(), String> {
+    send_reported(pool, client, phone, message)
+        .await
+        .map(|_| ())
+        .map_err(|failure| failure.message)
+}
+
+/// The provider that delivered, its answer and every attempt made.
+pub(crate) struct Delivered {
+    pub provider: String,
+    pub response: Value,
+    pub attempts: Vec<Value>,
+}
+
+/// `attempts` is empty when no provider was tried.
+pub(crate) struct Failed {
+    pub message: String,
+    pub attempts: Vec<Value>,
+}
+
+/// `send_message` with what the legacy service answers about each attempt.
+pub(crate) async fn send_reported(
+    pool: &MySqlPool,
+    client: &Client,
+    phone: &str,
+    message: &str,
+) -> Result<Delivered, Failed> {
+    let none = |message: &str| Failed {
+        message: message.to_owned(),
+        attempts: Vec::new(),
+    };
     let rows = sqlx::query(
         "SELECT name, type, apiKey, apiUrl, senderNumber, templateName, templateLang
            FROM whatsapp_providers WHERE isActive = 1 ORDER BY priority ASC",
@@ -22,24 +52,16 @@ pub(crate) async fn send_message(
     .await
     .map_err(|error| {
         tracing::error!(%error, "could not read the WhatsApp providers");
-        "Internal server error".to_owned()
+        none("Internal server error")
     })?;
     if rows.is_empty() {
-        return Err("No active WhatsApp providers configured".to_owned());
+        return Err(none("No active WhatsApp providers configured"));
     }
     let phone = clean_phone(phone);
     let mut last = String::new();
+    let mut attempts = Vec::new();
     for row in &rows {
-        let field = |name: &str| row.try_get::<String, _>(name).unwrap_or_default();
-        let provider = Provider {
-            name: field("name"),
-            kind: field("type"),
-            api_key: field("apiKey"),
-            api_url: field("apiUrl"),
-            sender: text(row, "senderNumber"),
-            template_name: text(row, "templateName"),
-            template_lang: text(row, "templateLang"),
-        };
+        let provider = provider_of(row);
         let result = client.send(&provider, &phone, message).await;
         let (status, response) = match &result {
             Ok(answer) => ("sent", answer.to_string()),
@@ -47,14 +69,43 @@ pub(crate) async fn send_message(
         };
         log(pool, &phone, message, status, &response, &provider).await;
         match result {
-            Ok(_) => return Ok(()),
+            Ok(response) => {
+                attempts.push(json!({
+                    "provider": provider.name, "type": provider.kind, "success": true, "response": response,
+                }));
+                return Ok(Delivered {
+                    provider: provider.name,
+                    response,
+                    attempts,
+                });
+            }
             Err(error) => {
                 tracing::warn!(provider = %provider.name, kind = %provider.kind, "WhatsApp provider failed");
+                attempts.push(json!({
+                    "provider": provider.name, "type": provider.kind, "success": false, "error": error,
+                }));
                 last = error;
             }
         }
     }
-    Err(format!("All WhatsApp providers failed. Last error: {last}"))
+    Err(Failed {
+        message: format!("All WhatsApp providers failed. Last error: {last}"),
+        attempts,
+    })
+}
+
+/// A provider from a row with the columns of `whatsapp_providers`.
+pub(crate) fn provider_of(row: &MySqlRow) -> Provider {
+    let field = |name: &str| row.try_get::<String, _>(name).unwrap_or_default();
+    Provider {
+        name: field("name"),
+        kind: field("type"),
+        api_key: field("apiKey"),
+        api_url: field("apiUrl"),
+        sender: text(row, "senderNumber"),
+        template_name: text(row, "templateName"),
+        template_lang: text(row, "templateLang"),
+    }
 }
 
 /// `sendOtpMessage`: the admin's "otp-login" template, signed with the company's own name.

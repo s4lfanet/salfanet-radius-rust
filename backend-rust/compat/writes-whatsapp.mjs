@@ -50,14 +50,22 @@ await scenario('hapus penyedia', [
 ]);
 
 const own = { name: 'Uji', type: 'uji-sendiri', message: 'Halo {{customerName}}' };
+// The defaults are made within a few milliseconds of each other and the list is sorted by creation time, so rows
+// that share one come in any order. Give each its own time, from its type, before the lists are compared.
+const spread = () => seed(`UPDATE whatsapp_templates SET createdAt = TIMESTAMPADD(SECOND, CRC32(type) % 1000000, '2020-01-01')`);
+await scenario('templat', [{ ...step('GET', TEMPLATES, 'bawaan dibuat'), statusOnly: true }]);
+await spread();
 await scenario('templat', [
-  step('GET', TEMPLATES, 'bawaan dibuat'),
+  step('GET', TEMPLATES, 'bawaan'),
   step('POST', TEMPLATES, 'tambah', { body: own, save: { own: 'data.id' } }),
   step('POST', TEMPLATES, 'jenis sama', { body: own, status: 500 }),
   step('POST', TEMPLATES, 'kurang isian', { body: { name: 'x' }, status: 400 }),
   step('PUT', `${TEMPLATES}/{{own}}`, 'ubah', { body: { name: 'Uji baru', message: '', isActive: false } }),
   step('PUT', `${TEMPLATES}/{{own}}`, 'tanpa isian', { body: {} }),
   step('PUT', `${TEMPLATES}/tidak-ada`, 'tidak ada', { body: { name: 'x' }, status: 500 }),
+]);
+await spread();
+await scenario('templat', [
   step('GET', TEMPLATES, 'setelah ubah'),
   step('DELETE', `${TEMPLATES}/{{own}}`, 'hapus'),
   step('DELETE', `${TEMPLATES}/{{own}}`, 'hapus lagi', { status: 500 }),

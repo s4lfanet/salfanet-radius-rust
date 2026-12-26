@@ -51,6 +51,23 @@ impl Provider {
     }
 }
 
+/// The outcome of `Client::test`. `response` is absent when the gateway gave no answer to show.
+pub struct Tested {
+    pub success: bool,
+    pub response: Option<Value>,
+    pub error: Option<String>,
+}
+
+impl Tested {
+    fn failed(error: String) -> Self {
+        Self {
+            success: false,
+            response: None,
+            error: Some(error),
+        }
+    }
+}
+
 /// Where the gateways with a fixed address live. The address is fixed so that a key never goes to another host;
 /// only the tests replace it.
 #[derive(Clone, Default)]
@@ -121,6 +138,70 @@ fn truthy_text(value: Option<&Value>) -> Option<String> {
         Value::Object(_) => Some("[object Object]".to_owned()),
         _ => None,
     }
+}
+
+fn lower(status: &Value) -> Result<String, String> {
+    status
+        .as_str()
+        .map(str::to_lowercase)
+        .ok_or_else(|| "The device status is not text".to_owned())
+}
+
+fn mpwa_device(data: &Value, sender: Option<&str>) -> Result<Value, String> {
+    let list = ["info", "data"].into_iter().find_map(|name| {
+        data.get(name)
+            .filter(|v| truthy_text(Some(v)).is_some() || v.is_array())
+    });
+    let device = match list {
+        None => None,
+        Some(list) => list
+            .as_array()
+            .ok_or("devices.find is not a function")?
+            .iter()
+            .find(|d| sender.is_some() && d["body"].as_str() == sender),
+    };
+    Ok(match device {
+        Some(device) => json!({
+            "status": lower(&device["status"])?,
+            "connected": device["status"] == "Connected",
+            "phone": device["body"],
+            "name": null,
+        }),
+        None => json!({ "status": "not_found", "connected": false }),
+    })
+}
+
+fn waha_device(data: &Value) -> Result<Value, String> {
+    let session = data
+        .as_array()
+        .ok_or("sessions.find is not a function")?
+        .iter()
+        .find(|s| s["name"] == "default");
+    let Some(session) = session else {
+        return Ok(json!({ "status": "not_found", "connected": false }));
+    };
+    let me = |name: &str| match session["me"].get(name) {
+        value if truthy_text(value).is_some() => value.cloned().unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    Ok(json!({
+        "status": lower(&session["status"])?,
+        "connected": session["status"] == "WORKING",
+        "phone": me("id"),
+        "name": me("pushName"),
+    }))
+}
+
+fn gowa_device(data: &Value) -> Value {
+    let first = data["results"].as_array().and_then(|list| list.first());
+    let Some(device) = first.filter(|_| data["code"] == "SUCCESS") else {
+        return json!({ "status": "disconnected", "connected": false });
+    };
+    let text = |name: &str| match device.get(name) {
+        value if truthy_text(value).is_some() => value.cloned().unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    json!({ "status": "connected", "connected": true, "phone": text("device"), "name": text("name") })
 }
 
 fn or_text(value: &Value, field: &str, fallback: &str) -> String {
@@ -372,6 +453,211 @@ impl Client {
             "qontak" => self.qontak(provider, phone, message).await,
             other => Err(format!("Unsupported provider type: {other}")),
         }
+    }
+
+    /// Whether the device behind a provider is connected, as the providers page shows it. A gateway that cannot be
+    /// asked is an answer too.
+    pub async fn status(&self, provider: &Provider) -> Value {
+        match provider.kind.as_str() {
+            "mpwa" | "waha" | "gowa" => self.device(provider).await.unwrap_or_else(
+                |error| json!({ "status": "error", "connected": false, "error": error }),
+            ),
+            "baileys" => self
+                .baileys_status()
+                .await
+                .unwrap_or_else(|_| json!({ "status": "offline", "connected": false })),
+            _ => json!({ "status": "unsupported", "connected": false }),
+        }
+    }
+
+    async fn device(&self, p: &Provider) -> Result<Value, String> {
+        let url = match p.kind.as_str() {
+            "mpwa" => format!("{}/info-devices?api_key={}", p.api_url, p.api_key),
+            "waha" => format!("{}/api/sessions", p.api_url),
+            _ => format!("{}/app/devices", p.api_url),
+        };
+        // `mpwa` carries its key in the address, so a bad address is not echoed.
+        let url = Url::parse(&url).map_err(|_| "Invalid URL".to_owned())?;
+        let mut request = self.http.get(url);
+        if p.kind == "waha" {
+            request = request.header("X-Api-Key", &p.api_key);
+        } else if p.kind == "gowa"
+            && let Some((user, password)) = p.api_key.split_once(':')
+        {
+            request = request.basic_auth(user, Some(password));
+        }
+        let answer = self.call(request).await?;
+        if !answer.ok() {
+            return Err(truthy_text(answer.lenient().get("message"))
+                .unwrap_or_else(|| format!("Request failed with status code {}", answer.status)));
+        }
+        let data = answer.lenient();
+        match p.kind.as_str() {
+            "mpwa" => mpwa_device(&data, p.sender.as_deref()),
+            "waha" => waha_device(&data),
+            _ => Ok(gowa_device(&data)),
+        }
+    }
+
+    async fn baileys_status(&self) -> Result<Value, String> {
+        let url = format!("http://127.0.0.1:{}/status", self.baileys_port);
+        let request = self
+            .request(Method::GET, &url)?
+            .timeout(Duration::from_secs(5));
+        let answer = self.call(request).await?;
+        if !answer.ok() {
+            return Err(format!("HTTP {}", answer.status));
+        }
+        let data = answer.json()?;
+        let or = |name: &str, fallback: Value| match data.get(name) {
+            value if truthy_text(value).is_some() => value.cloned().unwrap_or(fallback),
+            _ => fallback,
+        };
+        Ok(json!({
+            "status": or("status", json!("unknown")),
+            "connected": data["connected"] == json!(true),
+            "phone": or("phone", Value::Null),
+            "name": null,
+        }))
+    }
+
+    /// The test of the providers page, which asks some gateways differently from `send`: the number goes out as it
+    /// was typed, WAHA is not asked about its session first, and each gateway has its own idea of success.
+    pub async fn test(&self, provider: &Provider, phone: &str, message: &str) -> Tested {
+        match provider.kind.as_str() {
+            "fonnte" | "waha" | "mpwa" | "wablas" | "gowa" | "wablast" | "kirimi" => {
+                match self.test_call(provider, phone, message).await {
+                    Ok(tested) => tested,
+                    Err(error) => Tested::failed(error),
+                }
+            }
+            "meta" | "360dialog" | "twilio" | "qiscus" | "qontak" | "gokachat" => {
+                match self.send(provider, phone, message).await {
+                    Ok(answer) => Tested {
+                        success: true,
+                        response: Some(answer),
+                        error: None,
+                    },
+                    Err(error) => Tested::failed(error),
+                }
+            }
+            other => Tested {
+                success: false,
+                response: Some(Value::Null),
+                error: Some(format!("Unknown provider type: {other}")),
+            },
+        }
+    }
+
+    async fn test_call(&self, p: &Provider, phone: &str, message: &str) -> Result<Tested, String> {
+        let request = match p.kind.as_str() {
+            "fonnte" => self
+                .post_json(
+                    &p.api_url,
+                    &json!({ "target": phone, "message": message, "countryCode": "62" }),
+                )?
+                .header("Authorization", &p.api_key),
+            "waha" => self
+                .post_json(
+                    &format!("{}/api/sendText", p.api_url),
+                    &json!({ "chatId": format!("{phone}@c.us"), "text": message, "session": "default" }),
+                )?
+                .header("X-Api-Key", &p.api_key),
+            "mpwa" => {
+                let mut url = Url::parse(&format!("{}/send-message", p.api_url))
+                    .map_err(|_| "Invalid URL".to_owned())?;
+                url.query_pairs_mut()
+                    .append_pair("api_key", &p.api_key)
+                    .append_pair("sender", p.sender.as_deref().unwrap_or(""))
+                    .append_pair("number", phone)
+                    .append_pair("message", message);
+                self.http.get(url)
+            }
+            "wablas" => {
+                let mut url = Url::parse(&format!("{}/api/send-message", p.base()))
+                    .map_err(|_| "Invalid URL".to_owned())?;
+                url.query_pairs_mut()
+                    .append_pair("token", &p.api_key)
+                    .append_pair("phone", phone)
+                    .append_pair("message", message)
+                    .append_pair("flag", "instant");
+                self.http.get(url)
+            }
+            "gowa" => {
+                let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
+                let request = self.post_json(
+                    &format!("{}/send/message", p.api_url),
+                    &json!({ "phone": digits, "message": message }),
+                )?;
+                match p.api_key.split_once(':') {
+                    Some((user, password)) => request.basic_auth(user, Some(password)),
+                    None => request,
+                }
+            }
+            "kirimi" => {
+                let mut parts = p.api_key.split(':');
+                let (user, secret) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                if user.is_empty() || secret.is_empty() {
+                    return Ok(Tested {
+                        success: false,
+                        response: Some(Value::Null),
+                        error: Some(
+                            "Kirimi.id API Key harus format \"user_code:secret\"".to_owned(),
+                        ),
+                    });
+                }
+                self.post_json(
+                    &format!("{}/v1/send-message", p.base()),
+                    &json!({
+                        "user_code": user, "secret": secret,
+                        "device_id": p.sender.as_deref().unwrap_or(""),
+                        "receiver": phone, "message": message,
+                    }),
+                )?
+            }
+            _ => self
+                .post_json(
+                    &format!("{}/send-message", p.api_url),
+                    &json!({ "phone": phone, "message": message }),
+                )?
+                .header("Authorization", &p.api_key),
+        };
+        let answer = self.call(request).await?;
+        // A body that is not JSON is kept as text.
+        let data = serde_json::from_str(&answer.text)
+            .unwrap_or_else(|_| Value::String(answer.text.clone()));
+        if !answer.ok() {
+            let error = truthy_text(data.get("message"))
+                .unwrap_or_else(|| format!("Request failed with status code {}", answer.status));
+            return Ok(Tested {
+                success: false,
+                response: Some(data),
+                error: Some(error),
+            });
+        }
+        let (success, fallback) = match p.kind.as_str() {
+            "fonnte" => (data["status"] == true || data["success"] == true, None),
+            "waha" => (matches!(answer.status, 200 | 201), None),
+            "mpwa" => (
+                data["success"] == true || data["status"] == "success",
+                Some("MPWA: failed to send"),
+            ),
+            "wablas" => (data["status"] == true, Some("Wablas: failed to send")),
+            "gowa" => (data["code"] == "SUCCESS", Some("GOWA: failed to send")),
+            "kirimi" => (data["success"] == true, Some("Kirimi.id: failed to send")),
+            _ => (
+                data["status"] != false && data["status"] != "error",
+                Some("WABlast: failed to send"),
+            ),
+        };
+        let error = fallback
+            .filter(|_| !success)
+            .map(|text| or_text(&data, "message", text));
+        Ok(Tested {
+            success,
+            response: Some(data),
+            error,
+        })
     }
 
     fn request(&self, method: Method, url: &str) -> Result<RequestBuilder, String> {

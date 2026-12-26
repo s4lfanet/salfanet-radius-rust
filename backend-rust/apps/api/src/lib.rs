@@ -90,6 +90,7 @@ mod voucher_print;
 mod webhook_balance;
 mod webhook_voucher;
 mod whatsapp;
+mod whatsapp_send;
 mod whatsapp_settings;
 
 use std::{sync::Arc, time::Duration};
@@ -623,6 +624,15 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/whatsapp/reminder-settings",
             get(whatsapp_settings::read_reminder).put(whatsapp_settings::save_reminder),
+        )
+        .route("/api/whatsapp/send", post(whatsapp_send::send))
+        .route(
+            "/api/whatsapp/providers/{id}/test",
+            post(whatsapp_send::test),
+        )
+        .route(
+            "/api/whatsapp/providers/{id}/status",
+            get(whatsapp_send::status),
         )
         .route("/api/whatsapp/history", get(whatsapp_settings::history))
         .route(
