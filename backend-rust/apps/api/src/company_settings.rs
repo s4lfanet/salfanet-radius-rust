@@ -228,7 +228,7 @@ fn word(value: &Value) -> Result<Option<String>, ()> {
 }
 
 /// JavaScript `parseInt` of a truthy value.
-fn days(value: &Value) -> Result<i32, ()> {
+pub(crate) fn days(value: &Value) -> Result<i32, ()> {
     let text = match value {
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.trim_start().to_owned(),

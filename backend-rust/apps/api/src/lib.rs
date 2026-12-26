@@ -30,6 +30,7 @@ mod customer_payments;
 mod customer_reads;
 mod customer_requests;
 mod customer_transfers;
+mod email_settings;
 mod error;
 mod external_tasks;
 mod first_period;
@@ -586,6 +587,20 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/settings/isolation/postpaid-mode",
             get(isolation_settings::modes).post(isolation_settings::apply_mode),
         )
+        .route(
+            "/api/settings/email",
+            get(email_settings::read).post(email_settings::save),
+        )
+        .route(
+            "/api/settings/email/templates",
+            get(email_settings::templates).post(email_settings::create_template),
+        )
+        .route(
+            "/api/settings/email/templates/{id}",
+            axum::routing::put(email_settings::update_template)
+                .delete(email_settings::delete_template),
+        )
+        .route("/api/email/history", get(email_settings::history))
         .route(
             "/api/settings/map",
             get(map_settings::read).put(map_settings::save),
