@@ -54,17 +54,18 @@ pub async fn receive(State(state): State<Arc<AppState>>, bytes: Bytes) -> Respon
     received
 }
 
+/// The first of the fields that holds something, as `a || b || ''`; `None` when that is not text.
+fn first<'a>(values: [Option<&'a Value>; 2]) -> Option<&'a str> {
+    match values.into_iter().flatten().find(|v| truthy(Some(v))) {
+        Some(value) => value.as_str(),
+        None => Some(""),
+    }
+}
+
 /// The gateway is told apart by the shape of what it sends. `None` for a shape that is not known, and for a sender
 /// or text that is not text, which the legacy database layer refuses.
 fn read(body: &Value) -> Option<Incoming<'_>> {
     let has = |name: &str| truthy(body.get(name));
-    // The first of the fields that holds something, as `a || b || ''`.
-    let first = |values: [Option<&'_ Value>; 2]| -> Option<&str> {
-        match values.into_iter().flatten().find(|v| truthy(Some(v))) {
-            Some(value) => value.as_str(),
-            None => Some(""),
-        }
-    };
     let (kind, name, from, message) = if has("user_code") || has("device_id") {
         if !has("from") && !has("sender") {
             return None;
