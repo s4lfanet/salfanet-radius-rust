@@ -818,6 +818,17 @@ jobs:
           (cd backend-rust/compat && node writes-email.mjs) | tee "$RUNNER_TEMP/writes-email.txt" | tail -400
           stop_all
 
+      - name: "writes-whatsapp.mjs: WhatsApp providers, templates, reminders and history, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_wapps" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-whatsapp.mjs) | tee "$RUNNER_TEMP/writes-whatsapp.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

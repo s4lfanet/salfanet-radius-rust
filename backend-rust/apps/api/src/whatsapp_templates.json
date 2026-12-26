@@ -1,0 +1,107 @@
+[
+ {
+  "name": "Kode OTP Login (Auto)",
+  "type": "otp-login",
+  "message": "Kode OTP Anda: {{otpCode}}\n\nBerlaku {{expiryMinutes}} menit.\nJangan bagikan kode ini kepada siapapun.\n\n- {{companyName}}"
+ },
+ {
+  "name": "Invoice Reminder (Auto)",
+  "type": "invoice-reminder",
+  "message": "📅 *Pengingat Tagihan Internet*\n\nHalo *{{customerName}}*,\n\nTagihan internet Anda akan segera jatuh tempo.\n\n📋 *Detail Invoice:*\n━━━━━━━━━━━━━━━━━━\n📄 No. Invoice: *{{invoiceNumber}}*\n👤 Username: {{username}}\n💰 Jumlah: *{{amount}}*\n📆 Jatuh Tempo: *{{dueDate}}*\n⏰ Sisa Waktu: *{{daysRemaining}} hari*\n━━━━━━━━━━━━━━━━━━\n\n💳 *Bayar Sekarang:*\n{{paymentLink}}\n\n⚠️ *Penting:*\nPembayaran tepat waktu memastikan layanan Anda tetap aktif tanpa gangguan.\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Invoice Overdue (Auto)",
+  "type": "invoice-overdue",
+  "message": "🚨 *TAGIHAN TELAT BAYAR*\n\nHalo *{{customerName}}*,\n\nTagihan internet Anda sudah *MELEWATI* jatuh tempo!\n\n📋 *Detail Invoice:*\n━━━━━━━━━━━━━━━━━━\n📄 No. Invoice: *{{invoiceNumber}}*\n👤 Username: {{username}}\n💰 Jumlah: *{{amount}}*\n📆 Jatuh Tempo: *{{dueDate}}*\n⚠️ Terlambat: *{{daysOverdue}} hari*\n━━━━━━━━━━━━━━━━━━\n\n⛔ *PERINGATAN:*\nLayanan internet Anda akan/sudah dinonaktifkan karena keterlambatan pembayaran.\n\n💳 *Bayar Sekarang untuk Mengaktifkan Kembali:*\n{{paymentLink}}\n\n📞 Hubungi segera: {{companyPhone}}\n\n{{companyName}}"
+ },
+ {
+  "name": "Pendaftaran Disetujui (Auto)",
+  "type": "registration-approval",
+  "message": "🎉 *Pendaftaran Disetujui!*\n\nHalo *{{customerName}}*,\n\nSelamat! Pendaftaran internet Anda telah disetujui.\n\n📋 *Detail Akun PPPoE:*\n━━━━━━━━━━━━━━━━━━\n👤 Username: *{{username}}*\n🔐 Password: *{{password}}*\n📦 Paket: *{{profileName}}*\n💰 Biaya Instalasi: *Rp {{installationFee}}*\n━━━━━━━━━━━━━━━━━━\n\n🚀 Internet akan aktif setelah:\n1. Pembayaran biaya instalasi diterima\n2. Tim teknisi menyelesaikan instalasi\n\n📞 Hubungi kami: {{companyPhone}}\n\nTerima kasih telah bergabung!\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Pembayaran Diterima (Auto)",
+  "type": "payment-success",
+  "message": "✅ *Pembayaran Berhasil!*\n\nHalo *{{customerName}}*,\n\nPembayaran invoice {{invoiceNumber}} sebesar *{{amount}}* telah kami terima.\n\n🎉 *Internet Anda Sudah AKTIF!*\n\n📋 *Detail Akun:*\n━━━━━━━━━━━━━━━━━━\n👤 Username: *{{username}}*\n🔐 Password: *{{password}}*\n📦 Paket: *{{profileName}}*\n━━━━━━━━━━━━━━━━━━\n\n🚀 Silakan koneksi sekarang!\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Invoice Instalasi (Auto)",
+  "type": "installation-invoice",
+  "message": "📄 *Invoice Instalasi Internet*\n\nHalo *{{customerName}}*,\n\nBerikut adalah invoice untuk biaya instalasi internet Anda.\n\n📋 *Detail Invoice:*\n━━━━━━━━━━━━━━━━━━\n📄 No. Invoice: *{{invoiceNumber}}*\n💰 Jumlah: *{{amount}}*\n📆 Jatuh Tempo: *{{dueDate}}*\n━━━━━━━━━━━━━━━━━━\n\n💳 *Bayar Sekarang:*\n{{paymentLink}}\n\n⚠️ *Penting:*\nInternet akan diaktifkan setelah pembayaran diterima dan instalasi selesai.\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Link Pembayaran Voucher (Auto)",
+  "type": "voucher-payment-link",
+  "message": "Halo {{customerName}},\n\nPesanan voucher internet Anda sudah kami terima.\n\nNo. pesanan: {{orderNumber}}\nPaket: {{profileName}} ({{duration}})\nJumlah: {{quantity}} voucher\nTotal: *{{totalAmount}}*\n\nBayar lewat link ini:\n{{paymentLink}}\n\nLink berlaku sampai {{expiryTime}}. Kode voucher kami kirim ke nomor ini setelah pembayaran masuk.\n\n{{companyName}}\n{{companyPhone}}"
+ },
+ {
+  "name": "Pembelian Voucher Berhasil (Auto)",
+  "type": "voucher-purchase-success",
+  "message": "Halo {{customerName}},\n\nPembayaran pesanan {{orderNumber}} sudah kami terima. Ini kode voucher Anda:\n\n*{{voucherCodes}}*\n\nPaket: {{profileName}}\nMasa aktif: {{duration}}, dihitung sejak pertama login\nTotal dibayar: {{totalAmount}}\n\nCara pakai:\n1. Sambungkan HP atau laptop ke WiFi hotspot kami.\n2. Tunggu halaman login muncul. Kalau tidak muncul, buka browser.\n3. Masukkan kode voucher, lalu tekan Login.\n\nSimpan pesan ini. Kode juga bisa dilihat lagi di:\n{{paymentLink}}\n\nButuh bantuan? Hubungi {{companyPhone}}.\n{{companyName}}"
+ },
+ {
+  "name": "Admin Create User Manual",
+  "type": "admin-create-user",
+  "message": "🎉 *Akun Internet Anda Telah Dibuat!*\n\nHalo *{{customerName}}*,\n\nAdmin telah membuatkan akun internet untuk Anda.\n\n📋 *Detail Akun PPPoE:*\n━━━━━━━━━━━━━━━━━━\n👤 Username: *{{username}}*\n🔐 Password: [akan dikirim terpisah]\n📦 Paket: *{{profileName}}*\n💰 Biaya Bulanan: *{{price}}*\n━━━━━━━━━━━━━━━━━━\n\n🚀 *Status:* AKTIF\nInternet Anda sudah bisa digunakan!\n\n💡 *Tips:*\n- Simpan username & password Anda\n- Koneksi PPPoE akan otomatis tersambung\n- Invoice bulanan akan dikirim otomatis setiap bulan\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih telah menggunakan {{companyName}}! 🙏"
+ },
+ {
+  "name": "Broadcast Umum ke Pelanggan",
+  "type": "general-broadcast",
+  "message": "Halo *{{customerName}}*,\n\nKami ingin menginformasikan kepada Anda mengenai...\n\n📋 *Informasi:*\n━━━━━━━━━━━━━━━━━━\n[Isi pesan Anda di sini]\n━━━━━━━━━━━━━━━━━━\n\n💡 *Detail Akun Anda:*\n👤 Username: {{username}}\n📦 Paket: {{profileName}}\n💰 Biaya: {{price}}\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Pengingat Pembayaran Umum",
+  "type": "payment-reminder-general",
+  "message": "📅 *Pengingat Pembayaran*\n\nHalo *{{customerName}}*,\n\nKami ingatkan untuk segera melakukan pembayaran internet bulanan Anda.\n\n📋 *Detail Akun:*\n━━━━━━━━━━━━━━━━━━\n👤 Username: *{{username}}*\n📦 Paket: *{{profileName}}*\n💰 Biaya Bulanan: *{{price}}*\n━━━━━━━━━━━━━━━━━━\n\n📌 Silakan hubungi admin untuk mendapatkan link pembayaran atau melakukan transfer manual.\n\n💳 *Cara Bayar:*\nHubungi {{companyPhone}} untuk info rekening atau link pembayaran online.\n\n⚠️ *Penting:*\nPembayaran tepat waktu memastikan layanan Anda tetap aktif tanpa gangguan.\n\n📞 Hubungi: {{companyPhone}}\n\nTerima kasih atas kepercayaan Anda! 🙏\n{{companyName}}"
+ },
+ {
+  "name": "Informasi Akun Pelanggan",
+  "type": "account-info",
+  "message": "📋 *Informasi Akun Internet*\n\nHalo *{{customerName}}*,\n\nBerikut informasi akun internet Anda:\n\n━━━━━━━━━━━━━━━━━━\n👤 Nama: {{customerName}}\n🔐 Username: {{username}}\n📦 Paket: {{profileName}}\n💰 Biaya: {{price}}/bulan\n📍 Alamat: {{address}}\n📞 No. HP: {{phone}}\n✉️ Email: {{email}}\n━━━━━━━━━━━━━━━━━━\n\n💡 *Tips:*\n- Simpan informasi ini dengan baik\n- Hubungi kami jika ada perubahan data\n- Pastikan pembayaran tepat waktu\n\n📞 Customer Service: {{companyPhone}}\n\nTerima kasih,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Ucapan Terima Kasih",
+  "type": "thank-you",
+  "message": "🙏 *Terima Kasih*\n\nHalo *{{customerName}}*,\n\nTerima kasih telah mempercayai {{companyName}} sebagai penyedia layanan internet Anda.\n\n📋 *Akun Anda:*\n👤 Username: {{username}}\n📦 Paket: {{profileName}}\n\nKami berkomitmen memberikan layanan terbaik untuk Anda.\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nSalam,\nTim {{companyName}} 🌐"
+ },
+ {
+  "name": "Peringatan Pembayaran Tertunda",
+  "type": "payment-warning",
+  "message": "⚠️ *Peringatan Pembayaran*\n\nHalo *{{customerName}}*,\n\nKami perhatikan pembayaran internet Anda belum kami terima.\n\n📋 *Detail Akun:*\n👤 Username: {{username}}\n📦 Paket: {{profileName}}\n💰 Tagihan: {{price}}\n\n⏰ Harap segera lakukan pembayaran untuk menghindari pemutusan layanan.\n\n📞 Hubungi kami: {{companyPhone}}\n\nTerima kasih,\n{{companyName}}"
+ },
+ {
+  "name": "Konfirmasi Pembayaran Diterima",
+  "type": "payment-confirmed",
+  "message": "✅ *Pembayaran Diterima*\n\nHalo *{{customerName}}*,\n\nPembayaran Anda telah kami terima! 🎉\n\n📋 *Detail Akun:*\n👤 Username: {{username}}\n📦 Paket: {{profileName}}\n💰 Biaya: {{price}}\n\n🚀 Internet Anda sudah aktif dan dapat digunakan!\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih atas kepercayaan Anda,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Selamat Datang Pelanggan Baru",
+  "type": "welcome-message",
+  "message": "🎉 *Selamat Datang!*\n\nHalo *{{customerName}}*,\n\nSelamat bergabung dengan keluarga besar {{companyName}}!\n\n📋 *Akun Internet Anda:*\n━━━━━━━━━━━━━━━━━━\n👤 Username: {{username}}\n📦 Paket: {{profileName}}\n💰 Biaya: {{price}}/bulan\n━━━━━━━━━━━━━━━━━━\n\n🚀 Nikmati internet cepat dan stabil!\n\n💡 *Jika ada kendala:*\n📞 Hubungi: {{companyPhone}}\n📍 Alamat: {{companyAddress}}\n\nSelamat berselancar! 🌐\n{{companyName}}"
+ },
+ {
+  "name": "Promo & Penawaran Khusus",
+  "type": "promo-offer",
+  "message": "🎁 *Promo Spesial!*\n\nHalo *{{customerName}}*,\n\nAda penawaran khusus untuk Anda!\n\n━━━━━━━━━━━━━━━━━━\n[Isi detail promo di sini]\n━━━━━━━━━━━━━━━━━━\n\n📋 *Akun Anda saat ini:*\n👤 Username: {{username}}\n📦 Paket: {{profileName}}\n💰 Biaya: {{price}}\n\n📞 Info lebih lanjut: {{companyPhone}}\n\nJangan lewatkan kesempatan ini!\n{{companyName}} 🎉"
+ },
+ {
+  "name": "Pemberitahuan Maintenance",
+  "type": "maintenance-info",
+  "message": "🔧 *Pemberitahuan Maintenance*\n\nHalo *{{customerName}}*,\n\nKami akan melakukan maintenance jaringan untuk meningkatkan kualitas layanan.\n\n⏰ *Jadwal:*\n[Isi tanggal dan waktu maintenance]\n\n📋 *Yang perlu Anda tahu:*\n- Layanan internet akan terputus sementara\n- Durasi maintenance sekitar [durasi]\n- Layanan akan normal kembali setelah selesai\n\nMohon maaf atas ketidaknyamanannya.\n\n📞 Info: {{companyPhone}}\n\nTerima kasih atas pengertiannya,\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Pemberitahuan Upgrade Paket",
+  "type": "upgrade-notification",
+  "message": "⬆️ *Upgrade Paket Internet*\n\nHalo *{{customerName}}*,\n\nTingkatkan kecepatan internet Anda!\n\n📋 *Paket Saat Ini:*\n📦 {{profileName}}\n💰 {{price}}\n\n🚀 *Paket Tersedia:*\n[Isi daftar paket upgrade]\n\n📞 Hubungi untuk upgrade: {{companyPhone}}\n\nNikmati internet lebih cepat!\n{{companyName}} 🌐"
+ },
+ {
+  "name": "Informasi Gangguan",
+  "type": "maintenance-outage",
+  "message": "⚠️ *Informasi Gangguan Jaringan*\n\nHalo *{{customerName}}*,\n\nKami informasikan bahwa saat ini terjadi gangguan pada jaringan internet di area Anda.\n\n🔧 *Status:* Sedang dalam perbaikan\n\nTim teknis kami sedang bekerja untuk mengatasi gangguan ini secepat mungkin. Kami mohon maaf atas ketidaknyamanan yang ditimbulkan.\n\n📌 *Update:*\nKami akan menginformasikan kembali jika layanan sudah pulih normal.\n\n📞 Butuh bantuan? Hubungi: {{companyPhone}}\n\nTerima kasih atas pengertian Anda.\n{{companyName}} 🙏"
+ },
+ {
+  "name": "Perbaikan Selesai",
+  "type": "maintenance-resolved",
+  "message": "✅ *Perbaikan Selesai - Layanan Normal Kembali*\n\nHalo *{{customerName}}*,\n\nKabar baik! Gangguan jaringan di area Anda telah berhasil diatasi dan layanan internet sudah kembali normal.\n\n━━━━━━━━━━━━━━━━━━\n🎉 *Status:* NORMAL\n🚀 *Internet:* AKTIF\n⏰ *Update:* Sekarang\n━━━━━━━━━━━━━━━━━━\n\n💡 *Informasi:*\n{{description}}\n\n📋 *Akun Anda:*\n👤 Username: {{username}}\n\nTerima kasih atas kesabaran dan pengertian Anda selama proses perbaikan. Kami mohon maaf atas ketidaknyamanan yang ditimbulkan.\n\nJika masih mengalami kendala, silakan:\n1. Restart perangkat/router Anda\n2. Reconnect ke internet\n3. Hubungi kami jika masalah berlanjut\n\n📞 Customer Service: {{companyPhone}}\n\nSelamat berselancar kembali! 🌐\n{{companyName}} 🙏"
+ }
+]
