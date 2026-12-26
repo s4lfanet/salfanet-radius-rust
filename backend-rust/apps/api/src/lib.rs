@@ -51,6 +51,7 @@ mod js_date;
 pub mod live;
 mod login;
 mod manual_payments;
+mod map_settings;
 mod middleware;
 mod payment_create;
 mod payment_lookup;
@@ -561,6 +562,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
+        .route(
+            "/api/settings/map",
+            get(map_settings::read).put(map_settings::save),
+        )
         .route(
             "/api/permissions/role-templates",
             get(admin::role_templates),

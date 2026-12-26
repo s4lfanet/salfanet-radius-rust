@@ -83,7 +83,7 @@ async fn read(state: &AppState) -> Result<Value, sqlx::Error> {
 }
 
 /// JavaScript truthiness.
-fn truthy(value: Option<&Value>) -> bool {
+pub(crate) fn truthy(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
