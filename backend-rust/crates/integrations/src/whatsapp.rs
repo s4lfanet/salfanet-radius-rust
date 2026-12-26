@@ -8,6 +8,9 @@ use reqwest::{Method, RequestBuilder};
 use serde_json::{Map, Value, json};
 use url::Url;
 
+mod device;
+pub use device::Qr;
+
 /// The legacy code sets no limit for most gateways and so waits up to five minutes. A shorter wait risks a message
 /// that was delivered but counted as failed, and then sent again by the next provider.
 const LONG_TIMEOUT: Duration = Duration::from_secs(300);
