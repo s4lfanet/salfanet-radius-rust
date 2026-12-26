@@ -19,7 +19,7 @@ await seed(`UPDATE companies SET name = 'ISP Uji', timezone = 'Asia/Jakarta', re
 await seed(`DELETE FROM transaction_categories WHERE name = 'Pembayaran PPPoE'`).catch(() => seed(`UPDATE transaction_categories SET name = 'Lama QN' WHERE name = 'Pembayaran PPPoE'`));
 await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('qn_cat', 'Pembayaran PPPoE', 'INCOME', '${old}', '${old}')`);
 await seed(`INSERT INTO pppoe_profiles (id, name, price, createdAt, updatedAt, downloadSpeed, uploadSpeed, groupName, validityUnit, validityValue)
-  VALUES ('qn_p', 'Paket QN', 150000, '${old}', '${old}', 10, 10, 'grp_qm', 'MONTHS', 1)`);
+  VALUES ('qn_p', 'Paket QN', 150000, '${old}', '${old}', 10, 10, 'grp_qn', 'MONTHS', 1)`);
 
 let n = 0;
 async function bill(id, o = {}) {
@@ -106,8 +106,8 @@ await seed(`UPDATE webhook_logs SET errorMessage = 'gagal' WHERE status = 'error
 await seed(`UPDATE webhook_logs SET orderId = CONCAT('QRIS-', UPPER(status)) WHERE orderId LIKE 'QRIS-%'`);
 const T = ['invoices', 'payments', 'transactions', 'webhook_logs', 'qris_pending', 'pppoe_users'];
 await compareTables(T, { unordered: T, stampedTwice: ['invoices', 'transactions', 'qris_pending'] });
-await compareTimes('pppoe_users', 'id', ['expiredAt'], { where: "id LIKE 'qm\\_%'" });
-await compareTimes('invoices', 'id', ['paidAt'], { where: "id LIKE 'qm\\_%'" });
-const states = await read(`SELECT id, status FROM invoices WHERE id LIKE 'qm\\_%' ORDER BY id`);
+await compareTimes('pppoe_users', 'id', ['expiredAt'], { where: "id LIKE 'qn\\_%'" });
+await compareTimes('invoices', 'id', ['paidAt'], { where: "id LIKE 'qn\\_%'" });
+const states = await read(`SELECT id, status FROM invoices WHERE id LIKE 'qn\\_%' ORDER BY id`);
 check('status tagihan', states.legacy, states.rust);
 await finish();
