@@ -21,6 +21,7 @@ mod collector_promise;
 mod collector_send;
 mod collector_setoran;
 mod collector_users;
+mod company_settings;
 mod cron;
 mod customer_auth;
 mod customer_dashboard;
@@ -559,6 +560,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/payment/qris-notify",
             get(qris_notify::hello).post(qris_notify::receive),
+        )
+        .route(
+            "/api/company",
+            get(company_settings::read).post(company_settings::save),
         )
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
