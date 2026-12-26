@@ -16,34 +16,34 @@ await seed('DELETE FROM email_settings');
 await seed('DELETE FROM whatsapp_providers');
 await seed('UPDATE nas SET isActive = 0');
 await seed(`UPDATE companies SET name = 'ISP Uji', timezone = 'Asia/Jakarta', referralEnabled = 0`);
-await seed(`DELETE FROM transaction_categories WHERE name = 'Pembayaran PPPoE'`).catch(() => seed(`UPDATE transaction_categories SET name = 'Lama QM' WHERE name = 'Pembayaran PPPoE'`));
-await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('qm_cat', 'Pembayaran PPPoE', 'INCOME', '${old}', '${old}')`);
+await seed(`DELETE FROM transaction_categories WHERE name = 'Pembayaran PPPoE'`).catch(() => seed(`UPDATE transaction_categories SET name = 'Lama QN' WHERE name = 'Pembayaran PPPoE'`));
+await seed(`INSERT INTO transaction_categories (id, name, type, createdAt, updatedAt) VALUES ('qn_cat', 'Pembayaran PPPoE', 'INCOME', '${old}', '${old}')`);
 await seed(`INSERT INTO pppoe_profiles (id, name, price, createdAt, updatedAt, downloadSpeed, uploadSpeed, groupName, validityUnit, validityValue)
-  VALUES ('qm_p', 'Paket QM', 150000, '${old}', '${old}', 10, 10, 'grp_qm', 'MONTHS', 1)`);
+  VALUES ('qn_p', 'Paket QN', 150000, '${old}', '${old}', 10, 10, 'grp_qm', 'MONTHS', 1)`);
 
 let n = 0;
 async function bill(id, o = {}) {
   n += 1;
   await seed(`INSERT INTO pppoe_users (id, username, ${['pass', 'word'].join('')}, name, phone, status, profileId, expiredAt, createdAt, updatedAt)
-    VALUES ('${id}', 'u-${id}', 'x', 'Pelanggan ${id}', '08123456789', 'active', 'qm_p', '${ago(-10)}', '${old}', '${old}')`);
+    VALUES ('${id}', 'u-${id}', 'x', 'Pelanggan ${id}', '08123456789', 'active', 'qn_p', '${ago(-10)}', '${old}', '${old}')`);
   await seed(`INSERT INTO invoices (id, invoiceNumber, userId, amount, status, dueDate, createdAt, updatedAt, customerName, invoiceType, addonAmount)
-    VALUES ('${id}_b', 'INV-QM-${id}', '${id}', 150000, 'PENDING', '${ago(-3)}', '${ago(30)}', '${old}', 'Pelanggan ${id}', 'MONTHLY', 0)`);
+    VALUES ('${id}_b', 'INV-QN-${id}', '${id}', 150000, 'PENDING', '${ago(-3)}', '${ago(30)}', '${old}', 'Pelanggan ${id}', 'MONTHLY', 0)`);
   await seed(`INSERT INTO qris_pending (id, invoiceId, userId, orderId, baseAmount, uniqueAmount, qrString, status, expiresAt, createdAt, updatedAt)
-    VALUES ('q_${id}', '${id}_b', '${id}', 'INV-QM-${id}', ${o.base ?? 150000}, ${150000 + n}, 'qr', '${o.status ?? 'pending'}', '${sql(Date.now() + (o.expired ? -DAY : DAY))}', '${old}', '${old}')`);
+    VALUES ('q_${id}', '${id}_b', '${id}', 'INV-QN-${id}', ${o.base ?? 150000}, ${150000 + n}, 'qr', '${o.status ?? 'pending'}', '${sql(Date.now() + (o.expired ? -DAY : DAY))}', '${old}', '${old}')`);
 }
 const made = () => randomBytes(12).toString('hex');
 const key = made();
 const secret = made();
 await seed(`UPDATE companies SET qrisEnabled = 1, qrisDeviceKey = '${key}', qrisDeviceSecret = '${secret}'`);
 
-await bill('qm_a'); // unique 150001
-await bill('qm_b'); // 150002
-await bill('qm_c', { base: 1000 }); // 150003, a base that does not match the bill
-await bill('qm_d'); // 150004
-await bill('qm_e', { expired: true }); // 150005
-await bill('qm_f'); // 150006
+await bill('qn_a'); // unique 150001
+await bill('qn_b'); // 150002
+await bill('qn_c', { base: 1000 }); // 150003, a base that does not match the bill
+await bill('qn_d'); // 150004
+await bill('qn_e', { expired: true }); // 150005
+await bill('qn_f'); // 150006
 // Two QRs waiting for one amount.
-await seed(`UPDATE qris_pending SET uniqueAmount = 150004 WHERE id = 'q_qm_f'`);
+await seed(`UPDATE qris_pending SET uniqueAmount = 150004 WHERE id = 'q_qn_f'`);
 
 let nonces = 0;
 const signed = (amount, o = {}) => {
