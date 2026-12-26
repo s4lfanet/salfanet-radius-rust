@@ -556,7 +556,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/voucher-templates/:id,DELETE|GET|PUT,119,admin_app|frontend,DELETE|GET|PUT,lengkap,backend/src/app/api/voucher-templates/[id]/route.ts
 /api/voucher-templates/presets,GET|POST,64,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/voucher-templates/presets/route.ts
 /api/whatsapp/broadcast,POST,380,admin_app|frontend,POST,sebagian,backend/src/app/api/whatsapp/broadcast/route.ts
-/api/whatsapp/broadcast-invoice,POST,336,admin_app|frontend,,belum,backend/src/app/api/whatsapp/broadcast-invoice/route.ts
+/api/whatsapp/broadcast-invoice,POST,336,admin_app|frontend,POST,sebagian,backend/src/app/api/whatsapp/broadcast-invoice/route.ts
 /api/whatsapp/history,GET,87,admin_app|frontend,GET,lengkap,backend/src/app/api/whatsapp/history/route.ts
 /api/whatsapp/providers,GET|POST,66,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/whatsapp/providers/route.ts
 /api/whatsapp/providers/:id,DELETE|PUT,67,admin_app|frontend,DELETE|PUT,lengkap,backend/src/app/api/whatsapp/providers/[id]/route.ts
