@@ -33,6 +33,14 @@ impl Raw {
             .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&self.body).into_owned()))
     }
 
+    /// The legacy route asks for a picture as bytes, so it never sees the message of a refusal.
+    fn picture(self) -> Result<Qr, String> {
+        if self.ok() {
+            return Ok(Qr::Png(self.body));
+        }
+        Err(format!("Request failed with status code {}", self.status))
+    }
+
     fn accepted(self) -> Result<Self, String> {
         if self.ok() {
             return Ok(self);
@@ -187,7 +195,7 @@ impl Client {
                 ]),
             ));
         }
-        Ok(Qr::Png(answer.accepted()?.body))
+        answer.picture()
     }
 
     async fn gowa_qr(&self, p: &Provider) -> Result<Qr, String> {
@@ -207,7 +215,7 @@ impl Client {
             } else {
                 self.request(Method::GET, link)?
             };
-            return Ok(Qr::Png(self.raw(request).await?.accepted()?.body));
+            return self.raw(request).await?.picture();
         }
         if data["code"] == "ALREADY_LOGGED_IN" {
             return Ok(Qr::Json(
