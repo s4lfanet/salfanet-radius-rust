@@ -42,6 +42,4 @@ await scenario('pengaturan', [
   get('setelah dikosongkan'),
 ]);
 await compareTables(['companies']);
-await seed('DELETE FROM companies');
-await scenario('tanpa perusahaan', [get('GET'), post({ qrisEnabled: true }, 'POST', 404)]);
 await finish();

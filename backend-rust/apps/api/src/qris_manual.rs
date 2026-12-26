@@ -36,23 +36,23 @@ fn done() -> Response {
 }
 
 /// A waiting QR.
-struct Pending {
-    id: String,
-    order_id: String,
-    invoice_id: Option<String>,
-    base: i32,
-    unique: i32,
+pub(crate) struct Pending {
+    pub(crate) id: String,
+    pub(crate) order_id: String,
+    pub(crate) invoice_id: Option<String>,
+    pub(crate) base: i32,
+    pub(crate) unique: i32,
     status: String,
     expires: NaiveDateTime,
     paid: Option<NaiveDateTime>,
 }
 
-const PENDING: &str =
+pub(crate) const PENDING: &str =
     "SELECT id, orderId, invoiceId, baseAmount, uniqueAmount, status, expiresAt, paidAt
   FROM qris_pending WHERE ";
 
 impl Pending {
-    fn read(row: &MySqlRow) -> Result<Self, sqlx::Error> {
+    pub(crate) fn read(row: &MySqlRow) -> Result<Self, sqlx::Error> {
         Ok(Self {
             id: row.try_get("id")?,
             order_id: row.try_get("orderId")?,
@@ -82,7 +82,7 @@ async fn pending_by(
 }
 
 /// Marks a waiting QR paid. `false` when someone else did it first.
-async fn claim(
+pub(crate) async fn claim(
     state: &AppState,
     id: &str,
     source: &str,
@@ -101,7 +101,7 @@ async fn claim(
     Ok(claimed.rows_affected() > 0)
 }
 
-async fn settle(
+pub(crate) async fn settle(
     state: &AppState,
     pending: &Pending,
     payment_type: &str,
@@ -118,7 +118,7 @@ async fn settle(
 }
 
 /// What an admin may read of a settlement that failed: never a database error.
-fn reason(failure: &Failure) -> String {
+pub(crate) fn reason(failure: &Failure) -> String {
     match failure {
         Failure::Database(_) => "Unknown error".to_owned(),
         other => other.to_string(),
