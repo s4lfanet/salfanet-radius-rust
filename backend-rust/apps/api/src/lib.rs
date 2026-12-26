@@ -91,6 +91,7 @@ mod webhook_balance;
 mod webhook_voucher;
 mod whatsapp;
 mod whatsapp_broadcast;
+mod whatsapp_broadcast_invoice;
 mod whatsapp_device;
 mod whatsapp_send;
 mod whatsapp_settings;
@@ -631,6 +632,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/whatsapp/broadcast",
             post(whatsapp_broadcast::broadcast),
+        )
+        .route(
+            "/api/whatsapp/broadcast-invoice",
+            post(whatsapp_broadcast_invoice::broadcast_invoice),
         )
         .route("/api/whatsapp/providers/{id}/qr", get(whatsapp_device::qr))
         .route(
