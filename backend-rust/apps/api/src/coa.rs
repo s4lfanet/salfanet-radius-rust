@@ -57,7 +57,10 @@ fn written(value: Option<&Value>) -> Option<String> {
 }
 
 /// The router's secret by its NAS or management address; the configured default otherwise.
-async fn secret_of(pool: &MySqlPool, address: &str) -> Result<SecretString, sqlx::Error> {
+pub(crate) async fn secret_of(
+    pool: &MySqlPool,
+    address: &str,
+) -> Result<SecretString, sqlx::Error> {
     let found: Option<String> =
         sqlx::query_scalar("SELECT secret FROM nas WHERE nasname = ? OR ipAddress = ? LIMIT 1")
             .bind(address)
@@ -97,6 +100,18 @@ pub(crate) struct Session {
     id: String,
     pub nas: String,
     address: String,
+}
+
+impl Session {
+    /// The parts of an accounting row a packet needs.
+    pub(crate) fn of(row: i64, id: String, nas: String, address: String) -> Self {
+        Self {
+            row,
+            id,
+            nas,
+            address,
+        }
+    }
 }
 
 /// The customer's open session, if its router is known.
@@ -181,7 +196,11 @@ fn succeeded(result: &Value) -> bool {
     result["success"] == true
 }
 
-async fn drop_session(username: &str, session: &Session, secret: &SecretString) -> Value {
+pub(crate) async fn drop_session(
+    username: &str,
+    session: &Session,
+    secret: &SecretString,
+) -> Value {
     let mut attributes = vec![
         ("NAS-IP-Address", session.nas.as_str()),
         ("User-Name", username),

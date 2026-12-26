@@ -211,6 +211,48 @@ pub async fn kick_ppp(endpoint: &Endpoint, username: &str) -> Result<usize, Erro
     .await
 }
 
+/// Why a hotspot session was not removed.
+#[derive(Debug, thiserror::Error)]
+pub enum HotspotKick {
+    #[error("{0}")]
+    Unreachable(#[from] Error),
+    #[error("Failed to remove: {0}")]
+    Remove(String),
+}
+
+/// Removes every hotspot session of the user, looking through the whole list when the router's own filter finds
+/// none, as the legacy session route does. `false`: the user is not online there.
+pub async fn kick_hotspot_listed(endpoint: &Endpoint, username: &str) -> Result<bool, HotspotKick> {
+    let work = async {
+        let mut session = connect(endpoint).await?;
+        let filter = format!("?user={username}");
+        let mut rows = session
+            .command(&["/ip/hotspot/active/print", &filter])
+            .await?;
+        if rows.is_empty() {
+            rows = session.print("/ip/hotspot/active/print").await?;
+            rows.retain(|row| {
+                ["user", "username", "name"]
+                    .iter()
+                    .any(|key| row.get(*key).is_some_and(|v| v == username))
+            });
+        }
+        let found = !rows.is_empty();
+        for row_id in rows.iter().filter_map(id) {
+            let word = format!("=.id={row_id}");
+            if let Err(error) = session.command(&["/ip/hotspot/active/remove", &word]).await {
+                let said = match error {
+                    Error::Refused(message) => message,
+                    other => other.to_string(),
+                };
+                return Ok(Err(HotspotKick::Remove(said)));
+            }
+        }
+        Ok(Ok(found))
+    };
+    within(work).await?
+}
+
 /// Disconnects the first PPP session of the user, as the legacy CoA handler does after its packet.
 pub async fn kick_first_ppp(endpoint: &Endpoint, username: &str) -> Result<usize, Error> {
     let filter = format!("?name={username}");
