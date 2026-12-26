@@ -36,6 +36,7 @@ mod freeradius;
 mod freeradius_data;
 mod freeradius_files;
 mod gateway;
+mod gateway_admin;
 mod gateway_callback;
 mod hotspot_profiles;
 mod hotspot_status;
@@ -527,6 +528,14 @@ fn api_routes() -> Router<Arc<AppState>> {
         // Opened from a payment link, without signing in.
         .route("/api/pay/manual", get(public_pay::manual))
         .route("/api/pay/{token}", get(public_pay::by_token))
+        .route(
+            "/api/payment-gateway/config",
+            get(gateway_admin::configs).post(gateway_admin::save),
+        )
+        .route(
+            "/api/payment-gateway/webhook-logs",
+            get(gateway_admin::webhook_logs),
+        )
         .route(
             "/api/payment-gateway/qris-mandiri/unmatched",
             get(gateway::qris_unmatched),

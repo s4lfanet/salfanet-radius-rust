@@ -719,6 +719,17 @@ jobs:
           (cd backend-rust/compat && node writes-customer-transfers.mjs) | tee "$RUNNER_TEMP/writes-customer-transfers.txt" | tail -400
           stop_all
 
+      - name: "writes-gateway-admin.mjs: gateway settings and webhook log, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_gwadm" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-gateway-admin.mjs) | tee "$RUNNER_TEMP/writes-gateway-admin.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
