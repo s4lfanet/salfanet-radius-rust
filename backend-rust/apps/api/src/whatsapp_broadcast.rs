@@ -278,15 +278,24 @@ fn fill(
         })
 }
 
-/// The error of each target in turn, `None` for a delivered one.
-async fn send_all(pool: &MySqlPool, client: &Client, targets: &[&Target]) -> Vec<Option<String>> {
+/// Each target's position and its error, `None` for a delivered one, in the order the legacy code reports them:
+/// Kirimi.id's broadcast goes text by text.
+async fn send_all(
+    pool: &MySqlPool,
+    client: &Client,
+    targets: &[&Target],
+) -> Vec<(usize, Option<String>)> {
     let provider = sqlx::query(
         "SELECT name, type, apiKey, apiUrl, senderNumber, templateName, templateLang
            FROM whatsapp_providers WHERE isActive = 1 ORDER BY priority ASC LIMIT 1",
     )
     .fetch_optional(pool)
     .await;
-    let all = |error: &str| vec![Some(error.to_owned()); targets.len()];
+    let all = |error: &str| {
+        (0..targets.len())
+            .map(|i| (i, Some(error.to_owned())))
+            .collect()
+    };
     let provider = match provider {
         Ok(Some(row)) => provider_of(&row),
         Ok(None) => return all("No active WhatsApp providers"),
@@ -297,15 +306,15 @@ async fn send_all(pool: &MySqlPool, client: &Client, targets: &[&Target]) -> Vec
     };
     if provider.kind != "kirimi" {
         let mut results = Vec::with_capacity(targets.len());
-        for target in targets {
+        for (i, target) in targets.iter().enumerate() {
             let sent = send_message(pool, client, &target.phone, &target.message).await;
-            results.push(sent.err());
+            results.push((i, sent.err()));
         }
         return results;
     }
     if let [target] = targets {
         let sent = client.send(&provider, &target.phone, &target.message).await;
-        return vec![sent.err()];
+        return vec![(0, sent.err())];
     }
     let mut parts = provider.api_key.split(':');
     if parts.next().is_none_or(str::is_empty) || parts.next().is_none_or(str::is_empty) {
@@ -322,7 +331,7 @@ async fn send_all(pool: &MySqlPool, client: &Client, targets: &[&Target]) -> Vec
             None => groups.push((&target.message, vec![i])),
         }
     }
-    let mut results = vec![None; targets.len()];
+    let mut results = Vec::with_capacity(targets.len());
     for (message, members) in groups {
         let numbers: Vec<String> = members
             .iter()
@@ -333,13 +342,8 @@ async fn send_all(pool: &MySqlPool, client: &Client, targets: &[&Target]) -> Vec
         let sent = client
             .kirimi_broadcast(&provider, &numbers, message, &label)
             .await;
-        if let Err(error) = sent {
-            for i in members {
-                if let Some(result) = results.get_mut(i) {
-                    *result = Some(error.clone());
-                }
-            }
-        }
+        let error = sent.err();
+        results.extend(members.into_iter().map(|i| (i, error.clone())));
     }
     results
 }
@@ -366,11 +370,14 @@ async fn deliver(
         skipped = total - with.len();
         if !with.is_empty() {
             let results = send_all(pool, client, &with).await;
-            sent = results.iter().filter(|r| r.is_none()).count();
+            sent = results.iter().filter(|(_, error)| error.is_none()).count();
             failed = results.len() - sent;
             // Delivered ones first. A number shared by several customers names the first of them.
             for delivered in [true, false] {
-                for (target, error) in with.iter().zip(&results) {
+                for (i, error) in &results {
+                    let Some(target) = with.get(*i) else {
+                        continue;
+                    };
                     if error.is_none() != delivered {
                         continue;
                     }
