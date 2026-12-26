@@ -90,6 +90,7 @@ mod voucher_print;
 mod webhook_balance;
 mod webhook_voucher;
 mod whatsapp;
+mod whatsapp_settings;
 
 use std::{sync::Arc, time::Duration};
 
@@ -601,6 +602,29 @@ fn api_routes() -> Router<Arc<AppState>> {
                 .delete(email_settings::delete_template),
         )
         .route("/api/email/history", get(email_settings::history))
+        .route(
+            "/api/whatsapp/providers",
+            get(whatsapp_settings::providers).post(whatsapp_settings::create_provider),
+        )
+        .route(
+            "/api/whatsapp/providers/{id}",
+            axum::routing::put(whatsapp_settings::update_provider)
+                .delete(whatsapp_settings::delete_provider),
+        )
+        .route(
+            "/api/whatsapp/templates",
+            get(whatsapp_settings::templates).post(whatsapp_settings::create_template),
+        )
+        .route(
+            "/api/whatsapp/templates/{id}",
+            axum::routing::put(whatsapp_settings::update_template)
+                .delete(whatsapp_settings::delete_template),
+        )
+        .route(
+            "/api/whatsapp/reminder-settings",
+            get(whatsapp_settings::read_reminder).put(whatsapp_settings::save_reminder),
+        )
+        .route("/api/whatsapp/history", get(whatsapp_settings::history))
         .route(
             "/api/settings/map",
             get(map_settings::read).put(map_settings::save),

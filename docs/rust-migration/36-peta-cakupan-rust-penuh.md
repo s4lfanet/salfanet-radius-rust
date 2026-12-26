@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (pengaturan email):** `/api/settings/email`, templatnya, dan `/api/email/history` sudah ada di Rust. `/api/settings/email/test` dan pengiriman email **belum**: Rust belum punya pengirim email.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Des 2026 (data WhatsApp):** penyedia, templat, pengaturan pengingat, dan riwayat WhatsApp sudah ada di Rust. QR, status, restart, tes, kirim, broadcast, dan webhook **belum**.
+
+**Diperbarui 26 Des 2026 (pengaturan email):** `/api/settings/email`, templatnya, dan `/api/email/history` sudah ada di Rust. `/api/settings/email/test` dan pengiriman email **belum**: Rust belum punya pengirim email.
 
 **Diperbarui 26 Des 2026 (pengaturan isolir):** `/api/settings/isolation` beserta templat dan `postpaid-mode` sudah ada di Rust. Menyimpan pengaturan menulis atribut RADIUS grup `isolir` seperti Node, tetapi **tidak** mengubah route VPS, iptables, atau `/etc/vpn/vpn.conf` saat pool isolir berganti; itu masih harus lewat Node.
 
