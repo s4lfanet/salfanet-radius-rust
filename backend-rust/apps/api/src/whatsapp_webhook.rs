@@ -55,7 +55,7 @@ pub async fn receive(State(state): State<Arc<AppState>>, bytes: Bytes) -> Respon
 }
 
 /// The first of the fields that holds something, as `a || b || ''`; `None` when that is not text.
-fn first<'a>(values: [Option<&'a Value>; 2]) -> Option<&'a str> {
+fn first(values: [Option<&Value>; 2]) -> Option<&str> {
     match values.into_iter().flatten().find(|v| truthy(Some(v))) {
         Some(value) => value.as_str(),
         None => Some(""),
