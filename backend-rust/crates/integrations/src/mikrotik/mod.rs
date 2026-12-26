@@ -246,17 +246,17 @@ async fn active_ppp_names(endpoint: &Endpoint) -> Result<HashSet<String>, Error>
 /// Runs `work` against every router at most `MAX_CONCURRENT` at a time and
 /// returns the answers keyed by router. Dropping the future (client gone,
 /// request timeout) aborts the tasks.
-async fn fan_out<T, F, Fut>(routers: Vec<(String, Endpoint)>, work: F) -> Vec<(String, T)>
+async fn fan_out_with<J, T, F, Fut>(routers: Vec<(String, J)>, work: F) -> Vec<(String, T)>
 where
     T: Send + 'static,
-    F: Fn(Endpoint) -> Fut,
+    F: Fn(J) -> Fut,
     Fut: Future<Output = T> + Send + 'static,
 {
     let permits = Arc::new(Semaphore::new(MAX_CONCURRENT));
     let mut tasks = JoinSet::new();
-    for (router, endpoint) in routers {
+    for (router, input) in routers {
         let permits = Arc::clone(&permits);
-        let job = work(endpoint);
+        let job = work(input);
         tasks.spawn(async move {
             // The semaphore is never closed.
             let _permit = permits.acquire_owned().await;
@@ -270,6 +270,15 @@ where
         }
     }
     answers
+}
+
+async fn fan_out<T, F, Fut>(routers: Vec<(String, Endpoint)>, work: F) -> Vec<(String, T)>
+where
+    T: Send + 'static,
+    F: Fn(Endpoint) -> Fut,
+    Fut: Future<Output = T> + Send + 'static,
+{
+    fan_out_with(routers, work).await
 }
 
 /// Usernames with a live PPP session on any of the routers. A router that
@@ -368,6 +377,143 @@ pub async fn live_sessions(routers: Vec<(String, Endpoint)>) -> Vec<LiveSession>
                 username,
             })
         })
+        .collect()
+}
+
+/// One active session with what the router knows about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetailedSession {
+    pub router: String,
+    pub kind: Kind,
+    pub username: String,
+    pub address: Option<String>,
+    pub mac: Option<String>,
+    pub id: Option<String>,
+    pub uptime_seconds: i64,
+    /// Bytes from the client.
+    pub received: i64,
+    /// Bytes to the client.
+    pub sent: i64,
+}
+
+fn filled(row: &mut Record, names: [&str; 2]) -> Option<String> {
+    names
+        .iter()
+        .find_map(|name| row.remove(*name).filter(|v| !v.is_empty()))
+}
+
+fn counter(text: Option<String>) -> i64 {
+    text.and_then(|t| t.parse().ok()).unwrap_or(0)
+}
+
+fn detailed(router: &str, kind: Kind, mut row: Record) -> Option<DetailedSession> {
+    let names = match kind {
+        Kind::Ppp => ["name", "user"],
+        Kind::Hotspot => ["user", "name"],
+    };
+    let macs = match kind {
+        Kind::Ppp => ["caller-id", "mac-address"],
+        Kind::Hotspot => ["mac-address", "caller-id"],
+    };
+    Some(DetailedSession {
+        router: router.to_owned(),
+        kind,
+        username: filled(&mut row, names)?,
+        address: filled(&mut row, ["address", "address"]),
+        mac: filled(&mut row, macs),
+        id: filled(&mut row, [".id", ".id"]),
+        uptime_seconds: uptime_seconds(row.get("uptime").map_or("", String::as_str)),
+        received: counter(filled(&mut row, ["bytes-in", "rx-byte"])),
+        sent: counter(filled(&mut row, ["bytes-out", "tx-byte"])),
+    })
+}
+
+/// `/ppp/active/print` has no byte counters; they are on the `pppoe-in` interfaces, `<pppoe-name>` or `pppoe-name`.
+fn interface_bytes(rows: Vec<Record>) -> HashMap<String, (i64, i64)> {
+    rows.into_iter()
+        .filter(|row| row.get("type").is_some_and(|t| t == "pppoe-in"))
+        .filter_map(|mut row| {
+            let name = row.remove("name")?;
+            let user = name
+                .strip_prefix("<pppoe-")
+                .and_then(|rest| rest.strip_suffix('>'))
+                .or_else(|| name.strip_prefix("pppoe-"))
+                .filter(|user| !user.is_empty())?
+                .to_owned();
+            let bytes = (
+                counter(row.remove("rx-byte")),
+                counter(row.remove("tx-byte")),
+            );
+            Some((user, bytes))
+        })
+        .collect()
+}
+
+async fn router_details(
+    router: &str,
+    endpoint: &Endpoint,
+    ppp: bool,
+    hotspot: bool,
+) -> Result<Vec<DetailedSession>, Error> {
+    let mut session = connect(endpoint).await?;
+    let mut found = Vec::new();
+    if ppp {
+        let active = rows_or_empty(&mut session, "/ppp/active/print", &endpoint.host).await;
+        let bytes =
+            interface_bytes(rows_or_empty(&mut session, "/interface/print", &endpoint.host).await);
+        for row in active {
+            if let Some(mut one) = detailed(router, Kind::Ppp, row) {
+                (one.received, one.sent) = bytes.get(&one.username).copied().unwrap_or_default();
+                found.push(one);
+            }
+        }
+    }
+    if hotspot {
+        let active = rows_or_empty(&mut session, "/ip/hotspot/active/print", &endpoint.host).await;
+        found.extend(
+            active
+                .into_iter()
+                .filter_map(|row| detailed(router, Kind::Hotspot, row)),
+        );
+    }
+    Ok(found)
+}
+
+/// The active sessions of the routers, in the order the routers are given, PPP before hotspot.
+/// A router that cannot be asked contributes nothing.
+pub async fn detailed_sessions(
+    routers: Vec<(String, Endpoint)>,
+    ppp: bool,
+    hotspot: bool,
+) -> Vec<DetailedSession> {
+    let order: Vec<String> = routers.iter().map(|(router, _)| router.clone()).collect();
+    let jobs = routers
+        .into_iter()
+        .map(|(router, endpoint)| (router.clone(), (router, endpoint)))
+        .collect();
+    let mut answers: HashMap<String, Vec<DetailedSession>> = fan_out_with(
+        jobs,
+        move |(router, endpoint): (String, Endpoint)| async move {
+            let work = router_details(&router, &endpoint, ppp, hotspot);
+            match tokio::time::timeout(ROUTER_DEADLINE, work).await {
+                Ok(Ok(found)) => found,
+                Ok(Err(error)) => {
+                    tracing::warn!(host = %endpoint.host, %error, "cannot list sessions");
+                    Vec::new()
+                }
+                Err(_) => {
+                    tracing::warn!(host = %endpoint.host, "listing sessions timed out");
+                    Vec::new()
+                }
+            }
+        },
+    )
+    .await
+    .into_iter()
+    .collect();
+    order
+        .iter()
+        .flat_map(|router| answers.remove(router).unwrap_or_default())
         .collect()
 }
 

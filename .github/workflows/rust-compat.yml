@@ -877,6 +877,17 @@ jobs:
           (cd backend-rust/compat && RUST_OFF_URL=http://127.0.0.1:3103 node writes-whatsapp-broadcast-invoice.mjs) | tee "$RUNNER_TEMP/writes-whatsapp-broadcast-invoice.txt" | tail -200
           stop_all
 
+      - name: "sessions-diff.mjs: the active session list with stand-in routers, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_sess" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node sessions-diff.mjs) | tee "$RUNNER_TEMP/sessions.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
