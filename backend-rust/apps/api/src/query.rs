@@ -33,7 +33,7 @@ impl Params {
 }
 
 /// JavaScript `parseInt`: leading integer, ignoring whatever follows.
-fn parse_int(text: &str) -> Option<i64> {
+pub(crate) fn parse_int(text: &str) -> Option<i64> {
     let text = text.trim_start();
     let sign = usize::from(text.starts_with(['-', '+']));
     let digits = text[sign..]

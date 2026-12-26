@@ -82,6 +82,7 @@ pub mod rate_limit;
 mod router_access;
 mod routers_write;
 mod scheduler;
+mod sessions_list;
 mod speed;
 pub use scheduler::start as start_scheduler;
 mod system;
@@ -385,6 +386,7 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/collector/auth/session",
             get(portal::collector_session),
         )
+        .route("/api/sessions", get(sessions_list::list))
         .route("/api/collector/list", get(collector::list))
         .route(
             "/api/collector/ont-removals",
