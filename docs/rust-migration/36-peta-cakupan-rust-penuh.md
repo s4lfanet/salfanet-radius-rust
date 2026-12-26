@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Desember 2026:** pembayaran QRIS Mandiri yang dikonfirmasi admin (`POST .../qris-mandiri/unmatched/{id}` dan `POST /api/payment/qris-test`) sudah ada di Rust, lewat jalur pelunasan yang sama dengan callback gateway. Pesan galat database tidak ditampilkan. Notifikasi dari HP dan cek status QR belum ada.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Desember 2026:** cek status QR (`GET /api/payment/qris-status`) sudah ada di Rust, gambar QR digambar di server sebagai PNG 320 piksel. Notifikasi dari HP belum ada.
+
+**Diperbarui 26 Desember 2026:** pembayaran QRIS Mandiri yang dikonfirmasi admin (`POST .../qris-mandiri/unmatched/{id}` dan `POST /api/payment/qris-test`) sudah ada di Rust, lewat jalur pelunasan yang sama dengan callback gateway. Pesan galat database tidak ditampilkan. Notifikasi dari HP dan cek status QR belum ada.
 
 **Diperbarui 26 Desember 2026:** pengaturan QRIS Mandiri (`GET`/`POST /api/payment-gateway/qris-mandiri`) sudah ada di Rust. Lebih ketat dari Node: nilai berjenis salah, termasuk angka unik yang bukan bilangan bulat, ditolak (Node menjawab sukses). Notifikasi, status, simulasi, dan penanganan pembayaran tak cocok belum ada.
 

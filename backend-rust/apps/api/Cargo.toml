@@ -39,3 +39,9 @@ md-5 = "0.11"
 sha1 = "0.11"
 uuid = { version = "1.29.3", features = ["v4"] }
 secrecy = "0.10.3"
+qrcode = { version = "0.15.0", default-features = false }
+png = "0.18.1"
+base64 = "0.23.1"
+
+[dev-dependencies]
+rqrr = { version = "0.11.0", default-features = false }
