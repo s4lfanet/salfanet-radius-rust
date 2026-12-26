@@ -1,7 +1,5 @@
 //! The admin's payment gateway page: `GET`/`POST /api/payment-gateway/config` and
 //! `GET /api/payment-gateway/webhook-logs`.
-//!
-//! QRIS Mandiri settings are not here yet.
 
 use std::sync::Arc;
 

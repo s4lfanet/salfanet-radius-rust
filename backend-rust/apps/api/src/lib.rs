@@ -67,6 +67,7 @@ mod public;
 mod public_pay;
 mod push;
 mod push_token;
+mod qris_settings;
 mod query;
 mod radius;
 pub mod rate_limit;
@@ -535,6 +536,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/payment-gateway/webhook-logs",
             get(gateway_admin::webhook_logs),
+        )
+        .route(
+            "/api/payment-gateway/qris-mandiri",
+            get(qris_settings::config).post(qris_settings::save),
         )
         .route(
             "/api/payment-gateway/qris-mandiri/unmatched",
