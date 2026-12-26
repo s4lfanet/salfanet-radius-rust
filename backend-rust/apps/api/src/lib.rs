@@ -67,8 +67,10 @@ mod public;
 mod public_pay;
 mod push;
 mod push_token;
+mod qr_image;
 mod qris_manual;
 mod qris_settings;
+mod qris_status;
 mod query;
 mod radius;
 pub mod rate_limit;
@@ -551,6 +553,7 @@ fn api_routes() -> Router<Arc<AppState>> {
             post(qris_manual::handle_unmatched),
         )
         .route("/api/payment/qris-test", post(qris_manual::simulate))
+        .route("/api/payment/qris-status", get(qris_status::status))
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(

@@ -752,6 +752,17 @@ jobs:
           (cd backend-rust/compat && node writes-qris-manual.mjs) | tee "$RUNNER_TEMP/writes-qris-manual.txt" | tail -400
           stop_all
 
+      - name: "writes-qris-status.mjs: QR status, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_qrst" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-qris-status.mjs) | tee "$RUNNER_TEMP/writes-qris-status.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
