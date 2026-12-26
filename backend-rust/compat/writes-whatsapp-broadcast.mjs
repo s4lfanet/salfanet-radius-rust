@@ -16,7 +16,7 @@ const server = createServer((req, res) => {
     calls[side].push({ method: req.method, url: req.url, body: body.replace(/Broadcast-\d{13}/, 'Broadcast-<t>') });
     const mode = req.url.split('/')[1];
     // `some` refuses every number that ends in 2.
-    const bad = mode === 'err' || (mode === 'some' && /2"/.test(body));
+    const bad = mode === 'err' || (mode === 'some' && /0002"/.test(body));
     res.writeHead(bad ? 500 : 200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(mode === 'refuse' ? { status: false, success: false, message: 'ditolak' } : { status: true, success: true }));
   });
@@ -67,7 +67,8 @@ const NAMES = ['customerName', 'name', 'username', 'customerUsername', 'customer
 const ALL = `${NAMES.map((k) => `${k}={{${k}}}`).join('\n')}\n{{CUSTOMERNAME}} {{lain}}`;
 const EVERY = ['wab1', 'wab2', 'wab3', 'wab4'];
 const step = (body, note, status, extra = {}) => ({ method: 'POST', path: '/api/whatsapp/broadcast', actor: 'super', body, note, expect: status ? { status } : undefined, ...extra });
-const go = (note, message = 'Halo {{name}}', userIds = EVERY) => step({ userIds, message }, note, 200);
+// The runner fills `{{name}}` in a body itself, so the braces travel as a JSON escape.
+const go = (note, message = 'Halo {{name}}', userIds = EVERY) => step(JSON.stringify({ userIds, message }).replace(/\{\{/g, '{\\u007b'), note, 200);
 
 await use(['fonnte', `${GATE}/ok/send`, 'k']);
 await scenario('broadcast: ditolak', [
@@ -82,6 +83,8 @@ await scenario('broadcast: ditolak', [
 gateway('ditolak', 0);
 
 await scenario('broadcast: isi', [go('semua isian', ALL), go('tanpa nomor saja', 'x', ['wab3']), step({ userIds: EVERY, message: 'x', channel: 'sms' }, 'kanal lain', 200)]);
+const [first = { body: '' }] = calls.legacy;
+if (!first.body.includes('WAB001') || first.body.includes('{{customerId}}')) weak('isi: the placeholders were not filled');
 gateway('isi', 3);
 await use(['fonnte', `${GATE}/some/send`, 'k1'], ['wablast', `${GATE}/refuse`, 'k2']);
 await scenario('broadcast: sebagian', [go('sebagian gagal')]);
