@@ -33,8 +33,10 @@ fn refused(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
 }
 
-/// A number as JavaScript writes it: no `.0` on a whole one.
+/// A stored number as the legacy answer writes it: its database layer keeps 16 significant digits, and JavaScript
+/// puts no `.0` on a whole one.
 fn number(value: f64) -> Value {
+    let value = format!("{value:.15e}").parse().unwrap_or(value);
     if value.fract() == 0.0
         && let Ok(whole) = format!("{value:.0}").parse::<i64>()
     {
@@ -262,5 +264,7 @@ mod tests {
         assert_eq!(whole(json!("1e1")), Some(1.0));
         assert_eq!(number(108.0), json!(108));
         assert_eq!(number(-7.5), json!(-7.5));
+        assert_eq!(number(LON).to_string(), "108.0447504219805");
+        assert_eq!(number(LAT).to_string(), "-7.071273611475302");
     }
 }
