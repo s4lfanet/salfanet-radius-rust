@@ -101,7 +101,7 @@ await acct('sl-ghost', '192.0.2.221', { started: 2.5 });
 const get = (query, note) => ({ method: 'GET', path: `/api/sessions${query}`, actor: 'super', note, expect: { status: 200 }, future: ['expiresAt'] });
 await scenario('sessions', [
   { method: 'GET', path: '/api/sessions', note: 'no login', expect: { status: 401 } },
-  get('', 'everything'),
+  { ...get('', 'everything'), expect: { status: 200, 'stats.pppoe': 6, 'stats.hotspot': 4 } }, // the stand-ins were really asked
   get('?type=pppoe', 'pppoe'),
   get('?type=hotspot', 'hotspot'),
   get('?type=other', 'unknown type'),
