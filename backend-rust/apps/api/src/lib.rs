@@ -69,6 +69,7 @@ mod push;
 mod push_token;
 mod qr_image;
 mod qris_manual;
+mod qris_notify;
 mod qris_settings;
 mod qris_status;
 mod query;
@@ -554,6 +555,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/payment/qris-test", post(qris_manual::simulate))
         .route("/api/payment/qris-status", get(qris_status::status))
+        .route(
+            "/api/payment/qris-notify",
+            get(qris_notify::hello).post(qris_notify::receive),
+        )
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(

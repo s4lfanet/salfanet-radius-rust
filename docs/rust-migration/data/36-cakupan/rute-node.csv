@@ -401,7 +401,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/payment/check-order,GET,147,,GET,lengkap,backend/src/app/api/payment/check-order/route.ts
 /api/payment/create,GET|POST,734,customer_app|frontend,GET|POST,sebagian,backend/src/app/api/payment/create/route.ts
 /api/payment/duitku-methods,GET,111,frontend,GET,lengkap,backend/src/app/api/payment/duitku-methods/route.ts
-/api/payment/qris-notify,GET|POST,234,admin_app,,belum,backend/src/app/api/payment/qris-notify/route.ts
+/api/payment/qris-notify,GET|POST,234,admin_app,GET|POST,lengkap,backend/src/app/api/payment/qris-notify/route.ts
 /api/payment/qris-status,GET,74,customer_app|frontend,GET,lengkap,backend/src/app/api/payment/qris-status/route.ts
 /api/payment/qris-test,POST,82,admin_app|frontend,POST,lengkap,backend/src/app/api/payment/qris-test/route.ts
 /api/payment/webhook,GET|POST,489,,GET|POST,sebagian,backend/src/app/api/payment/webhook/route.ts
