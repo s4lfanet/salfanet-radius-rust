@@ -119,9 +119,24 @@ impl InvoiceFilter {
 
 /// JavaScript's `String.replace(/{{key}}/g, value)`, replacement patterns included (`$$`, `$&`, `` $` ``, `$'`).
 fn js_replace_all(text: &str, token: &str, value: &str) -> String {
+    replace_in(text, text, token, value)
+}
+
+/// The same with the `gi` flags, for a placeholder written in ASCII.
+pub(crate) fn js_replace_all_any_case(text: &str, token: &str, value: &str) -> String {
+    replace_in(
+        text,
+        &text.to_ascii_lowercase(),
+        &token.to_ascii_lowercase(),
+        value,
+    )
+}
+
+/// `haystack` is `text` as it is searched, byte for byte the same length.
+fn replace_in(text: &str, haystack: &str, token: &str, value: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    while let Some(found) = text[at..].find(token) {
+    while let Some(found) = haystack[at..].find(token) {
         let start = at + found;
         let end = start + token.len();
         out.push_str(&text[at..start]);
@@ -138,7 +153,7 @@ fn js_replace_all(text: &str, token: &str, value: &str) -> String {
                 }
                 Some('&') => {
                     chars.next();
-                    out.push_str(token);
+                    out.push_str(&text[start..end]);
                 }
                 Some('`') => {
                     chars.next();
