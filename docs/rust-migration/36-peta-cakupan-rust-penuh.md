@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Desember 2026:** pengaturan peta (`GET`/`PUT /api/settings/map`) sudah ada di Rust.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 26 Desember 2026:** pengaturan perusahaan (`GET`/`POST /api/company`) sudah ada di Rust. Berbeda dari Node: kunci dan rahasia listener QRIS tidak pernah dijawab, kolom QRIS hanya ditulis dengan izin `settings.payment`, dan ganti zona waktu hanya disimpan di database (jam server, MySQL, dan `.env` tidak diubah).
+
+**Diperbarui 26 Desember 2026:** pengaturan peta (`GET`/`PUT /api/settings/map`) sudah ada di Rust.
 
 **Diperbarui 26 Desember 2026:** notifikasi pembayaran dari HP (`GET`/`POST /api/payment/qris-notify`) sudah ada di Rust, sehingga route QRIS Mandiri lengkap. Nonce anti-putar-ulang disimpan di memori seperti Node: tidak dibagi antar proses dan hilang saat restart. Lebih ketat: kolom teks berjenis lain dianggap tidak dikirim. Belum diuji dengan HP asli; jangan arahkan aplikasi listener produksi ke Rust dulu.
 

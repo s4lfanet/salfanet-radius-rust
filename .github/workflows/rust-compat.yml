@@ -785,6 +785,17 @@ jobs:
           (cd backend-rust/compat && node writes-map-settings.mjs) | tee "$RUNNER_TEMP/writes-map-settings.txt" | tail -400
           stop_all
 
+      - name: "writes-company.mjs: company settings, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cmpny" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node writes-company.mjs) | tee "$RUNNER_TEMP/writes-company.txt" | tail -400
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
