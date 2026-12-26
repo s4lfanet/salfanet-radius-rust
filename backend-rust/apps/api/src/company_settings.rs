@@ -125,7 +125,7 @@ fn refused(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
 }
 
-async fn stored(state: &AppState) -> Result<Option<Map<String, Value>>, sqlx::Error> {
+pub(crate) async fn stored(state: &AppState) -> Result<Option<Map<String, Value>>, sqlx::Error> {
     let list: Vec<String> = COLUMNS
         .iter()
         .map(|(name, kind)| match kind {
