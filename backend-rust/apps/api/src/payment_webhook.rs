@@ -308,7 +308,7 @@ fn bill_number(order: &str) -> &str {
     number
 }
 
-async fn settle_order(
+pub(crate) async fn settle_order(
     state: &AppState,
     callback: &Callback,
     amount: Option<i64>,

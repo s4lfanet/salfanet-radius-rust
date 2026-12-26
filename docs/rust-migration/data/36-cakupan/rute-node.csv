@@ -396,14 +396,14 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/payment-gateway/config,GET|POST,108,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/payment-gateway/config/route.ts
 /api/payment-gateway/qris-mandiri,GET|POST,136,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
 /api/payment-gateway/qris-mandiri/unmatched,GET,99,frontend,GET,lengkap,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/route.ts
-/api/payment-gateway/qris-mandiri/unmatched/:id,POST,91,frontend,,belum,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/[id]/route.ts
+/api/payment-gateway/qris-mandiri/unmatched/:id,POST,91,frontend,POST,lengkap,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/[id]/route.ts
 /api/payment-gateway/webhook-logs,GET,76,admin_app|frontend,GET,lengkap,backend/src/app/api/payment-gateway/webhook-logs/route.ts
 /api/payment/check-order,GET,147,,GET,lengkap,backend/src/app/api/payment/check-order/route.ts
 /api/payment/create,GET|POST,734,customer_app|frontend,GET|POST,sebagian,backend/src/app/api/payment/create/route.ts
 /api/payment/duitku-methods,GET,111,frontend,GET,lengkap,backend/src/app/api/payment/duitku-methods/route.ts
 /api/payment/qris-notify,GET|POST,234,admin_app,,belum,backend/src/app/api/payment/qris-notify/route.ts
 /api/payment/qris-status,GET,74,customer_app|frontend,,belum,backend/src/app/api/payment/qris-status/route.ts
-/api/payment/qris-test,POST,82,admin_app|frontend,,belum,backend/src/app/api/payment/qris-test/route.ts
+/api/payment/qris-test,POST,82,admin_app|frontend,POST,lengkap,backend/src/app/api/payment/qris-test/route.ts
 /api/payment/webhook,GET|POST,489,,GET|POST,sebagian,backend/src/app/api/payment/webhook/route.ts
 /api/permissions,GET,27,admin_app|frontend,GET,lengkap,backend/src/app/api/permissions/route.ts
 /api/permissions/role-templates,GET,55,admin_app|frontend,GET,lengkap,backend/src/app/api/permissions/role-templates/route.ts

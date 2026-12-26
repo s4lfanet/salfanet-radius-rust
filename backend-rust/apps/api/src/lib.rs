@@ -67,6 +67,7 @@ mod public;
 mod public_pay;
 mod push;
 mod push_token;
+mod qris_manual;
 mod qris_settings;
 mod query;
 mod radius;
@@ -545,6 +546,11 @@ fn api_routes() -> Router<Arc<AppState>> {
             "/api/payment-gateway/qris-mandiri/unmatched",
             get(gateway::qris_unmatched),
         )
+        .route(
+            "/api/payment-gateway/qris-mandiri/unmatched/{id}",
+            post(qris_manual::handle_unmatched),
+        )
+        .route("/api/payment/qris-test", post(qris_manual::simulate))
         .route("/api/company/info", get(public::company_info))
         .route("/api/settings/company", get(public::settings_company))
         .route(

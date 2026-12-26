@@ -46,6 +46,8 @@ enum Kind {
     XenditAccount,
     Duitku,
     Tripay,
+    /// Settled from the admin's side; no gateway sent it.
+    Local,
 }
 
 pub struct Callback {
@@ -60,6 +62,28 @@ pub struct Callback {
     pub amount: Option<Option<i64>>,
     /// When the gateway says it was paid; `None` with status `settlement` never happens.
     pub paid_at: Option<DateTime<Utc>>,
+}
+
+impl Callback {
+    /// A QRIS Mandiri payment an admin confirmed: settled like a gateway's, with nothing to verify.
+    pub fn qris_own(
+        order_id: String,
+        payment_type: &str,
+        transaction_id: String,
+        amount: i64,
+        paid_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            kind: Kind::Local,
+            gateway: "qris_own",
+            order_id,
+            status: "settlement".to_owned(),
+            transaction_id,
+            payment_type: payment_type.to_owned(),
+            amount: Some(Some(amount)),
+            paid_at: Some(paid_at),
+        }
+    }
 }
 
 /// JavaScript's `String(value)` for what a signature is made of.
@@ -295,6 +319,7 @@ impl Callback {
         let payload = if enveloped { &body["data"] } else { body };
         let accept = |good: bool, message| good.then_some(()).ok_or(Refusal::Unsigned(message));
         match self.kind {
+            Kind::Local => Err(Refusal::Unconfigured),
             Kind::Midtrans => {
                 let key = set(&secrets.midtrans_server_key)?;
                 let signed = format!(
