@@ -1,7 +1,8 @@
 //! `POST /api/cron`: runs one scheduled job, for the cron runner (`x-cron-secret`) or a super admin.
 //!
 //! Only `pppoe_auto_isolir`, `auto_stop`, `invoice_status_update`, `invoice_auto_cancel`, `invoice_generate`,
-//! `invoice_reminder`, `auto_renewal`, `external_task_processor`, `hotspot_voucher_sync` and the five cleanup jobs are in Rust so far; every other job of the legacy list is answered with 501, never with
+//! `invoice_reminder`, `auto_renewal`, `external_task_processor`, `hotspot_voucher_sync`,
+//! `hotspot_sync`, `pppoe_session_sync` and the five cleanup jobs are in Rust so far; every other job of the legacy list is answered with 501, never with
 //! a success it did not earn. Nothing runs unless `RUST_CRON_ENABLED=true`, as the legacy backend runs
 //! the same jobs; the jobs that cut a customer off also need `RUST_ROUTER_ACCESS_ENABLED=true`, because doing it in the
 //! database alone would leave the router open.
@@ -22,7 +23,7 @@ use sqlx::MySqlPool;
 
 use crate::{
     AppState, admin, auto_isolir, auto_renewal, auto_stop, cleanup, collector_setoran::now_ms,
-    error::ApiError, external_tasks, hotspot_status, invoice_generate, invoice_jobs,
+    error::ApiError, external_tasks, hotspot_status, hotspot_sync, invoice_generate, invoice_jobs,
     invoice_reminder, pppoe_session_sync,
 };
 
@@ -87,6 +88,7 @@ enum Job {
     ExternalTasks,
     VoucherStatus,
     SessionSync,
+    HotspotSync,
 }
 
 impl Job {
@@ -107,6 +109,7 @@ impl Job {
             "external_task_processor" => Some(Self::ExternalTasks),
             "hotspot_voucher_sync" => Some(Self::VoucherStatus),
             "pppoe_session_sync" => Some(Self::SessionSync),
+            "hotspot_sync" => Some(Self::HotspotSync),
             _ => None,
         }
     }
@@ -186,6 +189,10 @@ impl Job {
             Self::SessionSync => Done {
                 label: "PPPoE Session Sync",
                 result: pppoe_session_sync::run(state).await,
+            },
+            Self::HotspotSync => Done {
+                label: "Hotspot Sync",
+                result: hotspot_sync::run(state).await,
             },
             Self::TrackingCleanup => Done {
                 label: "Tracking Cleanup",

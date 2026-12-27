@@ -42,6 +42,7 @@ mod gateway_admin;
 mod gateway_callback;
 mod hotspot_profiles;
 mod hotspot_status;
+mod hotspot_sync;
 mod hotspot_vouchers;
 mod installers;
 mod internal;
@@ -85,6 +86,7 @@ mod routers_write;
 mod scheduler;
 mod sessions_disconnect;
 mod sessions_list;
+mod sessions_sync;
 mod speed;
 pub use scheduler::start as start_scheduler;
 mod system;
@@ -389,6 +391,7 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(portal::collector_session),
         )
         .route("/api/sessions", get(sessions_list::list))
+        .route("/api/sessions/sync", post(sessions_sync::sync))
         .route(
             "/api/sessions/disconnect",
             post(sessions_disconnect::disconnect),
