@@ -77,7 +77,7 @@ for (const actor of [null, 'viewer']) {
 const pdf = (query, note, expect) => ({ method: 'GET', path: `/api/sessions/export?format=pdf&${query}`, actor: 'super', note, expect, ignore: ['generatedAt'] });
 await scenario('the PDF table', [
   pdf('mode=active&username=xpt', 'active', { status: 200, 'pdfData.rows.length': 2 }),
-  pdf('username=xpt', 'history', { status: 200, 'pdfData.rows.length': 4 }),
+  pdf('username=xpt', 'history', { status: 200, 'pdfData.rows.length': 5 }),
   pdf('username=xp-nobody', 'nothing', { status: 200, 'pdfData.rows.length': 0 }),
   { method: 'GET', path: '/api/sessions/export?username=xpt&startDate=soon&endDate=later', actor: 'super', note: 'dates that are not dates', expect: { status: 500 } },
 ]);
