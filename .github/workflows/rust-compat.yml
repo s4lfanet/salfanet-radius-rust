@@ -899,6 +899,17 @@ jobs:
           (cd backend-rust/compat && node sessions-export-diff.mjs) | tee "$RUNNER_TEMP/sessions-export.txt" | tail -80
           stop_all
 
+      - name: "sessions-realtime-diff.mjs: who is online, asked from stand-in routers, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_srt" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node sessions-realtime-diff.mjs) | tee "$RUNNER_TEMP/sessions-realtime.txt" | tail -80
+          stop_all
+
       - name: "writes-whatsapp-webhook.mjs: incoming messages, two databases"
         run: |
           set -o pipefail

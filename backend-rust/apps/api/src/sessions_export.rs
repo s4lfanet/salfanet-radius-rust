@@ -45,7 +45,7 @@ struct Session {
 }
 
 /// `formatBytes` of the export: no trailing zeros.
-fn size(bytes: i64) -> String {
+pub(crate) fn size(bytes: i64) -> String {
     let text = bytes_text(bytes);
     let Some((number, unit)) = text.split_once(' ') else {
         return text;
@@ -59,7 +59,7 @@ fn size(bytes: i64) -> String {
 }
 
 /// `formatDuration` of the export.
-fn length(seconds: i64) -> String {
+pub(crate) fn length(seconds: i64) -> String {
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
     if hours > 0 {
         format!("{hours}h {minutes}m")

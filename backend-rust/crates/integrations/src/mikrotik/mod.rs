@@ -389,6 +389,9 @@ pub struct DetailedSession {
     pub address: Option<String>,
     pub mac: Option<String>,
     pub id: Option<String>,
+    /// The router's `session-id` and `local-address`, where it reports them.
+    pub session_id: Option<String>,
+    pub local_address: Option<String>,
     pub uptime_seconds: i64,
     /// Bytes from the client.
     pub received: i64,
@@ -422,6 +425,8 @@ fn detailed(router: &str, kind: Kind, mut row: Record) -> Option<DetailedSession
         address: filled(&mut row, ["address", "address"]),
         mac: filled(&mut row, macs),
         id: filled(&mut row, [".id", ".id"]),
+        session_id: filled(&mut row, ["session-id", "session-id"]),
+        local_address: filled(&mut row, ["local-address", "local-address"]),
         uptime_seconds: uptime_seconds(row.get("uptime").map_or("", String::as_str)),
         received: counter(filled(&mut row, ["bytes-in", "rx-byte"])),
         sent: counter(filled(&mut row, ["bytes-out", "tx-byte"])),

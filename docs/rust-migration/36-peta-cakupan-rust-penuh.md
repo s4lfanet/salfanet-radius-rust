@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 28 Des 2026 (export sesi):** `GET /api/sessions/export` (Excel dan tabel PDF) sudah ada di Rust, perilaku sama dengan Node.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 28 Des 2026 (sesi realtime):** `GET /api/sessions/realtime` (data langsung dari router, hanya baca) sudah ada di Rust.
+
+**Diperbarui 28 Des 2026 (export sesi):** `GET /api/sessions/export` (Excel dan tabel PDF) sudah ada di Rust, perilaku sama dengan Node.
 
 **Diperbarui 28 Des 2026 (pengingat tagihan):** perbaikan Node #315 sudah diikuti Rust: pengingat yang gagal tidak diulang otomatis, dan pesan yang belum pasti terkirim tidak dialihkan ke penyedia lain.
 
