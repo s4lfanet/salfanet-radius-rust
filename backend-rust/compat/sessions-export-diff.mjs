@@ -1,5 +1,7 @@
 // GET /api/sessions/export on both backends, each on its own copy of the database. Compared: the PDF table as sent,
 // and the sheet name, cells and headers of the Excel file (widths and styling are the writing library's own).
+// The company is on UTC for the comparison. On another zone Rust differs on purpose (days are shown and filtered as
+// stored, and `routerId` may be a router's ID); those are checked against Rust alone at the end.
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { check, finish, scenario, seed, weak } from './write-diff.mjs';
@@ -7,14 +9,14 @@ import { check, finish, scenario, seed, weak } from './write-diff.mjs';
 const fixtures = JSON.parse(readFileSync(process.env.COMPAT_FIXTURES, 'utf8'));
 
 await seed('CREATE TABLE xp_keep_company AS SELECT id, timezone, updatedAt FROM companies');
-await seed(`UPDATE companies SET timezone = 'Asia/Jakarta'`);
+await seed(`UPDATE companies SET timezone = 'UTC'`);
 await seed(`INSERT INTO nas (id, name, nasname, shortname, ipAddress, username, password, port, secret, authMode, isActive, createdAt, updatedAt)
   VALUES ('xp_nas', 'Router XP', '192.0.2.201', 'xp_nas', '192.0.2.201', 'x', 'x', 8728, 'x', 'radius', 0, '2025-01-01', '2025-01-01')`);
 const acct = (n, user, nas, start, stop, seconds, up, down) => seed(`INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, acctstarttime, acctstoptime, acctsessiontime,
     acctinputoctets, acctoutputoctets, calledstationid, callingstationid, acctterminatecause, framedipaddress)
   VALUES ('xp-${n}', 'xp-uniq-${n}', '${user}', '${nas}', '${start}', ${stop ? `'${stop}'` : 'NULL'}, ${seconds ?? 'NULL'}, ${up}, ${down}, '', 'AA:0${n}', '${stop ? 'User-Request' : ''}', '10.7.0.${n}')`);
 await acct(1, 'xpt-satu', '192.0.2.201', '2025-03-10 08:00:00', '2025-03-10 09:00:00', 3600, 1152, 5368709120);
-await acct(2, 'xpt-dua', '192.0.2.201', '2025-03-10 18:30:00', '2025-03-11 01:00:00', 90000, 1024, 0); // the day moves when read as UTC
+await acct(2, 'xpt-dua', '192.0.2.201', '2025-03-10 18:30:00', '2025-03-11 01:00:00', 90000, 1024, 0); // the next day when moved to Jakarta
 await acct(3, 'xpt-tiga', '198.51.100.9', '2025-03-11 16:00:00', null, 61, 1536, 10240);
 await acct(4, 'xpt-empat', '192.0.2.201', '2025-03-12 00:00:00', null, null, 0, 0);
 await acct(5, 'xpt_lima', '192.0.2.201', '2025-03-09 23:59:59', '2025-03-10 00:00:00', 59, 1, 2);
@@ -81,6 +83,19 @@ await scenario('the PDF table', [
   pdf('username=xp-nobody', 'nothing', { status: 200, 'pdfData.rows.length': 0 }),
   { method: 'GET', path: '/api/sessions/export?username=xpt&startDate=soon&endDate=later', actor: 'super', note: 'dates that are not dates', expect: { status: 500 } },
 ]);
+
+await seed(`UPDATE companies SET timezone = 'Asia/Jakarta'`);
+const rows = async (query) => {
+  const response = await fetch(`http://127.0.0.1:3102/api/sessions/export?format=pdf&username=xpt&${query}`, {
+    headers: { cookie: `next-auth.session-token=${fixtures.tokens.admin.super}` },
+  });
+  // Username and, in history, the start day.
+  return (await response.json()).pdfData?.rows.map((row) => `${row[1]} ${row[3]}`);
+};
+check('a late session keeps its day', ['xpt-dua 10/03/2025', 'xpt-satu 10/03/2025'], (await rows('startDate=2025-03-10&endDate=2025-03-10'))?.sort());
+const byId = await rows('routerId=xp_nas');
+check('a router ID finds its sessions', ['xpt-dua', 'xpt-empat', 'xpt-satu', 'xpt_lima'], byId?.map((row) => row.split(' ')[0]).sort());
+check('the same by address', byId, await rows('routerId=192.0.2.201'));
 
 await seed(`DELETE FROM radacct WHERE acctsessionid LIKE 'xp-%'`);
 await seed(`DELETE FROM nas WHERE id = 'xp_nas'`);

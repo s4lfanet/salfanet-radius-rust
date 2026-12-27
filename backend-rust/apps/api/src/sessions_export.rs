@@ -1,5 +1,9 @@
 //! `GET /api/sessions/export`: the accounting rows as an Excel file, or as the table the browser turns into a PDF.
 //! `mode=active` lists open sessions; anything else lists history. As in the legacy route, `type` is not used.
+//!
+//! Two differences from the legacy route, both asked for by the owner. `radacct` holds the company's wall clock
+//! (FreeRADIUS writes it), so days are shown and filtered as stored. And `routerId` is the router's ID, as the admin
+//! page sends it; an address still works.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -70,15 +74,16 @@ fn length(seconds: i64) -> String {
     }
 }
 
-/// `dd/mm/yyyy` in the company's zone. As the legacy route does, the stored time is read as UTC.
-fn day(value: NaiveDateTime, clock: &CompanyClock) -> String {
-    clock.local(value.and_utc()).format("%d/%m/%Y").to_string()
+/// `dd/mm/yyyy` of a stored accounting time, which is already local.
+fn day(value: NaiveDateTime) -> String {
+    value.format("%d/%m/%Y").to_string()
 }
 
 struct Filter<'a> {
     active: bool,
     username: Option<&'a str>,
-    nas: Option<&'a str>,
+    /// The addresses accounting rows of the chosen router can carry.
+    nas: Option<Vec<String>>,
     between: Option<(NaiveDateTime, NaiveDateTime)>,
 }
 
@@ -96,8 +101,13 @@ async fn sessions(pool: &MySqlPool, filter: &Filter<'_>) -> Result<Vec<Session>,
     if let Some(name) = filter.username {
         query.push(" AND username LIKE ").push_bind(like(name));
     }
-    if let Some(nas) = filter.nas {
-        query.push(" AND nasipaddress = ").push_bind(nas.to_owned());
+    if let Some(addresses) = &filter.nas {
+        query.push(" AND nasipaddress IN (");
+        let mut list = query.separated(", ");
+        for address in addresses {
+            list.push_bind(address.clone());
+        }
+        list.push_unseparated(")");
     }
     if let Some((from, to)) = filter.between {
         query.push(" AND acctstarttime >= ").push_bind(from);
@@ -136,6 +146,28 @@ async fn sessions(pool: &MySqlPool, filter: &Filter<'_>) -> Result<Vec<Session>,
             })
         })
         .collect()
+}
+
+/// A router's two addresses for its ID; anything else is taken as an address itself.
+async fn addresses(pool: &MySqlPool, router: &str) -> Result<Vec<String>, sqlx::Error> {
+    let found: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT nasname, ipAddress FROM nas WHERE id = ?")
+            .bind(router)
+            .fetch_optional(pool)
+            .await?;
+    let Some((nas, ip)) = found else {
+        return Ok(vec![router.to_owned()]);
+    };
+    let mut list: Vec<String> = [Some(nas), ip]
+        .into_iter()
+        .flatten()
+        .filter(|address| !address.is_empty())
+        .collect();
+    if list.is_empty() {
+        // A router without any address has no sessions to list.
+        list.push(router.to_owned());
+    }
+    Ok(list)
 }
 
 /// Title, width.
@@ -325,27 +357,36 @@ pub async fn export(
     let between = match (given("startDate"), given("endDate")) {
         (Some(from), Some(to)) if !active => {
             let date = |text: &str| text.parse::<NaiveDate>().map_err(|_| FAILED);
-            // The legacy route reads the first day as UTC and the end of the last day as local time.
             let from = date(from)?.and_hms_opt(0, 0, 0).ok_or(FAILED)?;
-            let to = date(to)?.and_hms_opt(23, 59, 59).ok_or(FAILED)? - clock.offset();
+            let to = date(to)?.and_hms_opt(23, 59, 59).ok_or(FAILED)?;
             Some((from, to))
         }
         _ => None,
     };
+    let nas = match given("routerId") {
+        Some(router) => Some(addresses(&state.pool, router).await.map_err(failed)?),
+        None => None,
+    };
     let filter = Filter {
         active,
         username: given("username"),
-        nas: given("routerId"),
+        nas,
         between,
     };
     let found = sessions(&state.pool, &filter).await.map_err(failed)?;
-    let routers: HashMap<String, String> =
-        sqlx::query_as::<_, (String, String)>("SELECT nasname, name FROM nas")
-            .fetch_all(&state.pool)
-            .await
-            .map_err(failed)?
-            .into_iter()
-            .collect();
+    let mut routers: HashMap<String, String> = HashMap::new();
+    for (nas, ip, name) in sqlx::query_as::<_, (String, Option<String>, String)>(
+        "SELECT nasname, ipAddress, name FROM nas",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(failed)?
+    {
+        if let Some(ip) = ip {
+            routers.entry(ip).or_insert_with(|| name.clone());
+        }
+        routers.insert(nas, name);
+    }
     let lines: Vec<Line> = found
         .into_iter()
         .map(|session| Line {
@@ -354,10 +395,8 @@ pub async fn export(
                 .filter(|name| !name.is_empty())
                 .unwrap_or(&session.nas)
                 .clone(),
-            start: session.start.map(|v| day(v, &clock)).unwrap_or_default(),
-            stop: session
-                .stop
-                .map_or_else(|| "Active".to_owned(), |v| day(v, &clock)),
+            start: session.start.map(day).unwrap_or_default(),
+            stop: session.stop.map_or_else(|| "Active".to_owned(), day),
             duration: if session.seconds == 0 {
                 "N/A".to_owned()
             } else {
