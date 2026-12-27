@@ -2,6 +2,7 @@
 //! `whatsapp.service.ts`, `meta-cloud.ts`, `wa-bsp.ts` and `gokachat.ts`. Failover and the history table are the
 //! caller's work. Errors never carry a request URL: two gateways take their key in the query string.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use reqwest::{Method, RequestBuilder};
@@ -112,7 +113,13 @@ impl Answer {
         match serde_json::from_str(&self.text) {
             Ok(Value::Null) => Err("Cannot read properties of null".to_owned()),
             Ok(value) => Ok(value),
-            Err(_) => Err("Gateway answer is not valid JSON".to_owned()),
+            Err(_) => {
+                // A web page usually means a wrong address; anything else may follow a delivery.
+                if !self.text.trim_start().starts_with('<') {
+                    unsure();
+                }
+                Err("Gateway answer is not valid JSON".to_owned())
+            }
         }
     }
 
@@ -415,6 +422,41 @@ fn meta_base(api_url: &str) -> &str {
     if valid { url } else { DEFAULT }
 }
 
+tokio::task_local! {
+    /// Set while a message is being sent when a call ends without telling whether the gateway took it.
+    static UNSURE: Cell<bool>;
+}
+
+fn unsure() {
+    let _ = UNSURE.try_with(|flag| flag.set(true));
+}
+
+fn sure() {
+    let _ = UNSURE.try_with(|flag| flag.set(false));
+}
+
+/// A message that was not confirmed as delivered.
+#[derive(Debug)]
+pub struct SendError {
+    pub message: String,
+    /// The gateway may have the message: sending it again could deliver it twice.
+    pub uncertain: bool,
+}
+
+/// A gateway's own "no answer in time": `error: 504`, or Baileys giving up while sending.
+fn timed_out_behind(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    let gateway = ["error: 504", "error 504"].iter().any(|mark| {
+        lower.match_indices(mark).any(|(at, _)| {
+            !lower[at + mark.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        })
+    });
+    gateway
+        || lower
+            .find("baileys api error: 500 ")
+            .is_some_and(|at| lower[at..].contains("timed out"))
+}
+
 impl Client {
     /// `baileys_port`: where the legacy `wa-service.js` listens on this machine (`WA_SERVICE_PORT`).
     pub fn new(baileys_port: u16) -> Result<Self, reqwest::Error> {
@@ -434,6 +476,24 @@ impl Client {
 
     /// Sends `message` to `phone` (already cleaned). `Ok` is the gateway's answer, for the history table.
     pub async fn send(
+        &self,
+        provider: &Provider,
+        phone: &str,
+        message: &str,
+    ) -> Result<Value, SendError> {
+        UNSURE
+            .scope(Cell::new(false), async {
+                self.dispatch(provider, phone, message)
+                    .await
+                    .map_err(|message| SendError {
+                        uncertain: UNSURE.with(Cell::get) || timed_out_behind(&message),
+                        message,
+                    })
+            })
+            .await
+    }
+
+    async fn dispatch(
         &self,
         provider: &Provider,
         phone: &str,
@@ -541,7 +601,7 @@ impl Client {
                         response: Some(answer),
                         error: None,
                     },
-                    Err(error) => Tested::failed(error),
+                    Err(error) => Tested::failed(error.message),
                 }
             }
             other => Tested {
@@ -715,6 +775,10 @@ impl Client {
         let text_of = |error: reqwest::Error| {
             // `without_url`: MPWA and Wablas carry the key in the query string.
             let timed_out = error.is_timeout();
+            // A connection that was never made carried no message; one that broke later may have.
+            if timed_out || !error.is_connect() && !error.is_builder() {
+                unsure();
+            }
             tracing::warn!(error = %error.without_url(), "WhatsApp gateway call failed");
             if timed_out {
                 "The operation was aborted due to timeout".to_owned()
@@ -779,9 +843,13 @@ impl Client {
         let status = self
             .request(Method::GET, &format!("{}/api/sessions", p.api_url))?
             .header("X-Api-Key", &p.api_key);
-        let status = self.call(status).await?;
+        // Nothing has been sent yet, so a failure here is a certain one.
+        let status = self.call(status).await.map_err(|error| {
+            sure();
+            format!("WAHA tidak menjawab: {error}")
+        })?;
         if status.ok() {
-            let sessions = status.json()?;
+            let sessions = status.json().inspect_err(|_| sure())?;
             let Some(sessions) = sessions.as_array() else {
                 return Err("sessions.find is not a function".to_owned());
             };
@@ -1238,6 +1306,32 @@ impl Client {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    #[tokio::test]
+    async fn an_unreadable_answer_leaves_delivery_uncertain() {
+        for (status, body, uncertain) in [
+            (200, "OK", true),
+            (200, "<html></html>", false),
+            (500, "no", false),
+        ] {
+            let (client, base, task) = gateway(vec![(status, body)]).await;
+            let mut p = provider("fonnte", "key", "", "");
+            p.api_url = base;
+            let failed = client.send(&p, "62812", "x").await.unwrap_err();
+            assert_eq!(failed.uncertain, uncertain, "{status} {body}");
+            task.await.unwrap();
+        }
+    }
+
+    #[test]
+    fn a_gateway_that_gave_up_waiting_may_have_the_message() {
+        assert!(super::timed_out_behind("WAHA API error: 504 - "));
+        assert!(super::timed_out_behind(
+            "Baileys API error: 500 - Timed Out"
+        ));
+        assert!(!super::timed_out_behind("Fonnte API error: 503 - x"));
+        assert!(!super::timed_out_behind("Fonnte API error: 5040 - x"));
+    }
+
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -1424,7 +1518,10 @@ mod tests {
             ),
         ] {
             let (client, _, _task) = gateway(vec![(status, answer)]).await;
-            assert_eq!(client.send(&p, "62812", "x").await.unwrap_err(), expected);
+            assert_eq!(
+                client.send(&p, "62812", "x").await.unwrap_err().message,
+                expected
+            );
         }
     }
 
@@ -1477,7 +1574,7 @@ mod tests {
         p.api_url = "http://127.0.0.1:1".into();
         let client = Client::new(1).unwrap();
         assert_eq!(
-            client.send(&p, "62812", "x").await.unwrap_err(),
+            client.send(&p, "62812", "x").await.unwrap_err().message,
             "fetch failed"
         );
     }

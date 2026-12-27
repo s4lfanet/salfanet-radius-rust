@@ -314,7 +314,7 @@ async fn send_all(
     }
     if let [target] = targets {
         let sent = client.send(&provider, &target.phone, &target.message).await;
-        return vec![(0, sent.err())];
+        return vec![(0, sent.err().map(|error| error.message))];
     }
     let mut parts = provider.api_key.split(':');
     if parts.next().is_none_or(str::is_empty) || parts.next().is_none_or(str::is_empty) {

@@ -76,11 +76,18 @@ await bill('rm_newbie', 3, { created: raised });
 
 const secret = { 'x-cron-secret': process.env.CRON_SECRET };
 const post = (note, expect, extra = {}) => ({ method: 'POST', path: '/api/cron', body: { type: 'invoice_reminder' }, note, expect, ...extra });
-await scenario('pengingat tagihan', [post('dari cron runner', { status: 200, success: true, 'result.total': 9 }, { headers: secret })]);
+// The note words a failed send differently: the Rust backend no longer retries it, as the legacy does since #315.
+await scenario('pengingat tagihan', [post('dari cron runner', { status: 200, success: true, 'result.total': 9 }, { headers: secret, ignore: ['note'] })]);
+const held = new PrismaClient({ datasourceUrl: new URL(`/${fixtures.rustDatabase}`, process.env.DATABASE_URL).href });
+const [refused] = await held.$queryRawUnsafe(`SELECT sentReminders FROM invoices WHERE id = 'rm_refused'`);
+if (!refused.sentReminders?.includes('w:3')) weak('a refused reminder lost its claim on Rust');
+await held.$disconnect();
+// The pinned legacy code releases that claim; give it back on both so that the later runs compare.
+await seed(`UPDATE invoices SET sentReminders = '["w:3","p:3"]' WHERE id = 'rm_refused'`);
 await scenario('pengingat tagihan: diulang', [post('yang sudah terkirim tidak diulang', { status: 200, 'result.sent': 0 }, { headers: secret })]);
 await seed(`UPDATE whatsapp_templates SET isActive = 0 WHERE type IN ('invoice-reminder', 'invoice-overdue')`);
 await bill('rm_notpl', 3);
-await scenario('pengingat tagihan: template mati', [post('klaim dilepas', { status: 200, 'result.reasons.noTemplate': 2 }, { headers: secret })]);
+await scenario('pengingat tagihan: template mati', [post('klaim dilepas', { status: 200, 'result.reasons.noTemplate': 1 }, { headers: secret })]);
 await seed(`UPDATE whatsapp_reminder_settings SET reminderDays = '[-25]'`);
 await scenario('pengingat tagihan: tidak ada yang jatuh tempo', [post('catatan menjelaskan', { status: 200, 'result.total': 0 }, { headers: secret })]);
 await seed(`UPDATE whatsapp_reminder_settings SET reminderDays = '[]'`);
