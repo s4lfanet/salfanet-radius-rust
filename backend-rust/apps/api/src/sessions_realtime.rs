@@ -224,19 +224,21 @@ pub async fn realtime(
         );
     }
     let total = upload.saturating_add(download);
+    let stats = json!({
+        "total": sessions.len(),
+        "hotspot": sessions.len() - ppp_count,
+        "pppoe": ppp_count,
+        "totalUpload": upload,
+        "totalDownload": download,
+        "totalBandwidth": total,
+        "totalBandwidthFormatted": size(total),
+    });
+    // Keys in the legacy order.
     Ok(Json(json!({
-        "stats": {
-            "total": sessions.len(),
-            "hotspot": sessions.len() - ppp_count,
-            "pppoe": ppp_count,
-            "totalUpload": upload,
-            "totalDownload": download,
-            "totalBandwidth": total,
-            "totalBandwidthFormatted": size(total),
-        },
-        "routersQueried": routers.len(),
         "sessions": sessions,
+        "stats": stats,
         "source": "mikrotik-api",
         "note": "Live data from MikroTik API — no interim-update required",
+        "routersQueried": routers.len(),
     })))
 }
