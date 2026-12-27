@@ -64,6 +64,7 @@ mod portal;
 mod pppoe_approvals;
 mod pppoe_create;
 mod pppoe_profiles;
+mod pppoe_session_sync;
 mod pppoe_status;
 mod pppoe_sync;
 mod pppoe_update;

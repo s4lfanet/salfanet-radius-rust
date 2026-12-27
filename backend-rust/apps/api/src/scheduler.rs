@@ -39,7 +39,7 @@ const fn daily(job: &'static str, schedule: &'static str, hour: u32) -> Def {
     }
 }
 
-const DEFS: [Def; 14] = [
+const DEFS: [Def; 15] = [
     def("pppoe_auto_isolir", "0 * * * *"),
     daily("invoice_generate", "0 7 * * *", 7),
     def("invoice_reminder", "0 * * * *"),
@@ -53,6 +53,7 @@ const DEFS: [Def; 14] = [
     def("external_task_processor", "* * * * *"),
     def("hotspot_voucher_sync", "*/5 * * * *"),
     def("radpostauth_cleanup", "30 3 * * *"),
+    def("pppoe_session_sync", "*/5 * * * *"),
     Def {
         enabled: false,
         ..daily("auto_stop", "0 5 * * *", 5)

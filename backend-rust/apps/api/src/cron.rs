@@ -23,7 +23,7 @@ use sqlx::MySqlPool;
 use crate::{
     AppState, admin, auto_isolir, auto_renewal, auto_stop, cleanup, collector_setoran::now_ms,
     error::ApiError, external_tasks, hotspot_status, invoice_generate, invoice_jobs,
-    invoice_reminder,
+    invoice_reminder, pppoe_session_sync,
 };
 
 const INTERNAL: &str = "Internal server error";
@@ -86,6 +86,7 @@ enum Job {
     TrackingCleanup,
     ExternalTasks,
     VoucherStatus,
+    SessionSync,
 }
 
 impl Job {
@@ -105,6 +106,7 @@ impl Job {
             "tracking_cleanup" => Some(Self::TrackingCleanup),
             "external_task_processor" => Some(Self::ExternalTasks),
             "hotspot_voucher_sync" => Some(Self::VoucherStatus),
+            "pppoe_session_sync" => Some(Self::SessionSync),
             _ => None,
         }
     }
@@ -180,6 +182,10 @@ impl Job {
             Self::VoucherStatus => Done {
                 label: "Hotspot Voucher Sync",
                 result: hotspot_status::job(state).await?,
+            },
+            Self::SessionSync => Done {
+                label: "PPPoE Session Sync",
+                result: pppoe_session_sync::run(state).await,
             },
             Self::TrackingCleanup => Done {
                 label: "Tracking Cleanup",
