@@ -121,7 +121,7 @@ impl Session {
 }
 
 /// `toFixed(2)` of the value in the largest unit, halves rounded up as JavaScript does.
-fn bytes_text(bytes: i64) -> String {
+pub(crate) fn bytes_text(bytes: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let Ok(bytes) = u128::try_from(bytes) else {
         return "0 B".to_owned();
@@ -168,7 +168,7 @@ fn ms(value: NaiveDateTime) -> i64 {
     value.and_utc().timestamp_millis()
 }
 
-fn like(text: &str) -> String {
+pub(crate) fn like(text: &str) -> String {
     let escaped = text
         .replace('\\', "\\\\")
         .replace('%', "\\%")

@@ -85,6 +85,7 @@ mod router_access;
 mod routers_write;
 mod scheduler;
 mod sessions_disconnect;
+mod sessions_export;
 mod sessions_list;
 mod sessions_sync;
 mod speed;
@@ -392,6 +393,7 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/sessions", get(sessions_list::list))
         .route("/api/sessions/sync", post(sessions_sync::sync))
+        .route("/api/sessions/export", get(sessions_export::export))
         .route(
             "/api/sessions/disconnect",
             post(sessions_disconnect::disconnect),

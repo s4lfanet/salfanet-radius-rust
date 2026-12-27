@@ -42,6 +42,7 @@ secrecy = "0.10.3"
 qrcode = { version = "0.15.0", default-features = false }
 png = "0.18.1"
 base64 = "0.23.1"
+rust_xlsxwriter = "0.107.0"
 
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
