@@ -1,5 +1,5 @@
 //! `runInvoiceReminder`: WhatsApp and push for unpaid invoices, on the days and from the hour set in the reminder
-//! settings. Each channel is sent at most once per invoice and scheduled day, claimed in `invoices.sentReminders`
+//! settings. Each channel is attempted once per invoice and scheduled day, claimed in `invoices.sentReminders`
 //! (`w:<day>`, `e:<day>`, `p:<day>`) with the same keys the legacy backend uses, so the two never repeat each other.
 //!
 //! E-mail is not sent by this backend yet: its `e:` claims are left alone and the result says so.
@@ -135,7 +135,7 @@ async fn claim(pool: &MySqlPool, invoice: &str, key: &str, day: i64) -> Result<b
     Ok(true)
 }
 
-/// Undoes a claim after a failed send, so the next run tries again. A failure here only keeps it blocked today.
+/// Undoes a claim when nothing was sent for lack of a template. A failure here only keeps it blocked today.
 async fn release(pool: &MySqlPool, invoice: &str, key: &str) {
     let undo = async {
         let mut tx = pool.begin().await?;
@@ -462,19 +462,19 @@ pub(crate) async fn run(state: &AppState, manual: bool) -> Result<Outcome, sqlx:
                             Ok(None) => Ok(false),
                             Err(error) => Err(error),
                         };
+                        // A failed attempt counts in the batch too.
+                        in_batch += 1;
                         match outcome {
                             Ok(true) => {
-                                in_batch += 1;
                                 any = true;
                             }
                             Ok(false) => {
-                                in_batch += 1;
                                 reasons.no_template += 1;
                                 release(pool, &id, &key).await;
                             }
                             Err(error) => {
+                                // The claim stays: a failed reminder is not sent again by itself.
                                 reasons.wa_failed += 1;
-                                release(pool, &id, &key).await;
                                 errors.push(format!("{number} WA: {error}"));
                             }
                         }
@@ -539,7 +539,10 @@ pub(crate) async fn run(state: &AppState, manual: bool) -> Result<Outcome, sqlx:
             reasons.no_template,
             "gagal: template invoice-reminder/overdue tidak aktif",
         ),
-        (reasons.wa_failed, "gagal dikirim provider WhatsApp"),
+        (
+            reasons.wa_failed,
+            "gagal dikirim WhatsApp dan tidak diulang otomatis; kirim manual dari Riwayat WhatsApp",
+        ),
     ] {
         if count > 0 {
             notes.push(format!("{count} {what}"));

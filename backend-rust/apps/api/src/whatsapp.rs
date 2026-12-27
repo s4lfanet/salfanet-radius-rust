@@ -1,5 +1,5 @@
 //! `WhatsAppService.sendMessage`: one message through the active providers in order of priority, the next one when
-//! one fails, and a `whatsapp_history` row for every attempt.
+//! one certainly fails, and a `whatsapp_history` row for every attempt.
 
 use salfanet_integrations::whatsapp::{Client, Provider, clean_phone};
 use serde_json::{Value, json};
@@ -63,9 +63,20 @@ pub(crate) async fn send_reported(
     for row in &rows {
         let provider = provider_of(row);
         let result = client.send(&provider, &phone, message).await;
+        let result = result.map_err(|error| {
+            let message = if error.uncertain {
+                format!(
+                    "Belum pasti terkirim, cek ponsel tujuan sebelum kirim ulang. {}",
+                    error.message
+                )
+            } else {
+                error.message
+            };
+            (message, error.uncertain)
+        });
         let (status, response) = match &result {
             Ok(answer) => ("sent", answer.to_string()),
-            Err(error) => ("failed", json!({ "error": error }).to_string()),
+            Err((error, _)) => ("failed", json!({ "error": error }).to_string()),
         };
         log(pool, &phone, message, status, &response, &provider).await;
         match result {
@@ -79,11 +90,18 @@ pub(crate) async fn send_reported(
                     attempts,
                 });
             }
-            Err(error) => {
+            Err((error, uncertain)) => {
                 tracing::warn!(provider = %provider.name, kind = %provider.kind, "WhatsApp provider failed");
                 attempts.push(json!({
                     "provider": provider.name, "type": provider.kind, "success": false, "error": error,
                 }));
+                // The next provider is not tried when this one may have delivered.
+                if uncertain {
+                    return Err(Failed {
+                        message: error,
+                        attempts,
+                    });
+                }
                 last = error;
             }
         }
