@@ -471,7 +471,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/registrations,POST,122,frontend,,belum,backend/src/app/api/registrations/route.ts
 /api/sessions,GET,741,admin_app|frontend,GET,lengkap,backend/src/app/api/sessions/route.ts
 /api/sessions/disconnect,POST,480,admin_app|frontend,POST,lengkap,backend/src/app/api/sessions/disconnect/route.ts
-/api/sessions/export,GET,188,admin_app|frontend,,belum,backend/src/app/api/sessions/export/route.ts
+/api/sessions/export,GET,188,admin_app|frontend,GET,lengkap,backend/src/app/api/sessions/export/route.ts
 /api/sessions/realtime,GET,268,,,belum,backend/src/app/api/sessions/realtime/route.ts
 /api/sessions/sync,POST,42,admin_app|frontend,POST,lengkap,backend/src/app/api/sessions/sync/route.ts
 /api/settings/company,GET,49,,GET,lengkap,backend/src/app/api/settings/company/route.ts
