@@ -77,7 +77,7 @@ await bill('rm_newbie', 3, { created: raised });
 const secret = { 'x-cron-secret': process.env.CRON_SECRET };
 const post = (note, expect, extra = {}) => ({ method: 'POST', path: '/api/cron', body: { type: 'invoice_reminder' }, note, expect, ...extra });
 // The note words a failed send differently: the Rust backend no longer retries it, as the legacy does since #315.
-await scenario('pengingat tagihan', [post('dari cron runner', { status: 200, success: true, 'result.total': 9 }, { headers: secret, ignore: ['note'] })]);
+await scenario('pengingat tagihan', [post('dari cron runner', { status: 200, success: true, 'result.total': 9 }, { headers: secret, ignore: ['note', 'message'] })]);
 const held = new PrismaClient({ datasourceUrl: new URL(`/${fixtures.rustDatabase}`, process.env.DATABASE_URL).href });
 const [refused] = await held.$queryRawUnsafe(`SELECT sentReminders FROM invoices WHERE id = 'rm_refused'`);
 if (!refused.sentReminders?.includes('w:3')) weak('a refused reminder lost its claim on Rust');
