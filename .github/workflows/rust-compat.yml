@@ -924,6 +924,17 @@ jobs:
           (cd backend-rust/compat && node cron-session-sync-diff.mjs) | tee "$RUNNER_TEMP/session-sync.txt" | tail -80
           stop_all
 
+      - name: "cron-hotspot-sync-diff.mjs: the hotspot sync job and POST /api/sessions/sync with stand-in routers, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_hsyn" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          CRON_SECRET=compat-ci start_node "$DB" 3101
+          CRON_SECRET=compat-ci RUST_CRON_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node cron-hotspot-sync-diff.mjs) | tee "$RUNNER_TEMP/hotspot-sync.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

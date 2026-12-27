@@ -167,8 +167,8 @@ async fn from_sales(pool: &MySqlPool, scripts: &[(String, String)]) -> Result<us
     Ok(updated)
 }
 
-struct FromRadius {
-    activated: usize,
+pub(crate) struct FromRadius {
+    pub(crate) activated: usize,
     expired: u64,
     total: usize,
 }
@@ -212,6 +212,7 @@ async fn from_radius(pool: &MySqlPool) -> Result<FromRadius, sqlx::Error> {
     let expired = sqlx::query(
         "UPDATE hotspot_vouchers v SET v.status = 'EXPIRED', v.updatedAt = ?
           WHERE v.status IN ('WAITING', 'ACTIVE') AND v.expiresAt < ?
+            AND (v.status = 'ACTIVE' OR EXISTS (SELECT 1 FROM radacct o WHERE o.acctstoptime IS NULL))
             AND NOT EXISTS (SELECT 1 FROM radacct a WHERE a.username = v.code AND a.acctstoptime IS NULL)",
     )
     .bind(now)
@@ -226,15 +227,15 @@ async fn from_radius(pool: &MySqlPool) -> Result<FromRadius, sqlx::Error> {
     })
 }
 
-struct Outcome {
+pub(crate) struct Outcome {
     routers: usize,
-    updated: usize,
+    pub(crate) updated: usize,
     errors: usize,
-    results: Vec<Value>,
-    radius: FromRadius,
+    pub(crate) results: Vec<Value>,
+    pub(crate) radius: FromRadius,
 }
 
-async fn sync_all(pool: &MySqlPool) -> Result<Outcome, sqlx::Error> {
+pub(crate) async fn sync_all(pool: &MySqlPool) -> Result<Outcome, sqlx::Error> {
     let routers = routers(pool).await?;
     let (mut updated, mut errors) = (0, 0);
     let mut results = Vec::with_capacity(routers.len());
