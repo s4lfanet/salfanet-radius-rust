@@ -11,6 +11,7 @@ mod auto_stop;
 mod billing_messages;
 mod body;
 pub mod cache;
+mod check_isolation;
 mod cleanup;
 mod coa;
 mod collector;
@@ -316,6 +317,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/users/status",
             axum::routing::put(pppoe_status::change),
+        )
+        .route(
+            "/api/pppoe/users/check-isolation",
+            get(check_isolation::check),
         )
         .route(
             "/api/pppoe/users/{id}/addons",
