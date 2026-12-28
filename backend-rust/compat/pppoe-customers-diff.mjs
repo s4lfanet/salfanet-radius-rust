@@ -5,23 +5,23 @@ import { compareTables, finish, mask, scenario, seed } from './write-diff.mjs';
 mask(/\b[1-9]\d{7}\b/g, '<number>'); // generated customer numbers
 const old = (day) => `2025-02-0${day} 03:00:00.000`;
 
-await seed(`INSERT INTO pppoe_areas (id, name, isActive, createdAt, updatedAt) VALUES ('pc_area', 'Area PC', 1, '${old(1)}', '${old(1)}')`);
+await seed(`INSERT INTO pppoe_areas (id, name, isActive, createdAt, updatedAt) VALUES ('pcus_area', 'Area Pelanggan PCUS', 1, '${old(1)}', '${old(1)}')`);
 await seed(`INSERT INTO pppoe_profiles (id, name, price, createdAt, updatedAt, downloadSpeed, uploadSpeed, groupName, validityUnit, validityValue)
-  VALUES ('pc_plan', 'Paket PC', 100000, '${old(1)}', '${old(1)}', 20, 10, 'grp_pc', 'MONTHS', 1)`);
+  VALUES ('pcus_plan', 'Paket Pelanggan PCUS', 100000, '${old(1)}', '${old(1)}', 20, 10, 'grp_pcus', 'MONTHS', 1)`);
 const customer = (n, name, phone, active, area) => seed(`INSERT INTO pppoe_customers (id, customerId, name, phone, email, isActive, areaId, createdAt, updatedAt)
-  VALUES ('pc_${n}', 'PC00000${n}', '${name}', '${phone}', 'pc${n}@example.test', ${active}, ${area ? `'pc_area'` : 'NULL'}, '${old(n)}', '${old(n)}')`);
+  VALUES ('pcus_${n}', 'PC00000${n}', '${name}', '${phone}', 'pc${n}@example.test', ${active}, ${area ? `'pcus_area'` : 'NULL'}, '${old(n)}', '${old(n)}')`);
 await customer(1, 'Budi PC', '62810000001', 1, true); // both lines online
 await customer(2, 'Sari PC', '62810000002', 1, false); // one of two online
 await customer(3, 'Tono 100% PC', '62810000003', 0, true); // no line
 const line = (n, owner, user) => seed(`INSERT INTO pppoe_users (id, username, password, name, phone, status, profileId, subscriptionType, postpaidIsolirMode, connectionType, pppoe_customer_id, customer_id, expiredAt, createdAt, updatedAt)
-  VALUES ('pc_u${n}', '${user}', 'x', 'Line ${n}', '628200${n}', 'active', 'pc_plan', 'PREPAID', 'DUE_DATE', 'PPPOE', '${owner}', ${n === 1 ? `'PCLINE1'` : 'NULL'}, ${n === 1 ? `'${old(9)}'` : 'NULL'}, '${old(n)}', '${old(n)}')`);
-await line(1, 'pc_1', 'pc-line-1');
-await line(2, 'pc_1', 'pc-line-2');
-await line(3, 'pc_2', 'pc-line-3');
-await line(4, 'pc_2', 'pc-line-4');
-for (const [n, user] of [[1, 'pc-line-1'], [2, 'pc-line-2'], [3, 'pc-line-3']]) {
+  VALUES ('pcus_u${n}', '${user}', 'x', 'Line ${n}', '628200${n}', 'active', 'pcus_plan', 'PREPAID', 'DUE_DATE', 'PPPOE', '${owner}', ${n === 1 ? `'PCLINE1'` : 'NULL'}, ${n === 1 ? `'${old(9)}'` : 'NULL'}, '${old(n)}', '${old(n)}')`);
+await line(1, 'pcus_1', 'pcus-line-1');
+await line(2, 'pcus_1', 'pcus-line-2');
+await line(3, 'pcus_2', 'pcus-line-3');
+await line(4, 'pcus_2', 'pcus-line-4');
+for (const [n, user] of [[1, 'pcus-line-1'], [2, 'pcus-line-2'], [3, 'pcus-line-3']]) {
   await seed(`INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, acctstarttime, calledstationid, callingstationid, acctterminatecause, framedipaddress)
-    VALUES ('pc-${n}', 'pc-uniq-${n}', '${user}', '192.0.2.1', '${old(n)}', '', '', '', '10.0.0.${n}')`);
+    VALUES ('pcus-${n}', 'pcus-uniq-${n}', '${user}', '192.0.2.1', '${old(n)}', '', '', '', '10.0.0.${n}')`);
 }
 
 const BASE = '/api/pppoe/customers';
@@ -38,15 +38,15 @@ await scenario('reading customers', [
   get('search=PC&status=inactive', 'inactive', { status: 200, 'customers.length': 1 }),
   get('search=PC&status=active&session=online', 'online', { status: 200, 'customers.length': 2 }),
   get('search=PC&session=offline', 'offline', { status: 200, 'customers.length': 1 }),
-  get('id=pc_1', 'one with lines', { status: 200, 'customer.pppoeUsers.length': 2 }),
-  get('id=pc_3', 'one without', { status: 200 }),
-  get('id=pc_none', 'unknown', { status: 404 }),
+  get('id=pcus_1', 'one with lines', { status: 200, 'customer.pppoeUsers.length': 2 }),
+  get('id=pcus_3', 'one without', { status: 200 }),
+  get('id=pcus_none', 'unknown', { status: 404 }),
   { method: 'GET', path: BASE, actor: null, note: 'signed out', expect: { status: 401 } },
   { method: 'GET', path: BASE, actor: 'viewer', note: 'viewer' },
 ]);
 
 await scenario('creating customers', [
-  post({ name: '  Andi PC  ', phone: '62810000010', email: ' andi@example.test ', address: '  ', areaId: 'pc_area' }, 'new', 201),
+  post({ name: '  Andi PC  ', phone: '62810000010', email: ' andi@example.test ', address: '  ', areaId: 'pcus_area' }, 'new', 201),
   post({ name: 'Own number', phone: '62810000011', customerId: 'PCOWN1', areaId: '' }, 'own number', 201),
   post({ name: 'Taken number', phone: '62810000012', customerId: 'PC000001' }, 'a used number is replaced', 201),
   post({ name: 'Again', phone: '62810000001' }, 'phone in use', 409),
@@ -58,23 +58,23 @@ await scenario('creating customers', [
 ]);
 
 await scenario('changing and deleting customers', [
-  put({ id: 'pc_3', name: 'Tono Baru', isActive: true, areaId: null }, 'rename, activate, no area', 200),
-  put({ id: 'pc_3', phone: ' 62810000033 ', email: 't@example.test' }, 'phone', 200),
-  put({ id: 'pc_3' }, 'nothing but the id clears the optional fields', 200),
-  put({ id: 'pc_3', phone: '62810000001' }, 'phone of another', 409),
-  put({ id: 'pc_3', isActive: 'yes' }, 'flag not boolean', 500),
-  put({ id: 'pc_none', name: 'X' }, 'unknown', 404),
+  put({ id: 'pcus_3', name: 'Tono Baru', isActive: true, areaId: null }, 'rename, activate, no area', 200),
+  put({ id: 'pcus_3', phone: ' 62810000033 ', email: 't@example.test' }, 'phone', 200),
+  put({ id: 'pcus_3' }, 'nothing but the id clears the optional fields', 200),
+  put({ id: 'pcus_3', phone: '62810000001' }, 'phone of another', 409),
+  put({ id: 'pcus_3', isActive: 'yes' }, 'flag not boolean', 500),
+  put({ id: 'pcus_none', name: 'X' }, 'unknown', 404),
   put({ name: 'X' }, 'no id', 400),
-  del('id=pc_1', 'has lines', 400),
-  del('id=pc_3', 'delete', 200),
-  del('id=pc_3', 'again', 404),
+  del('id=pcus_1', 'has lines', 400),
+  del('id=pcus_3', 'delete', 200),
+  del('id=pcus_3', 'again', 404),
   del('', 'no id', 400),
 ]);
 await compareTables(['pppoe_customers']);
 
-await seed(`DELETE FROM radacct WHERE acctsessionid LIKE 'pc-%'`);
+await seed(`DELETE FROM radacct WHERE acctsessionid LIKE 'pcus-%'`);
 await seed(`DELETE FROM pppoe_users WHERE id LIKE 'pc\\_%'`);
 await seed('DELETE FROM pppoe_customers');
-await seed(`DELETE FROM pppoe_profiles WHERE id = 'pc_plan'`);
-await seed(`DELETE FROM pppoe_areas WHERE id = 'pc_area'`);
+await seed(`DELETE FROM pppoe_profiles WHERE id = 'pcus_plan'`);
+await seed(`DELETE FROM pppoe_areas WHERE id = 'pcus_area'`);
 await finish();
