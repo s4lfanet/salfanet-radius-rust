@@ -62,6 +62,7 @@ mod payment_lookup;
 mod payment_webhook;
 mod payments_ledger;
 mod portal;
+mod pppoe_activity;
 mod pppoe_approvals;
 mod pppoe_create;
 mod pppoe_customers;
@@ -314,6 +315,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/users/status",
             axum::routing::put(pppoe_status::change),
+        )
+        .route(
+            "/api/pppoe/users/{id}/activity",
+            get(pppoe_activity::activity),
         )
         .route(
             "/api/pppoe/users/bulk-status",
