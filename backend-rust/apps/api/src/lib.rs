@@ -63,6 +63,7 @@ mod payment_webhook;
 mod payments_ledger;
 mod portal;
 mod pppoe_activity;
+mod pppoe_addons;
 mod pppoe_approvals;
 mod pppoe_create;
 mod pppoe_customers;
@@ -315,6 +316,14 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/users/status",
             axum::routing::put(pppoe_status::change),
+        )
+        .route(
+            "/api/pppoe/users/{id}/addons",
+            get(pppoe_addons::list).post(pppoe_addons::add),
+        )
+        .route(
+            "/api/customer-addons/{id}",
+            axum::routing::delete(pppoe_addons::stop),
         )
         .route(
             "/api/pppoe/users/{id}/activity",
