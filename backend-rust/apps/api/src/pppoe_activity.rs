@@ -194,11 +194,14 @@ async fn answer(
             "Invalid limit parameter",
         ));
     };
-    let data = match kind {
+    let mut data = match kind {
         "sessions" => sessions(pool, &username, limit).await?,
         "auth" => sign_ins(pool, &username, limit).await?,
         _ => invoices(pool, id, limit).await?,
     };
+    if limit < 0 {
+        data.reverse();
+    }
     Ok((
         StatusCode::OK,
         Json(json!({ "success": true, "data": data })),
