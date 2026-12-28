@@ -72,6 +72,19 @@ for (const user of ['st_ppp', 'st_new', 'st_hot', 'st_radius', 'st_nort']) {
   await scenario(`status: ${user}`, ['isolated', 'isolated', 'active', 'blocked', 'active', 'stop', 'active'].map((status, n) => put(user, status, `${n + 1}. ${status}`)));
 }
 
+// Many at once: the same rows, router commands and packets, compared below with the rest.
+const many = (body, note, status) => ({ method: 'PUT', path: '/api/pppoe/users/bulk-status', actor: 'super', body, note, expect: { status } });
+const ALL = ['st_ppp', 'st_new', 'st_hot', 'st_radius', 'st_nort'];
+await scenario('status massal', [
+  { ...many({ userIds: ALL, status: 'blocked' }, 'tanpa sesi', 401), actor: undefined },
+  many({ userIds: [], status: 'blocked' }, 'daftar kosong', 400),
+  many({ userIds: 'st_ppp', status: 'blocked' }, 'bukan daftar', 400),
+  many({ userIds: ALL, status: 'suspended' }, 'status tak dikenal', 400),
+  many({ userIds: ['st_tidak_ada'], status: 'blocked' }, 'tak dikenal', 404),
+  many({ userIds: [12], status: 'blocked' }, 'id bukan teks', 500),
+  ...['isolated', 'active', 'blocked', 'active', 'stop', 'active'].map((status, n) => many({ userIds: [...ALL, 'st_ppp', 'st_tidak_ada'], status }, `${n + 1}. ${status}`, 200)),
+]);
+
 const sorted = (side) => heard[side].map((c) => JSON.stringify(c)).sort();
 check('perintah router', sorted('legacy'), sorted('rust'));
 const radclient = (side) => {

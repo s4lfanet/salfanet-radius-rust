@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 28 Des 2026 (pelanggan PPPoE):** `/api/pppoe/customers` (daftar, detail, tambah, ubah, hapus) sudah ada di Rust.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 28 Des 2026 (status massal):** `PUT /api/pppoe/users/bulk-status` sudah ada di Rust.
+
+**Diperbarui 28 Des 2026 (pelanggan PPPoE):** `/api/pppoe/customers` (daftar, detail, tambah, ubah, hapus) sudah ada di Rust.
 
 **Diperbarui 28 Des 2026 (sesi realtime):** `GET /api/sessions/realtime` (data langsung dari router, hanya baca) sudah ada di Rust.
 
