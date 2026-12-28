@@ -171,7 +171,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/cron/schedules,DELETE|GET|PUT,85,admin_app|frontend,,belum,backend/src/app/api/cron/schedules/route.ts
 /api/cron/status,GET,21,frontend,,belum,backend/src/app/api/cron/status/route.ts
 /api/cron/telegram,GET|POST,78,frontend,,belum,backend/src/app/api/cron/telegram/route.ts
-/api/customer-addons/:id,DELETE,98,admin_app|frontend,,belum,backend/src/app/api/customer-addons/[id]/route.ts
+/api/customer-addons/:id,DELETE,98,admin_app|frontend,DELETE,lengkap,backend/src/app/api/customer-addons/[id]/route.ts
 /api/customer/app-notices,GET,31,customer_app,GET,lengkap,backend/src/app/api/customer/app-notices/route.ts
 /api/customer/auth/bypass-login,POST,127,frontend,POST,lengkap,backend/src/app/api/customer/auth/bypass-login/route.ts
 /api/customer/auth/login,POST,131,customer_app|frontend,POST,lengkap,backend/src/app/api/customer/auth/login/route.ts
@@ -422,7 +422,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/users,DELETE|GET|POST|PUT,141,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,sebagian,backend/src/app/api/pppoe/users/route.ts
 /api/pppoe/users/:id,GET|PUT,49,admin_app|frontend,GET|PUT,sebagian,backend/src/app/api/pppoe/users/[id]/route.ts
 /api/pppoe/users/:id/activity,GET,160,admin_app|frontend,GET,lengkap,backend/src/app/api/pppoe/users/[id]/activity/route.ts
-/api/pppoe/users/:id/addons,GET|POST,170,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/[id]/addons/route.ts
+/api/pppoe/users/:id/addons,GET|POST,170,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/pppoe/users/[id]/addons/route.ts
 /api/pppoe/users/:id/extend,POST,345,frontend,POST,lengkap,backend/src/app/api/pppoe/users/[id]/extend/route.ts
 /api/pppoe/users/:id/mark-paid,POST,370,admin_app|frontend,POST,lengkap,backend/src/app/api/pppoe/users/[id]/mark-paid/route.ts
 /api/pppoe/users/:id/promise,DELETE|GET|POST,336,frontend,DELETE|GET|POST,lengkap,backend/src/app/api/pppoe/users/[id]/promise/route.ts

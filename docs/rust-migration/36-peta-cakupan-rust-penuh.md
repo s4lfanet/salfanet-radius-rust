@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 28 Des 2026 (aktivitas pelanggan):** `GET /api/pppoe/users/:id/activity` sudah ada di Rust.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 29 Des 2026 (addon pelanggan):** `GET/POST /api/pppoe/users/:id/addons` dan `DELETE /api/customer-addons/:id` sudah ada di Rust.
+
+**Diperbarui 28 Des 2026 (aktivitas pelanggan):** `GET /api/pppoe/users/:id/activity` sudah ada di Rust.
 
 **Diperbarui 28 Des 2026 (status massal):** `PUT /api/pppoe/users/bulk-status` sudah ada di Rust.
 
