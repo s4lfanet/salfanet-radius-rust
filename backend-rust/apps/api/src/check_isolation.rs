@@ -200,7 +200,7 @@ async fn answer(
         return Ok(refused(StatusCode::NOT_FOUND, "User not found"));
     };
     let Some(user) = sqlx::query(
-        "SELECT u.id, u.username, u.name, u.phone, u.email, u.address, u.customerId,
+        "SELECT u.id, u.username, u.name, u.phone, u.email, u.address, u.customer_id AS customerId,
                 CAST(u.status AS CHAR) AS status, u.expiredAt, p.name AS profile,
                 CAST(p.price AS SIGNED) AS price, a.name AS area
            FROM pppoe_users u LEFT JOIN pppoe_profiles p ON p.id = u.profileId
