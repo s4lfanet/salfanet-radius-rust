@@ -64,6 +64,7 @@ mod payments_ledger;
 mod portal;
 mod pppoe_approvals;
 mod pppoe_create;
+mod pppoe_customers;
 mod pppoe_profiles;
 mod pppoe_session_sync;
 mod pppoe_status;
@@ -177,6 +178,13 @@ const API_HEADERS: [(HeaderName, &str); 5] = [
 /// Only reads are registered here; nginx keeps every other method on Node.
 fn api_routes() -> Router<Arc<AppState>> {
     let mut routes = Router::new()
+        .route(
+            "/api/pppoe/customers",
+            get(pppoe_customers::list)
+                .post(pppoe_customers::create)
+                .put(pppoe_customers::update)
+                .delete(pppoe_customers::delete),
+        )
         .route(
             "/api/pppoe/areas",
             get(admin::areas)
