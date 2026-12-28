@@ -3,8 +3,11 @@
 //!
 //! Router and session changes need `RUST_ROUTER_ACCESS_ENABLED=true`. Not in Rust yet: the isolation e-mail and the
 //! browser push. A notification of type reactivated or status change reaches the admin bell and admin app only.
+//!
+//! `PUT /api/pppoe/users/bulk-status` does the same for many customers, without the log entry and the notifications.
+//! As in the legacy route, it also disables the hotspot user of an isolated customer.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{Json, body::Bytes, extract::State, http::HeaderMap, http::StatusCode};
 use salfanet_domain::{
@@ -14,6 +17,7 @@ use salfanet_domain::{
 use salfanet_integrations::mikrotik::access;
 use serde_json::{Value, json};
 use sqlx::{MySqlPool, Row};
+use tokio::task::JoinSet;
 
 use crate::{
     AppState, admin::require_admin, areas::client_address, auto_isolir, body::Body,
@@ -111,7 +115,7 @@ pub async fn change(
         "Salfanet-{}",
         customer.id.chars().take(8).collect::<String>()
     );
-    on_router(&state, &customer, status, Some(&comment)).await;
+    on_router(&state, &customer, status, Some(&comment), false).await;
     let coa = router_access::disconnect(&state, &customer.username).await;
 
     let email: Option<String> = sqlx::query_scalar("SELECT email FROM admin_users WHERE id = ?")
@@ -155,13 +159,88 @@ pub async fn change(
     ))
 }
 
+const BULK_FAILED: ApiError = ApiError::Failed("Failed to update status");
+/// Sessions dropped at the same time.
+const DROPS_AT_ONCE: usize = 10;
+
+fn bulk_failed(error: impl std::fmt::Display) -> ApiError {
+    tracing::error!(%error, "bulk status change failed");
+    BULK_FAILED
+}
+
+fn refused(message: &str) -> ApiError {
+    ApiError::Rejected(StatusCode::BAD_REQUEST, message.to_owned())
+}
+
+pub async fn bulk(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    require_admin(&state, &headers, &["customers.edit"]).await?;
+    let body = Body::parse(&bytes).ok_or(BULK_FAILED)?;
+    let ids = body
+        .get("userIds")
+        .and_then(Value::as_array)
+        .filter(|ids| !ids.is_empty())
+        .ok_or_else(|| refused("Missing or invalid userIds"))?;
+    let status = body
+        .get("status")
+        .and_then(Value::as_str)
+        .and_then(Status::parse)
+        .ok_or_else(|| refused("Invalid status. Must be: active, isolated, blocked, or stop"))?;
+    let ids: BTreeSet<&str> = ids
+        .iter()
+        .map(|id| id.as_str().ok_or(BULK_FAILED))
+        .collect::<Result<_, _>>()?;
+
+    let mut customers = Vec::new();
+    for id in ids {
+        customers.extend(load(&state.pool, id).await.map_err(bulk_failed)?);
+    }
+    if customers.is_empty() {
+        return Err(ApiError::Rejected(
+            StatusCode::NOT_FOUND,
+            "No users found".to_owned(),
+        ));
+    }
+    for customer in &customers {
+        write(&state.pool, customer, status)
+            .await
+            .map_err(bulk_failed)?;
+        let comment = format!(
+            "Salfanet-{}",
+            customer.id.chars().take(8).collect::<String>()
+        );
+        on_router(&state, customer, status, Some(&comment), true).await;
+    }
+
+    let total = customers.len();
+    // The legacy answer counts every attempt; without router access nothing is attempted.
+    let disconnected = if state.router_access { total } else { 0 };
+    for group in customers.chunks(DROPS_AT_ONCE) {
+        let mut drops = JoinSet::new();
+        for customer in group {
+            let (state, username) = (Arc::clone(&state), customer.username.clone());
+            drops.spawn(async move { router_access::disconnect(&state, &username).await });
+        }
+        while drops.join_next().await.is_some() {}
+    }
+    Ok(Json(json!({
+        "success": true,
+        "updated": total,
+        "status": status.name(),
+        "coa": { "total": total, "disconnected": disconnected, "failed": total - disconnected },
+    })))
+}
+
 /// Isolates a customer whose promise to pay was cancelled, and tells them unless they were isolated already.
 pub(crate) async fn isolate(state: &AppState, id: &str) -> Result<(), sqlx::Error> {
     let Some(customer) = load(&state.pool, id).await? else {
         return Ok(());
     };
     write(&state.pool, &customer, Status::Isolated).await?;
-    on_router(state, &customer, Status::Isolated, None).await;
+    on_router(state, &customer, Status::Isolated, None, false).await;
     router_access::disconnect(state, &customer.username).await;
     if customer.status != "isolated"
         && let Err(error) = auto_isolir::notify(state, &customer.id).await
@@ -293,7 +372,13 @@ async fn write(pool: &MySqlPool, who: &Customer, status: Status) -> Result<(), s
 
 /// A router in local mode: the PPP secret or hotspot user follows the status, and sessions are dropped whenever the
 /// profile they signed in with no longer applies.
-async fn on_router(state: &AppState, who: &Customer, status: Status, comment: Option<&str>) {
+async fn on_router(
+    state: &AppState,
+    who: &Customer,
+    status: Status,
+    comment: Option<&str>,
+    isolated_hotspot_off: bool,
+) {
     let Some(router) = who
         .router
         .as_deref()
@@ -313,7 +398,8 @@ async fn on_router(state: &AppState, who: &Customer, status: Status, comment: Op
     let disabled = matches!(status, Status::Blocked | Status::Stop);
     let hotspot = who.connection == "HOTSPOT";
     let changed = if hotspot {
-        access::set_hotspot_user(&endpoint, username, &who.password, disabled, comment).await
+        let off = disabled || (isolated_hotspot_off && status == Status::Isolated);
+        access::set_hotspot_user(&endpoint, username, &who.password, off, comment).await
     } else if disabled {
         access::disable_ppp_secret(&endpoint, username, &who.password, comment).await
     } else {

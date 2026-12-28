@@ -316,6 +316,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::put(pppoe_status::change),
         )
         .route(
+            "/api/pppoe/users/bulk-status",
+            axum::routing::put(pppoe_status::bulk),
+        )
+        .route(
             "/api/pppoe/users/{id}",
             get(admin::customer).put(pppoe_update::one),
         )
