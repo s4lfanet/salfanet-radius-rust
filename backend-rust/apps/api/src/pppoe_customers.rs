@@ -21,7 +21,6 @@ use crate::{
     collector_setoran::now_ms,
     error::ApiError,
     query::Params,
-    sessions_list::like,
 };
 
 const INTERNAL: &str = "Internal server error";
@@ -113,7 +112,8 @@ async fn all(pool: &MySqlPool, params: &Params) -> Result<Vec<Value>, sqlx::Erro
            FROM pppoe_customers c LEFT JOIN pppoe_areas a ON a.id = c.areaId WHERE 1 = 1",
     );
     if let Some(search) = given("search") {
-        let pattern = like(search);
+        // As the legacy ORM does, `%` and `_` in the search stay wildcards.
+        let pattern = format!("%{search}%");
         query.push(" AND (");
         let mut any = query.separated(" OR ");
         for column in ["c.name", "c.phone", "c.email", "c.customerId"] {

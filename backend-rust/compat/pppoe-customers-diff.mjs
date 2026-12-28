@@ -2,8 +2,13 @@
 // delete, and the rows left behind.
 import { compareTables, finish, mask, scenario, seed } from './write-diff.mjs';
 
-mask(/\b[1-9]\d{7}\b/g, '<number>'); // generated customer numbers
+mask(/PC[1-9]\d{7}\b/g, 'PC<number>'); // generated customer numbers
 const old = (day) => `2025-02-0${day} 03:00:00.000`;
+
+// Earlier scripts leave a three-letter prefix behind, which makes every generated number too long for its column.
+await seed('CREATE TABLE pcus_keep_company AS SELECT id, customerIdPrefix, updatedAt FROM companies');
+const prefix = (value) => seed(`UPDATE companies SET customerIdPrefix = '${value}'`);
+await prefix('PC');
 
 await seed(`INSERT INTO pppoe_areas (id, name, isActive, createdAt, updatedAt) VALUES ('pcus_area', 'Area Pelanggan PCUS', 1, '${old(1)}', '${old(1)}')`);
 await seed(`INSERT INTO pppoe_profiles (id, name, price, createdAt, updatedAt, downloadSpeed, uploadSpeed, groupName, validityUnit, validityValue)
@@ -26,14 +31,15 @@ for (const [n, user] of [[1, 'pcus-line-1'], [2, 'pcus-line-2'], [3, 'pcus-line-
 
 const BASE = '/api/pppoe/customers';
 const get = (query, note, expect) => ({ method: 'GET', path: `${BASE}?${query}`, actor: 'super', note, expect });
-const post = (body, note, status) => ({ method: 'POST', path: BASE, actor: 'super', body, note, expect: { status } });
+// The two backends make their row ids differently.
+const post = (body, note, status) => ({ method: 'POST', path: BASE, actor: 'super', body, note, expect: { status }, ignore: status === 201 ? ['id'] : [] });
 const put = (body, note, status) => ({ method: 'PUT', path: BASE, actor: 'super', body, note, expect: { status } });
 const del = (query, note, status) => ({ method: 'DELETE', path: `${BASE}?${query}`, actor: 'super', note, expect: { status } });
 
 await scenario('reading customers', [
   get('', 'everything', { status: 200 }),
   get('search=PC', 'search', { status: 200, 'customers.length': 3 }),
-  get('search=100%25', 'a percent sign is text', { status: 200, 'customers.length': 1 }),
+  get('search=100%25', 'a percent sign is a wildcard', { status: 200 }),
   get('search=pc2@example', 'by e-mail', { status: 200, 'customers.length': 1 }),
   get('search=PC&status=inactive', 'inactive', { status: 200, 'customers.length': 1 }),
   get('search=PC&status=active&session=online', 'online', { status: 200, 'customers.length': 2 }),
@@ -57,6 +63,10 @@ await scenario('creating customers', [
   { method: 'POST', path: BASE, actor: 'viewer', body: { name: 'V', phone: '62810000016' }, note: 'viewer' },
 ]);
 
+// A known fault of the legacy route, kept: prefix and eight digits do not fit in ten characters.
+await prefix('PC-');
+await scenario('a three-letter prefix', [post({ name: 'Prefix', phone: '62810000017' }, 'number does not fit', 500)]);
+
 await scenario('changing and deleting customers', [
   put({ id: 'pcus_3', name: 'Tono Baru', isActive: true, areaId: null }, 'rename, activate, no area', 200),
   put({ id: 'pcus_3', phone: ' 62810000033 ', email: 't@example.test' }, 'phone', 200),
@@ -73,8 +83,10 @@ await scenario('changing and deleting customers', [
 await compareTables(['pppoe_customers']);
 
 await seed(`DELETE FROM radacct WHERE acctsessionid LIKE 'pcus-%'`);
-await seed(`DELETE FROM pppoe_users WHERE id LIKE 'pc\\_%'`);
+await seed(`DELETE FROM pppoe_users WHERE id LIKE 'pcus%'`);
 await seed('DELETE FROM pppoe_customers');
+await seed('UPDATE companies c JOIN pcus_keep_company k ON k.id = c.id SET c.customerIdPrefix = k.customerIdPrefix, c.updatedAt = k.updatedAt');
+await seed('DROP TABLE pcus_keep_company');
 await seed(`DELETE FROM pppoe_profiles WHERE id = 'pcus_plan'`);
 await seed(`DELETE FROM pppoe_areas WHERE id = 'pcus_area'`);
 await finish();
