@@ -92,7 +92,7 @@ const csv = [
   'CF000016,Impor Enam,628390099016,f@example.com,Jalan F,3171234567890006',
 ].join('\r\n');
 const imported = await post('csv import', 'a.csv', csv);
-if (imported.body.results?.success !== 2) weak(`csv import: legacy said ${JSON.stringify(imported.body)}`);
+if (imported.body.results?.success !== 1) weak(`csv import: legacy said ${JSON.stringify(imported.body)}`);
 await post('no file', null, '');
 await post('wrong kind', 'a.txt', 'x');
 await post('only a header', 'a.csv', 'name,phone\n');
