@@ -990,6 +990,17 @@ jobs:
           (cd backend-rust/compat && node pppoe-addons-diff.mjs) | tee "$RUNNER_TEMP/pppoe-addons.txt" | tail -80
           stop_all
 
+      - name: "check-isolation-diff.mjs: what the isolated page asks about a customer, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_chis" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node check-isolation-diff.mjs) | tee "$RUNNER_TEMP/check-isolation.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

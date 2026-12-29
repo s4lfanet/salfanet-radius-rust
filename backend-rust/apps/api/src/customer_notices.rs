@@ -37,7 +37,7 @@ struct Event {
 }
 
 /// `Intl.NumberFormat('id-ID', { currency: 'IDR' })`: a no-break space after the sign.
-fn rupiah(amount: i64) -> String {
+pub(crate) fn rupiah(amount: i64) -> String {
     let sign = if amount < 0 { "-" } else { "" };
     format!("{sign}Rp\u{a0}{}", thousands(amount.abs()))
 }

@@ -432,7 +432,7 @@ async fn template(pool: &MySqlPool, selected: &str) -> Result<Option<String>, sq
 }
 
 /// `renderIsolationTemplate` without escaping: `{{ name }}` becomes its value, an unknown name nothing.
-fn fill(template: &str, values: &[(&str, String)]) -> String {
+pub(crate) fn fill(template: &str, values: &[(&str, String)]) -> String {
     let mut out = String::new();
     let mut rest = template;
     while let Some(start) = rest.find("{{") {
@@ -463,7 +463,7 @@ fn fill(template: &str, values: &[(&str, String)]) -> String {
 }
 
 /// `05 Januari 2026`, on Jakarta time whatever the company's zone, as the legacy function writes it.
-fn long_date(at: NaiveDateTime) -> String {
+pub(crate) fn long_date(at: NaiveDateTime) -> String {
     const MONTHS: [&str; 12] = [
         "Januari",
         "Februari",
@@ -486,7 +486,7 @@ fn long_date(at: NaiveDateTime) -> String {
 }
 
 /// `encodeURIComponent`.
-fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(b).to_string(),
@@ -499,7 +499,7 @@ fn encode(text: &str) -> String {
 }
 
 /// `phoneForWaLink`.
-fn wa_link_number(phone: &str) -> String {
+pub(crate) fn wa_link_number(phone: &str) -> String {
     let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
     match digits.strip_prefix('0') {
         Some(rest) => format!("62{rest}"),
