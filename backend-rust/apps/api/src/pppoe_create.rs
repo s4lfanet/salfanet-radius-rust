@@ -357,7 +357,10 @@ impl Bill<'_> {
 }
 
 /// `installerIdForTechnician`: the installer linked to the technician, by name if need be, else a new one.
-async fn installer_of(pool: &MySqlPool, technician: &str) -> Result<Option<String>, sqlx::Error> {
+pub(crate) async fn installer_of(
+    pool: &MySqlPool,
+    technician: &str,
+) -> Result<Option<String>, sqlx::Error> {
     let linked: Option<String> =
         sqlx::query_scalar("SELECT id FROM installers WHERE technician_id = ?")
             .bind(technician)
