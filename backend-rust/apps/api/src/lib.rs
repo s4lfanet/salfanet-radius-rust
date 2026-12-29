@@ -45,6 +45,7 @@ mod hotspot_profiles;
 mod hotspot_status;
 mod hotspot_sync;
 mod hotspot_vouchers;
+mod installer_manage;
 mod installers;
 mod internal;
 mod invoice_generate;
@@ -319,6 +320,14 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/users/status",
             axum::routing::put(pppoe_status::change),
+        )
+        .route(
+            "/api/pppoe/installers/import-technicians",
+            get(installer_manage::waiting).post(installer_manage::import),
+        )
+        .route(
+            "/api/pppoe/installers/{id}",
+            axum::routing::patch(installer_manage::change),
         )
         .route("/api/pppoe/users/export", get(users_export::export))
         .route(

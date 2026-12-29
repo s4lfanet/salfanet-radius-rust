@@ -31,7 +31,7 @@ fn is_js_space(c: char) -> bool {
 }
 
 /// `name.trim().replace(/\s+/g, ' ')`
-fn tidy(name: &str) -> String {
+pub(crate) fn tidy(name: &str) -> String {
     name.split(is_js_space)
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()

@@ -414,8 +414,8 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/customers/bulk,GET|POST,262,,,belum,backend/src/app/api/pppoe/customers/bulk/route.ts
 /api/pppoe/customers/export,GET,78,,,belum,backend/src/app/api/pppoe/customers/export/route.ts
 /api/pppoe/installers,GET|POST,83,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/pppoe/installers/route.ts
-/api/pppoe/installers/:id,PATCH,68,admin_app|frontend,,belum,backend/src/app/api/pppoe/installers/[id]/route.ts
-/api/pppoe/installers/import-technicians,GET|POST,62,admin_app|frontend,,belum,backend/src/app/api/pppoe/installers/import-technicians/route.ts
+/api/pppoe/installers/:id,PATCH,68,admin_app|frontend,PATCH,lengkap,backend/src/app/api/pppoe/installers/[id]/route.ts
+/api/pppoe/installers/import-technicians,GET|POST,62,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/pppoe/installers/import-technicians/route.ts
 /api/pppoe/profiles,DELETE|GET|POST|PUT,410,admin_app|collector_app|frontend,DELETE|GET|POST|PUT,lengkap,backend/src/app/api/pppoe/profiles/route.ts
 /api/pppoe/profiles/sync-mikrotik,GET|POST|PUT,379,admin_app|frontend,,belum,backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts
 /api/pppoe/profiles/sync-radius,POST,179,admin_app|frontend,POST,lengkap,backend/src/app/api/pppoe/profiles/sync-radius/route.ts
