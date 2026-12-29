@@ -30,7 +30,7 @@ const FAILED: ApiError = ApiError::Failed("Export failed");
 const HISTORY_LIMIT: u32 = 10_000;
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /// As `date-fns` writes them in Indonesian.
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des",
 ];
 
