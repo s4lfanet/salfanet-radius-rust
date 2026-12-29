@@ -97,6 +97,7 @@ mod speed;
 pub use scheduler::start as start_scheduler;
 mod system;
 mod totp;
+mod users_export;
 mod voucher_print;
 mod webhook_balance;
 mod webhook_voucher;
@@ -312,12 +313,13 @@ fn api_routes() -> Router<Arc<AppState>> {
         )
         .route("/api/dashboard/new-customers", get(activity::new_customers))
         .route("/api/dashboard/revenue-trend", get(activity::revenue_trend))
-        // Static siblings such as `/api/pppoe/users/export` stay on Node, so
+        // Static siblings that are not ported yet stay on Node, so
         // the proxy must not forward them here.
         .route(
             "/api/pppoe/users/status",
             axum::routing::put(pppoe_status::change),
         )
+        .route("/api/pppoe/users/export", get(users_export::export))
         .route(
             "/api/pppoe/users/check-isolation",
             get(check_isolation::check),

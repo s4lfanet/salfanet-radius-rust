@@ -1001,6 +1001,17 @@ jobs:
           (cd backend-rust/compat && node check-isolation-diff.mjs) | tee "$RUNNER_TEMP/check-isolation.txt" | tail -80
           stop_all
 
+      - name: "users-export-diff.mjs: the customer export as a file and as a PDF table, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_uxpo" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node users-export-diff.mjs) | tee "$RUNNER_TEMP/users-export.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
