@@ -1012,6 +1012,17 @@ jobs:
           (cd backend-rust/compat && node users-export-diff.mjs) | tee "$RUNNER_TEMP/users-export.txt" | tail -80
           stop_all
 
+      - name: "pppoe-bulk-update-diff.mjs: many customers changed at once, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_bupd" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node pppoe-bulk-update-diff.mjs) | tee "$RUNNER_TEMP/pppoe-bulk-update.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail

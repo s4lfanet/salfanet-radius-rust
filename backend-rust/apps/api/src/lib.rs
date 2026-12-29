@@ -66,6 +66,7 @@ mod portal;
 mod pppoe_activity;
 mod pppoe_addons;
 mod pppoe_approvals;
+mod pppoe_bulk_update;
 mod pppoe_create;
 mod pppoe_customers;
 mod pppoe_profiles;
@@ -320,6 +321,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::put(pppoe_status::change),
         )
         .route("/api/pppoe/users/export", get(users_export::export))
+        .route(
+            "/api/pppoe/users/bulk-update",
+            axum::routing::put(pppoe_bulk_update::update),
+        )
         .route(
             "/api/pppoe/users/check-isolation",
             get(check_isolation::check),
