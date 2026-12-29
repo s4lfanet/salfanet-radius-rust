@@ -76,7 +76,10 @@ const upload = async (base, name, content, actor) => {
 };
 const post = async (label, name, content, actor = 'super') => {
   const [legacy, rust] = [await upload(bases[0], name, content, actor), await upload(bases[1], name, content, actor)];
-  check(label, legacy, rust);
+  // A row the database refuses carries Prisma's own text on the legacy side.
+  const plain = ({ status, body }) => ({ status, body: body.results ? { ...body, results: { ...body.results,
+    errors: body.results.errors.map((e) => (/prisma|tidak dapat disimpan/i.test(e.error) ? { ...e, error: 'database refused' } : e)) } } : body });
+  check(label, plain(legacy), plain(rust));
   return legacy;
 };
 const csv = [
@@ -86,6 +89,7 @@ const csv = [
   ',,628390099013,,,',
   ',Impor Empat,628390099001,,,',
   ',Impor Lima,628390099015,,,123',
+  'CF000016,Impor Enam,628390099016,f@example.com,Jalan F,3171234567890006',
 ].join('\r\n');
 const imported = await post('csv import', 'a.csv', csv);
 if (imported.body.results?.success !== 2) weak(`csv import: legacy said ${JSON.stringify(imported.body)}`);
