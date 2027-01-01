@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 29 Des 2026 (instalatur):** `PATCH /api/pppoe/installers/:id` dan `GET/POST /api/pppoe/installers/import-technicians` sudah ada di Rust.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 29 Des 2026 (impor dan ekspor data pelanggan):** `GET /api/pppoe/customers/export` dan `GET/POST /api/pppoe/customers/bulk` sudah ada di Rust.
+
+**Diperbarui 29 Des 2026 (instalatur):** `PATCH /api/pppoe/installers/:id` dan `GET/POST /api/pppoe/installers/import-technicians` sudah ada di Rust.
 
 **Diperbarui 29 Des 2026 (ubah massal pelanggan):** `PUT /api/pppoe/users/bulk-update` sudah ada di Rust.
 

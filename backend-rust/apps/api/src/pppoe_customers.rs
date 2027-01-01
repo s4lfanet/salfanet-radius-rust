@@ -226,7 +226,10 @@ fn number(prefix: &str) -> String {
     )
 }
 
-async fn unused_number(pool: &MySqlPool, given: Option<String>) -> Result<String, sqlx::Error> {
+pub(crate) async fn unused_number(
+    pool: &MySqlPool,
+    given: Option<String>,
+) -> Result<String, sqlx::Error> {
     let prefix: Option<Option<String>> =
         sqlx::query_scalar("SELECT customerIdPrefix FROM companies LIMIT 1")
             .fetch_optional(pool)

@@ -26,6 +26,7 @@ mod company_settings;
 mod cron;
 mod customer_auth;
 mod customer_dashboard;
+mod customer_files;
 mod customer_notices;
 mod customer_payments;
 mod customer_reads;
@@ -328,6 +329,11 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/installers/{id}",
             axum::routing::patch(installer_manage::change),
+        )
+        .route("/api/pppoe/customers/export", get(customer_files::export))
+        .route(
+            "/api/pppoe/customers/bulk",
+            get(customer_files::template).post(customer_files::import),
         )
         .route("/api/pppoe/users/export", get(users_export::export))
         .route(

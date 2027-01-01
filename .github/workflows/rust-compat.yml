@@ -1034,6 +1034,17 @@ jobs:
           (cd backend-rust/compat && node installer-manage-diff.mjs) | tee "$RUNNER_TEMP/installer-manage.txt" | tail -80
           stop_all
 
+      - name: "customer-files-diff.mjs: customer export, import template and import, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_cfil" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node customer-files-diff.mjs) | tee "$RUNNER_TEMP/customer-files.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
