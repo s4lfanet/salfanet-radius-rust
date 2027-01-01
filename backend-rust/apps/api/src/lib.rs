@@ -68,6 +68,7 @@ mod portal;
 mod pppoe_activity;
 mod pppoe_addons;
 mod pppoe_approvals;
+mod pppoe_bulk_sync;
 mod pppoe_bulk_update;
 mod pppoe_create;
 mod pppoe_customers;
@@ -334,6 +335,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/customers/bulk",
             get(customer_files::template).post(customer_files::import),
+        )
+        .route(
+            "/api/pppoe/users/bulk-sync-radius",
+            post(pppoe_bulk_sync::bulk_sync_radius),
         )
         .route("/api/pppoe/users/export", get(users_export::export))
         .route(
