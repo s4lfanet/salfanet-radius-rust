@@ -84,7 +84,9 @@ const [legacy, rust] = [await kept(fixtures.database), await kept(fixtures.rustD
 for (const key of ['bills', 'lines', 'shaped', 'admin', 'notices', 'history', 'locks']) check(key, legacy[key], rust[key]);
 
 const mine = [...new Set(legacy.bills.map((b) => b.userId).filter((u) => u.startsWith('ag_')))].sort().join(' ');
-const wanted = 'ag_addon ag_b1 ag_b15 ag_b31 ag_bnull ag_disc ag_h7 ag_late ag_newfree ag_ppn ag_soon ag_void';
+// On the 1st, the day a postpaid cycle is due, ag_newbill is billed too.
+const newbill = today.getUTCDate() === 1 ? 'ag_newbill ' : '';
+const wanted = `ag_addon ag_b1 ag_b15 ag_b31 ag_bnull ag_disc ag_h7 ag_late ${newbill}ag_newfree ag_ppn ag_soon ag_void`;
 if (mine !== wanted) weak(`legacy billed ${mine}`);
 if (!legacy.shaped) weak('legacy ids, numbers or links are not shaped as expected');
 if (!legacy.bills.length || !legacy.notices.length) weak('legacy left no bills or no customer notices');
