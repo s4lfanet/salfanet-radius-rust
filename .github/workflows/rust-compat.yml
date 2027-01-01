@@ -1045,6 +1045,17 @@ jobs:
           (cd backend-rust/compat && node customer-files-diff.mjs) | tee "$RUNNER_TEMP/customer-files.txt" | tail -80
           stop_all
 
+      - name: "bulk-sync-radius-diff.mjs: re-sync of the RADIUS rows, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_bsyn" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node bulk-sync-radius-diff.mjs) | tee "$RUNNER_TEMP/bulk-sync-radius.txt" | tail -80
+          stop_all
+
       - name: "writes-pppoe-status.mjs: customer status changes with stand-in routers and radclient, two databases"
         run: |
           set -o pipefail
