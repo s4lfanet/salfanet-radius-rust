@@ -1,4 +1,4 @@
-//! `POST /api/pppoe/users/bulk-sync-radius`: writes the RADIUS rows of every customer, or of one router's
+//! Bulk RADIUS work. `POST /api/pppoe/users/bulk-sync-radius` writes the RADIUS rows of every customer, or of one router's
 //! customers, again from the customer records, then the packages' speed and pool, the router's PPP secrets
 //! and drops the open sessions.
 //!
@@ -10,7 +10,12 @@ use std::{
     sync::Arc,
 };
 
-use axum::{Json, body::Bytes, extract::State, http::HeaderMap};
+use axum::{
+    Json,
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
 use salfanet_integrations::mikrotik::access;
 use serde_json::{Value, json};
 use sqlx::{MySqlPool, Row};
@@ -225,27 +230,32 @@ async fn write(pool: &MySqlPool, who: &Customer) -> Result<(), sqlx::Error> {
     tx.commit().await
 }
 
-/// The PPP secret: a disabled spare where the router asks RADIUS, the account itself where it does not.
-/// Returns whether one was attempted; a router that cannot be reached is logged only.
-async fn secret(state: &AppState, who: &Customer) -> bool {
+/// Writes an existing PPP secret on the customer's router. Returns whether it was attempted, which needs router
+/// access, a router and a PPPoE line; a router that cannot be reached is logged only.
+async fn secret(
+    state: &AppState,
+    who: &Customer,
+    profile: &str,
+    disabled: bool,
+    comment: Option<&str>,
+) -> bool {
     let Some(router) = who.router.as_deref().filter(|_| who.router_name.is_some()) else {
         return false;
     };
     if !state.router_access || who.connection == "HOTSPOT" {
         return false;
     }
-    let profile = if who.status == "isolated" {
-        "isolir"
-    } else {
-        who.router_profile.as_deref().unwrap_or_default()
-    };
-    let disabled = who.radius_mode || matches!(who.status.as_str(), "blocked" | "stop");
     let changed = match router_access::endpoint(&state.pool, router).await {
-        Ok(Some(endpoint)) => {
-            access::update_ppp_secret(&endpoint, &who.username, &who.password, profile, disabled)
-                .await
-                .map_err(|e| e.to_string())
-        }
+        Ok(Some(endpoint)) => access::update_ppp_secret(
+            &endpoint,
+            &who.username,
+            &who.password,
+            profile,
+            disabled,
+            comment,
+        )
+        .await
+        .map_err(|e| e.to_string()),
         Ok(None) => Ok(()),
         Err(error) => Err(error.to_string()),
     };
@@ -253,6 +263,158 @@ async fn secret(state: &AppState, who: &Customer) -> bool {
         tracing::warn!(%error, username = %who.username, "PPP secret not updated");
     }
     true
+}
+
+fn router_profile(who: &Customer) -> &str {
+    if who.status == "isolated" {
+        "isolir"
+    } else {
+        who.router_profile.as_deref().unwrap_or_default()
+    }
+}
+
+/// The packages of these customers, written to RADIUS. Returns how many went through.
+async fn packages(pool: &MySqlPool, users: &[Customer]) -> usize {
+    let wanted: BTreeSet<&str> = users.iter().filter_map(|u| u.profile.as_deref()).collect();
+    let mut synced = 0;
+    for profile in wanted {
+        match package(pool, profile).await {
+            Ok(()) => synced += 1,
+            Err(error) => tracing::error!(%error, profile, "package not written to RADIUS"),
+        }
+    }
+    synced
+}
+
+/// Drops the sessions of everyone who may sign in. Returns the legacy `coa` answer and how many were dropped.
+async fn drop_sessions(state: &Arc<AppState>, users: &[Customer]) -> (Value, usize) {
+    let dropped: Vec<&Customer> = users.iter().filter(|u| u.signs_in()).collect();
+    // The legacy answer counts every attempt; without router access nothing is attempted.
+    let disconnected = if state.router_access {
+        dropped.len()
+    } else {
+        0
+    };
+    for group in dropped.chunks(DROPS_AT_ONCE) {
+        let mut drops = JoinSet::new();
+        for who in group {
+            let (state, username) = (Arc::clone(state), who.username.clone());
+            drops.spawn(async move { router_access::disconnect(&state, &username).await });
+        }
+        while drops.join_next().await.is_some() {}
+    }
+    let coa = if dropped.is_empty() {
+        Value::Null
+    } else {
+        json!({ "total": dropped.len(), "disconnected": disconnected, "failed": dropped.len() - disconnected })
+    };
+    (coa, disconnected)
+}
+
+const MIGRATION_FAILED: ApiError = ApiError::Failed("Failed to migrate to RADIUS");
+
+/// `POST /api/pppoe/users/bulk-migrate-radius`: moves one router from local sign-in to RADIUS. Packages and
+/// customers are written to the RADIUS tables first, the router's PPP secrets are disabled and kept as spares,
+/// then the router is marked and the open sessions dropped. The router's own settings are not touched.
+pub async fn bulk_migrate_radius(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    require(&state, &headers, &["customers.edit"]).await?;
+    let body: Value = serde_json::from_slice(&bytes).map_err(|_| MIGRATION_FAILED)?;
+    if body.is_null() {
+        return Err(MIGRATION_FAILED);
+    }
+    let Some(id) = body.get("routerId").filter(|v| crate::body::truthy(v)) else {
+        return Err(ApiError::Rejected(
+            StatusCode::BAD_REQUEST,
+            "routerId is required".to_owned(),
+        ));
+    };
+    let id = id.as_str().ok_or(MIGRATION_FAILED)?;
+    let failure = |error: sqlx::Error| {
+        tracing::error!(%error, "router not migrated to RADIUS");
+        MIGRATION_FAILED
+    };
+    let router: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT name, CAST(authMode AS CHAR) FROM nas WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(failure)?;
+    let Some((name, mode)) = router else {
+        return Err(ApiError::Rejected(
+            StatusCode::NOT_FOUND,
+            "Router not found".to_owned(),
+        ));
+    };
+    if mode.as_deref() == Some("radius") {
+        return Ok(Json(json!({
+            "success": true,
+            "message": format!("Router \"{name}\" sudah menggunakan mode RADIUS. Tidak perlu migrasi."),
+            "alreadyRadius": true,
+            "summary": { "total": 0, "synced": 0, "secretsDisabled": 0, "profilesSynced": 0, "failed": 0 },
+        })));
+    }
+
+    let users = customers(&state.pool, Some(id)).await.map_err(failure)?;
+    let profiles_synced = packages(&state.pool, &users).await;
+    let (mut synced, mut secrets, mut failed) = (0, 0, 0);
+    let mut errors = Vec::new();
+    for who in &users {
+        if let Err(error) = write(&state.pool, who).await {
+            tracing::error!(%error, username = %who.username, "customer not written to RADIUS");
+            failed += 1;
+            errors.push(
+                json!({ "username": who.username, "error": "Data RADIUS tidak dapat ditulis" }),
+            );
+            continue;
+        }
+        synced += 1;
+        let comment = format!("Salfanet-{}", who.id.chars().take(8).collect::<String>());
+        if secret(&state, who, router_profile(who), true, Some(&comment)).await {
+            secrets += 1;
+        }
+    }
+    sqlx::query("UPDATE nas SET authMode = 'radius', updatedAt = ? WHERE id = ?")
+        .bind(now_ms())
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .map_err(failure)?;
+    let (coa, disconnected) = drop_sessions(&state, &users).await;
+
+    let total = users.len();
+    let lost = if failed > 0 {
+        format!("{failed} gagal. ")
+    } else {
+        String::new()
+    };
+    let message = format!(
+        "Migrasi selesai: Router \"{name}\" sekarang menggunakan RADIUS auth. \
+         {profiles_synced} profile (paket bandwidth) di-sync ke radgroupreply, \
+         {synced}/{total} pelanggan di-sync ke RADIUS, \
+         {secrets} PPP secret di-disable (backup). {lost}CoA disconnect: {disconnected} sesi di-kick."
+    );
+    let mut answer = json!({
+        "success": true,
+        "message": message,
+        "router": { "id": id, "name": name, "authMode": "radius" },
+        "summary": {
+            "total": total,
+            "synced": synced,
+            "secretsDisabled": secrets,
+            "profilesSynced": profiles_synced,
+            "failed": failed,
+        },
+    });
+    if !errors.is_empty() {
+        errors.truncate(10);
+        answer["errors"] = Value::Array(errors);
+    }
+    answer["coa"] = coa;
+    Ok(Json(answer))
 }
 
 pub async fn bulk_sync_radius(
@@ -282,14 +444,7 @@ pub async fn bulk_sync_radius(
         })));
     }
 
-    let mut profiles_synced = 0;
-    let wanted: BTreeSet<&str> = users.iter().filter_map(|u| u.profile.as_deref()).collect();
-    for profile in wanted {
-        match package(&state.pool, profile).await {
-            Ok(()) => profiles_synced += 1,
-            Err(error) => tracing::error!(%error, profile, "package not written to RADIUS"),
-        }
-    }
+    let profiles_synced = packages(&state.pool, &users).await;
 
     let (mut synced, mut secrets, mut failed) = (0, 0, 0);
     let mut errors = Vec::new();
@@ -303,29 +458,14 @@ pub async fn bulk_sync_radius(
             continue;
         }
         synced += 1;
-        if secret(&state, who).await {
+        // A disabled spare where the router asks RADIUS, the account itself where it does not.
+        let disabled = who.radius_mode || matches!(who.status.as_str(), "blocked" | "stop");
+        if secret(&state, who, router_profile(who), disabled, None).await {
             secrets += 1;
         }
     }
 
-    let dropped: Vec<&Customer> = users.iter().filter(|u| u.signs_in()).collect();
-    // The legacy answer counts every attempt; without router access nothing is attempted.
-    let disconnected = if state.router_access {
-        dropped.len()
-    } else {
-        0
-    };
-    for group in dropped.chunks(DROPS_AT_ONCE) {
-        let mut drops = JoinSet::new();
-        for who in group {
-            let (state, username) = (Arc::clone(&state), who.username.clone());
-            drops.spawn(async move { router_access::disconnect(&state, &username).await });
-        }
-        while drops.join_next().await.is_some() {}
-    }
-    let coa = (!dropped.is_empty()).then(|| {
-        json!({ "total": dropped.len(), "disconnected": disconnected, "failed": dropped.len() - disconnected })
-    });
+    let (coa, disconnected) = drop_sessions(&state, &users).await;
 
     let names: HashMap<&str, &str> = users
         .iter()
@@ -360,6 +500,6 @@ pub async fn bulk_sync_radius(
         errors.truncate(10);
         answer["errors"] = Value::Array(errors);
     }
-    answer["coa"] = coa.unwrap_or(Value::Null);
+    answer["coa"] = coa;
     Ok(Json(answer))
 }
