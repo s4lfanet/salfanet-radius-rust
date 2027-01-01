@@ -32,6 +32,8 @@ await scenario('one router', [
   step('viewer', { routerId: 'bsyn_r1' }, 403, 'viewer'),
   step('signed out', {}, 401, null),
 ]);
+// Every other router of the fixtures is pointed at the refusing port as well, so none is waited for.
+await seed(`UPDATE nas SET ipAddress = '127.0.0.1', port = 1`);
 await scenario('all routers', [step('everything', {}, 200)]);
 
 for (const table of ['radcheck', 'radusergroup', 'radreply']) {
