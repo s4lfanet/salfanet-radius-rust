@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 2 Jan 2027 (PPP secret router lokal):** `GET/POST /api/pppoe/users/sync-check` dan `POST /api/pppoe/users/migrate-local-auth` sudah ada di Rust.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 2 Jan 2027 (admin sinkron RADIUS):** `GET/POST /api/admin/pppoe/radius-sync` dan `POST /api/admin/pppoe/sync-all-radius` sudah ada di Rust. Beda dengan Node: sinkron semua tidak menghidupkan lagi pelanggan stop atau blokir dan tidak melepas isolir.
+
+**Diperbarui 2 Jan 2027 (PPP secret router lokal):** `GET/POST /api/pppoe/users/sync-check` dan `POST /api/pppoe/users/migrate-local-auth` sudah ada di Rust.
 
 **Diperbarui 2 Jan 2027 (pindah router ke RADIUS):** `POST /api/pppoe/users/bulk-migrate-radius` sudah ada di Rust.
 
