@@ -37,7 +37,8 @@ await seed(`INSERT INTO activity_logs (id, username, action, description, module
   VALUES ('rpas_l3', 'x', 'status_change', 'Changed user rpas3 status from active to stop', 'pppoe', 'success', '${now}')`);
 
 const path = '/api/admin/pppoe/repair-auto-stop';
-const list = (note, status = 200, actor = 'super') => ({ method: 'GET', path, actor, note, expect: { status } });
+// Other stopped customers of this database have expiry dates in the future.
+const list = (note, status = 200, actor = 'super') => ({ method: 'GET', path, actor, note, expect: { status }, future: ['expiredAt'] });
 const post = (note, userIds, status = 200, actor = 'super') => ({ method: 'POST', path, actor, note, body: { userIds }, expect: { status } });
 await scenario('perbaikan auto stop', [
   list('tanpa sesi', 401, null), list('viewer', 403, 'viewer'), list('daftar'),
