@@ -86,10 +86,10 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/admin/suspend-requests,GET,44,admin_app|frontend,GET,lengkap,backend/src/app/api/admin/suspend-requests/route.ts
 /api/admin/suspend-requests/:id,PUT,81,admin_app|frontend,,belum,backend/src/app/api/admin/suspend-requests/[id]/route.ts
 /api/admin/system/changelog,GET|POST,471,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/admin/system/changelog/route.ts
-/api/admin/system/freeradius-backup,GET|POST,28,admin_app|frontend,,belum,backend/src/app/api/admin/system/freeradius-backup/route.ts
-/api/admin/system/freeradius-backup/download,GET,43,admin_app|frontend,,belum,backend/src/app/api/admin/system/freeradius-backup/download/route.ts
-/api/admin/system/freeradius-backup/restore,POST,29,admin_app|frontend,,belum,backend/src/app/api/admin/system/freeradius-backup/restore/route.ts
-/api/admin/system/freeradius-backup/upload,POST,34,admin_app|frontend,,belum,backend/src/app/api/admin/system/freeradius-backup/upload/route.ts
+/api/admin/system/freeradius-backup,GET|POST,28,admin_app|frontend,GET|POST,lengkap,backend/src/app/api/admin/system/freeradius-backup/route.ts
+/api/admin/system/freeradius-backup/download,GET,43,admin_app|frontend,GET,lengkap,backend/src/app/api/admin/system/freeradius-backup/download/route.ts
+/api/admin/system/freeradius-backup/restore,POST,29,admin_app|frontend,POST,lengkap,backend/src/app/api/admin/system/freeradius-backup/restore/route.ts
+/api/admin/system/freeradius-backup/upload,POST,34,admin_app|frontend,POST,lengkap,backend/src/app/api/admin/system/freeradius-backup/upload/route.ts
 /api/admin/system/info,GET,93,admin_app|frontend,GET,lengkap,backend/src/app/api/admin/system/info/route.ts
 /api/admin/technicians,GET|POST,92,admin_app|collector_app|frontend,,belum,backend/src/app/api/admin/technicians/route.ts
 /api/admin/technicians/:id,DELETE|PATCH,110,admin_app|frontend,,belum,backend/src/app/api/admin/technicians/[id]/route.ts
