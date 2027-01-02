@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 2 Januari 2027 (perbaiki auto-stop):** `GET/POST /api/admin/pppoe/repair-auto-stop` sudah ada di Rust; diuji di CI dengan router tiruan.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 2 Januari 2027 (deposit saldo):** `GET/POST /api/admin/pppoe/users/:id/deposit` sudah ada di Rust.
+
+**Diperbarui 2 Januari 2027 (perbaiki auto-stop):** `GET/POST /api/admin/pppoe/repair-auto-stop` sudah ada di Rust; diuji di CI dengan router tiruan.
 
 **Diperbarui 2 Januari 2027 (status FreeRADIUS lama):** `GET/POST /api/system/radius` sudah ada di Rust; diuji di CI dengan `systemctl` tiruan.
 

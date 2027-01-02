@@ -1114,6 +1114,17 @@ jobs:
           (cd backend-rust/compat && node repair-auto-stop-diff.mjs) | tee "$RUNNER_TEMP/repair-auto-stop.txt" | tail -80
           stop_all
 
+      - name: "deposit-diff.mjs: customer balance top-ups, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_dpst" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node deposit-diff.mjs) | tee "$RUNNER_TEMP/deposit.txt" | tail -80
+          stop_all
+
       # Keep last: it writes the RADIUS rows of every customer.
       - name: "bulk-sync-radius-diff.mjs: re-sync of the RADIUS rows, two databases"
         run: |
