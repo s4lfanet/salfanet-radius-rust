@@ -123,3 +123,19 @@ pub async fn freeradius_version() -> String {
         })
         .unwrap_or_default()
 }
+
+/// Runs `systemctl` and returns what it printed; a failure reads like the one the legacy route answers with.
+pub async fn ran(args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new("systemctl");
+    command.args(args).kill_on_drop(true);
+    let failed = |reason: &str| format!("Command failed: systemctl {}\n{reason}", args.join(" "));
+    let output = tokio::time::timeout(Duration::from_secs(60), command.output())
+        .await
+        .map_err(|_| failed("timed out"))?
+        .map_err(|error| failed(&error.to_string()))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(failed(&String::from_utf8_lossy(&output.stderr)))
+    }
+}
