@@ -9,6 +9,7 @@ case "$(basename "$0")" in
       is-active) if active; then echo active; else echo inactive; exit 3; fi;;
       start|restart) echo "$1" >> "$FR_STATE.log"; echo active > "$FR_STATE";;
       stop) echo stop >> "$FR_STATE.log"; echo inactive > "$FR_STATE";;
+      status) if active; then printf '     Active: active (running) since Thu 2026-10-01 02:00:34 WIB; %s ago\n' "$(cat "$FR_STATE.ago" 2>/dev/null || echo 43s)"; else echo '     Active: inactive (dead)'; exit 3; fi;;
       show) case "$*" in *--timestamp=unix*) echo "@1790000000";; *) date -d @1790000000 '+%a %Y-%m-%d %H:%M:%S %Z';; esac;;
     esac;;
   pgrep) active && echo 4242;;

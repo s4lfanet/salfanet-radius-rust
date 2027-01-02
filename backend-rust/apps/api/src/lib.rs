@@ -102,6 +102,7 @@ mod sessions_sync;
 mod speed;
 pub use scheduler::start as start_scheduler;
 mod system;
+mod system_radius;
 mod totp;
 mod users_export;
 mod voucher_print;
@@ -214,6 +215,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             axum::routing::post(pppoe_profiles::sync_radius),
         )
         .route("/api/radius/coa", get(coa::info).post(coa::act))
+        .route(
+            "/api/system/radius",
+            get(system_radius::show).post(system_radius::restart),
+        )
         .route("/api/freeradius/status", get(freeradius::status))
         .route("/api/freeradius/config/list", get(freeradius_files::list))
         .route(

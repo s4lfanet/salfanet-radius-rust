@@ -502,7 +502,7 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/settings/restart-services,GET|POST,159,admin_app|frontend,,belum,backend/src/app/api/settings/restart-services/route.ts
 /api/settings/timezone,POST,293,,,belum,backend/src/app/api/settings/timezone/route.ts
 /api/sse/voucher-updates,GET,53,frontend,,belum,backend/src/app/api/sse/voucher-updates/route.ts
-/api/system/radius,GET|POST,112,frontend,,belum,backend/src/app/api/system/radius/route.ts
+/api/system/radius,GET|POST,112,frontend,GET|POST,lengkap,backend/src/app/api/system/radius/route.ts
 /api/technician/auth/login,POST,80,frontend|technician_app,POST,lengkap,backend/src/app/api/technician/auth/login/route.ts
 /api/technician/auth/logout,POST,22,frontend|technician_app,POST,lengkap,backend/src/app/api/technician/auth/logout/route.ts
 /api/technician/auth/session,GET,87,frontend|technician_app,GET,lengkap,backend/src/app/api/technician/auth/session/route.ts
