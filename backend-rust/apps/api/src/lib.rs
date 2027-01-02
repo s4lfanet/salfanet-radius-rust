@@ -73,6 +73,7 @@ mod pppoe_bulk_sync;
 mod pppoe_bulk_update;
 mod pppoe_create;
 mod pppoe_customers;
+mod pppoe_deposit;
 mod pppoe_local_secrets;
 mod pppoe_profiles;
 mod pppoe_session_sync;
@@ -343,6 +344,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/customers/bulk",
             get(customer_files::template).post(customer_files::import),
+        )
+        .route(
+            "/api/admin/pppoe/users/{id}/deposit",
+            get(pppoe_deposit::history).post(pppoe_deposit::top_up),
         )
         .route(
             "/api/admin/pppoe/repair-auto-stop",
