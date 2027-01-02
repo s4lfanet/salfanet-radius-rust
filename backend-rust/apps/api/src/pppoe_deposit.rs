@@ -76,19 +76,20 @@ fn asked(body: &Value) -> Result<Deposit, Map<String, Value>> {
     match body.get("amount") {
         Some(Value::Number(number)) => {
             let value = number.as_f64().unwrap_or(0.0);
-            let mut problems = Vec::new();
-            if value.fract() != 0.0 {
-                problems.push("Invalid input: expected int, received number");
-            }
-            if value <= 0.0 {
-                problems.push("Amount harus lebih dari 0");
-            }
-            if problems.is_empty() {
+            // A fraction is refused before the sign is looked at.
+            let problem = if value.fract() != 0.0 {
+                Some("Invalid input: expected int, received number")
+            } else if value <= 0.0 {
+                Some("Amount harus lebih dari 0")
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                errors.insert("amount".to_owned(), json!([problem]));
+            } else {
                 #[allow(clippy::cast_possible_truncation)] // whole and positive; too big saturates
                 let whole = value as i64;
                 amount = whole;
-            } else {
-                errors.insert("amount".to_owned(), json!(problems));
             }
         }
         other => {
@@ -348,7 +349,7 @@ mod tests {
         assert_eq!(
             errors.map(serde_json::Value::Object),
             Some(json!({
-                "amount": ["Invalid input: expected int, received number", "Amount harus lebih dari 0"],
+                "amount": ["Invalid input: expected int, received number"],
                 "paymentMethod": ["Invalid input: expected string, received null"],
             }))
         );
