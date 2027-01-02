@@ -1103,6 +1103,17 @@ jobs:
           (cd backend-rust/compat && node local-secrets-diff.mjs) | tee "$RUNNER_TEMP/local-secrets.txt" | tail -80
           stop_all
 
+      - name: "repair-auto-stop-diff.mjs: customers stopped by mistake, stand-in router, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_rpas" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RADCLIENT_LOG="$RADCLIENT_LOGS/rust" RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node repair-auto-stop-diff.mjs) | tee "$RUNNER_TEMP/repair-auto-stop.txt" | tail -80
+          stop_all
+
       # Keep last: it writes the RADIUS rows of every customer.
       - name: "bulk-sync-radius-diff.mjs: re-sync of the RADIUS rows, two databases"
         run: |

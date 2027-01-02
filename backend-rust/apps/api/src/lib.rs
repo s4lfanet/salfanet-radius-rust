@@ -91,6 +91,7 @@ mod qris_status;
 mod query;
 mod radius;
 pub mod rate_limit;
+mod repair_auto_stop;
 mod router_access;
 mod routers_write;
 mod scheduler;
@@ -342,6 +343,10 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/customers/bulk",
             get(customer_files::template).post(customer_files::import),
+        )
+        .route(
+            "/api/admin/pppoe/repair-auto-stop",
+            get(repair_auto_stop::list).post(repair_auto_stop::repair),
         )
         .route(
             "/api/admin/pppoe/radius-sync",

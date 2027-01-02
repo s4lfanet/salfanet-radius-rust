@@ -104,7 +104,7 @@ pub async fn change(
         ));
     };
 
-    write(&state.pool, &customer, status)
+    write(&state.pool, &customer, status, None)
         .await
         .map_err(failed)?;
     let updated = customers::row(&state.pool, &customer.id)
@@ -205,7 +205,7 @@ pub async fn bulk(
         ));
     }
     for customer in &customers {
-        write(&state.pool, customer, status)
+        write(&state.pool, customer, status, None)
             .await
             .map_err(bulk_failed)?;
         let comment = format!(
@@ -239,7 +239,7 @@ pub(crate) async fn isolate(state: &AppState, id: &str) -> Result<(), sqlx::Erro
     let Some(customer) = load(&state.pool, id).await? else {
         return Ok(());
     };
-    write(&state.pool, &customer, Status::Isolated).await?;
+    write(&state.pool, &customer, Status::Isolated, None).await?;
     on_router(state, &customer, Status::Isolated, None, false).await;
     router_access::disconnect(state, &customer.username).await;
     if customer.status != "isolated"
@@ -284,17 +284,67 @@ async fn load(pool: &MySqlPool, id: &str) -> Result<Option<Customer>, sqlx::Erro
     }))
 }
 
-/// The status and the RADIUS rows, all or nothing.
-async fn write(pool: &MySqlPool, who: &Customer, status: Status) -> Result<(), sqlx::Error> {
+/// What came of [`restore`].
+pub(crate) struct Restored {
+    pub username: String,
+    pub restored: bool,
+    pub message: String,
+}
+
+/// Makes a customer active again, RADIUS rows, router account and session included, but only while their status is
+/// still `from`, so a change made meanwhile is kept. `None` when there is no such customer.
+pub(crate) async fn restore(
+    state: &AppState,
+    id: &str,
+    from: &'static str,
+) -> Result<Option<Restored>, sqlx::Error> {
+    let Some(customer) = load(&state.pool, id).await? else {
+        return Ok(None);
+    };
+    if !write(&state.pool, &customer, Status::Active, Some(from)).await? {
+        return Ok(Some(Restored {
+            message: format!("status is '{}', not in [{from}]", customer.status),
+            username: customer.username,
+            restored: false,
+        }));
+    }
+    let comment = format!(
+        "Salfanet-{}",
+        customer.id.chars().take(8).collect::<String>()
+    );
+    on_router(state, &customer, Status::Active, Some(&comment), false).await;
+    router_access::disconnect(state, &customer.username).await;
+    Ok(Some(Restored {
+        message: format!("{} \u{2192} active", customer.status),
+        username: customer.username,
+        restored: true,
+    }))
+}
+
+/// The status and the RADIUS rows, all or nothing. With `only_from`, nothing happens and the answer is `false` when
+/// the customer no longer has that status.
+async fn write(
+    pool: &MySqlPool,
+    who: &Customer,
+    status: Status,
+    only_from: Option<&str>,
+) -> Result<bool, sqlx::Error> {
     let nas = who.router.as_deref();
     let name = who.username.as_str();
     let mut tx = pool.begin().await?;
-    sqlx::query("UPDATE pppoe_users SET status = ?, updatedAt = ? WHERE id = ?")
-        .bind(status.name())
-        .bind(now_ms())
-        .bind(&who.id)
-        .execute(&mut *tx)
-        .await?;
+    let changed = sqlx::query(
+        "UPDATE pppoe_users SET status = ?, updatedAt = ? WHERE id = ? AND (? IS NULL OR status = ?)",
+    )
+    .bind(status.name())
+    .bind(now_ms())
+    .bind(&who.id)
+    .bind(only_from)
+    .bind(only_from)
+    .execute(&mut *tx)
+    .await?;
+    if only_from.is_some() && changed.rows_affected() == 0 {
+        return Ok(false);
+    }
 
     // Rows of this router, or of every router for a customer without one.
     let clear = |statement: &'static str| sqlx::query(statement).bind(name).bind(nas).bind(nas);
@@ -367,7 +417,8 @@ async fn write(pool: &MySqlPool, who: &Customer, status: Status) -> Result<(), s
             }
         }
     }
-    tx.commit().await
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// A router in local mode: the PPP secret or hotspot user follows the status, and sessions are dropped whenever the
