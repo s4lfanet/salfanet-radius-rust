@@ -329,3 +329,40 @@ pub async fn kick_hotspot(endpoint: &Endpoint, username: &str) -> Result<usize, 
     )
     .await
 }
+
+/// Reads every PPP profile and, over the same connection, rewrites the `on-up` and `on-down` scripts of those
+/// `change` answers for.
+pub async fn rewrite_ppp_scripts(
+    endpoint: &Endpoint,
+    change: impl Fn(&Record) -> Option<(String, String)>,
+) -> Result<(), Error> {
+    within(async {
+        let mut session = connect(endpoint).await?;
+        let profiles = session.command(&["/ppp/profile/print"]).await?;
+        for profile in &profiles {
+            let Some(row_id) = id(profile) else {
+                continue;
+            };
+            if let Some((up, down)) = change(profile) {
+                let words = [
+                    "/ppp/profile/set".to_owned(),
+                    format!("=.id={row_id}"),
+                    format!("=on-up={up}"),
+                    format!("=on-down={down}"),
+                ];
+                send(&mut session, &words).await?;
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// The PPP profiles of a router.
+pub async fn ppp_profiles(endpoint: &Endpoint) -> Result<Vec<Record>, Error> {
+    within(async {
+        let mut session = connect(endpoint).await?;
+        session.command(&["/ppp/profile/print"]).await
+    })
+    .await
+}

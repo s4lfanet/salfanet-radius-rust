@@ -1,6 +1,8 @@
 # 36. Peta cakupan: seberapa jauh Rust dari "backend penuh"
 
-Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 2 Januari 2027 (deposit saldo):** `GET/POST /api/admin/pppoe/users/:id/deposit` sudah ada di Rust.
+Dihitung dari kode pada 20 Des 2026: repo Node `master` `8d520b7c` dan repo ini `main`. **Diperbarui 2 Januari 2027 (pemantau PPPoE):** `GET/POST/DELETE /api/network/routers/:id/pppoe-monitor` sudah ada di Rust; diuji di CI dengan router tiruan. Penerima kejadiannya (`/api/monitoring/pppoe-event`) masih di Node.
+
+**Diperbarui 2 Januari 2027 (deposit saldo):** `GET/POST /api/admin/pppoe/users/:id/deposit` sudah ada di Rust.
 
 **Diperbarui 2 Januari 2027 (perbaiki auto-stop):** `GET/POST /api/admin/pppoe/repair-auto-stop` sudah ada di Rust; diuji di CI dengan router tiruan.
 

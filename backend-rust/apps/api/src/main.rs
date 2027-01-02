@@ -3,11 +3,12 @@ use std::{net::SocketAddr, sync::Arc};
 use anyhow::Context;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use salfanet_api::{
-    AppState, cache::Invalidator, rate_limit::RateLimiter, router, start_scheduler,
+    AppState, cache::Invalidator, event_token, rate_limit::RateLimiter, router, start_scheduler,
 };
 use salfanet_auth::Authenticator;
 use salfanet_integrations::{fcm, whatsapp};
 use salfanet_platform::{config::Config, db, telemetry};
+use secrecy::ExposeSecret;
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -30,7 +31,9 @@ async fn main() -> anyhow::Result<()> {
         .install_recorder()
         .context("metrics recorder")?;
 
+    let pppoe_event_token = event_token(config.auth.nextauth.expose_secret());
     let state = Arc::new(AppState {
+        pppoe_event_token,
         pool: pool.clone(),
         auth,
         metrics,
