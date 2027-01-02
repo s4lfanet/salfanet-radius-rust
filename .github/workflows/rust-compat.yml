@@ -1092,6 +1092,17 @@ jobs:
           (cd backend-rust/compat && node bulk-migrate-radius-diff.mjs) | tee "$RUNNER_TEMP/bulk-migrate-radius.txt" | tail -80
           stop_all
 
+      - name: "local-secrets-diff.mjs: PPP secrets of local-mode routers, stand-in routers, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_lsec" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          RUST_ROUTER_ACCESS_ENABLED=true start_rust "$RDB" 3102
+          (cd backend-rust/compat && node local-secrets-diff.mjs) | tee "$RUNNER_TEMP/local-secrets.txt" | tail -80
+          stop_all
+
       # Keep last: it writes the RADIUS rows of every customer.
       - name: "bulk-sync-radius-diff.mjs: re-sync of the RADIUS rows, two databases"
         run: |
