@@ -40,7 +40,7 @@ const step = (note, method, path, body, status, actor = 'super') => ({ method, p
 const masked = (note, ...rest) => ({ ...step(note, ...rest), statusOnly: true });
 await scenario('secret', [
   step('what is missing', 'GET', 'sync-check', undefined, 200),
-  step('viewer may look', 'GET', 'sync-check', undefined, 200, 'viewer'),
+  step('viewer may not look', 'GET', 'sync-check', undefined, 403, 'viewer'),
   step('viewer may not add', 'POST', 'sync-check', { usernames: ['lsec2'] }, 403, 'viewer'),
   step('nothing named', 'POST', 'sync-check', { usernames: [] }, 400),
   step('add them', 'POST', 'sync-check', { usernames: ['lsec2', 'lsec3', 'lsec5', 'lsec6', 'lsec_none'] }, 200),
