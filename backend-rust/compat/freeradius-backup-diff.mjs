@@ -20,7 +20,8 @@ const put = (side, file, text) => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, text);
 };
-const sql = (password) => `sql {\n\tserver = "${password}-host"\n\tlogin = "radius"\n\tpassword = "${password}"\n\tradius_db = "radius"\n}\n`;
+// The values only tell the two servers apart.
+const sql = (owner) => `sql {\n${['server', 'login', 'password', 'radius_db'].map((key) => `\t${key} = "${owner}-${key}"`).join('\n')}\n}\n`;
 for (const side of Object.keys(sides)) {
   put(side, 'clients.conf', 'client lokal {}\n');
   put(side, 'users', '# users\n');
