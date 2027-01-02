@@ -1,5 +1,8 @@
 // The admin RADIUS sync routes on both backends, each on its own copy of the database.
-import { check, finish, read, scenario, seed, weak } from './write-diff.mjs';
+import { readFileSync } from 'node:fs';
+import { check, finish, read, scenario, seed } from './write-diff.mjs';
+
+const fixtures = JSON.parse(readFileSync(process.env.COMPAT_FIXTURES, 'utf8'));
 
 const now = '2025-02-01 03:00:00.000';
 await seed(`INSERT INTO pppoe_profiles (id, name, groupName, price, downloadSpeed, uploadSpeed, createdAt, updatedAt)
@@ -33,21 +36,30 @@ await scenario('admin radius', [
   step('retry', 'POST', path, { queueId: 'arsy_q2' }, 200),
   step('after the retry', 'GET', path, undefined, 200),
   step('viewer may not sync', 'POST', '/api/admin/pppoe/sync-all-radius', {}, 403, 'viewer'),
-  step('sync all', 'POST', '/api/admin/pppoe/sync-all-radius', {}, 200),
 ]);
 
-// Active customers come out the same on both sides.
-for (const table of ['radcheck', 'radusergroup', 'radreply']) {
-  const rows = await read(`SELECT username, ${table === 'radusergroup' ? 'groupname, CAST(priority AS CHAR) AS p' : 'attribute, value'}, nas_identifier
-    FROM ${table} WHERE username IN ('arsy1', 'arsy2') ORDER BY username, 2`);
-  check(table, rows.legacy, rows.rust);
-  if (!rows.legacy.length) weak(`${table}: nothing written`);
-}
-// On purpose not the same: the legacy route lets a stopped customer sign in again and lifts isolation.
-const others = await read(`SELECT c.username, g.groupname FROM radcheck c LEFT JOIN radusergroup g ON g.username = c.username
-  WHERE c.username IN ('arsy3', 'arsy4') ORDER BY c.username`);
-check('legacy restores everyone', others.legacy, [{ username: 'arsy3', groupname: 'arsy-grup' }, { username: 'arsy4', groupname: 'arsy-grup' }]);
-check('rust keeps them out', others.rust, [{ username: 'arsy3', groupname: 'isolir' }]);
+// The sync itself is not compared with the legacy route: it writes 50 customers at once, and on this database
+// many of them fail with a deadlock, a different set each run. The Rust result is checked against what is expected.
+const response = await fetch('http://127.0.0.1:3102/api/admin/pppoe/sync-all-radius', {
+  method: 'POST',
+  headers: { cookie: `next-auth.session-token=${fixtures.tokens.admin.super}` },
+});
+const answer = await response.json();
+check('everyone synced', [response.status, answer.synced === answer.totalUsers, answer.failed], [200, true, 0]);
+const rows = async (sql) => (await read(sql)).rust;
+check('sign-in rows', await rows(`SELECT username, value, nas_identifier FROM radcheck WHERE username LIKE 'arsy_' ORDER BY username`), [
+  { username: 'arsy1', value: 'sandi1', nas_identifier: nas.id },
+  { username: 'arsy2', value: 'sandi2', nas_identifier: null },
+  { username: 'arsy3', value: 'sandi3', nas_identifier: null },
+]);
+check('groups', await rows(`SELECT username, groupname FROM radusergroup WHERE username LIKE 'arsy_' ORDER BY username`), [
+  { username: 'arsy1', groupname: 'arsy-grup' },
+  { username: 'arsy2', groupname: 'arsy-grup' },
+  { username: 'arsy3', groupname: 'isolir' },
+]);
+check('fixed address', await rows(`SELECT username, value FROM radreply WHERE username LIKE 'arsy_'`), [
+  { username: 'arsy1', value: '10.9.2.1' },
+]);
 
 for (const table of ['radcheck', 'radusergroup', 'radreply']) await seed(`DELETE FROM ${table} WHERE username LIKE 'arsy%'`);
 await seed(`DELETE FROM radius_sync_queue WHERE id LIKE 'arsy%'`);
