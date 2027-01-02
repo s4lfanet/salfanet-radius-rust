@@ -3,6 +3,7 @@
 
 mod activity;
 mod admin;
+mod admin_radius_sync;
 mod apk;
 mod areas;
 mod auto_isolir;
@@ -336,6 +337,14 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/customers/bulk",
             get(customer_files::template).post(customer_files::import),
+        )
+        .route(
+            "/api/admin/pppoe/radius-sync",
+            get(admin_radius_sync::report).post(admin_radius_sync::retry),
+        )
+        .route(
+            "/api/admin/pppoe/sync-all-radius",
+            post(admin_radius_sync::sync_all),
         )
         .route(
             "/api/pppoe/users/sync-check",

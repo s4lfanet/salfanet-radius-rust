@@ -61,9 +61,9 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/admin/payroll/profiles,GET,44,frontend,,belum,backend/src/app/api/admin/payroll/profiles/route.ts
 /api/admin/payroll/profiles/:employeeId,PUT,40,frontend,,belum,backend/src/app/api/admin/payroll/profiles/[employeeId]/route.ts
 /api/admin/permissions/sync,POST,23,frontend,,belum,backend/src/app/api/admin/permissions/sync/route.ts
-/api/admin/pppoe/radius-sync,GET|POST,56,,,belum,backend/src/app/api/admin/pppoe/radius-sync/route.ts
+/api/admin/pppoe/radius-sync,GET|POST,56,,GET|POST,lengkap,backend/src/app/api/admin/pppoe/radius-sync/route.ts
 /api/admin/pppoe/repair-auto-stop,GET|POST,167,frontend,,belum,backend/src/app/api/admin/pppoe/repair-auto-stop/route.ts
-/api/admin/pppoe/sync-all-radius,POST,65,,,belum,backend/src/app/api/admin/pppoe/sync-all-radius/route.ts
+/api/admin/pppoe/sync-all-radius,POST,65,,POST,lengkap,backend/src/app/api/admin/pppoe/sync-all-radius/route.ts
 /api/admin/pppoe/users/:id/deposit,GET|POST,179,frontend,,belum,backend/src/app/api/admin/pppoe/users/[id]/deposit/route.ts
 /api/admin/profile/2fa,DELETE|GET|POST,113,admin_app|frontend,,belum,backend/src/app/api/admin/profile/2fa/route.ts
 /api/admin/push-config,DELETE|GET|POST,81,frontend,,belum,backend/src/app/api/admin/push-config/route.ts

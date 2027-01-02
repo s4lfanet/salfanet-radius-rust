@@ -1115,6 +1115,18 @@ jobs:
           (cd backend-rust/compat && node bulk-sync-radius-diff.mjs) | tee "$RUNNER_TEMP/bulk-sync-radius.txt" | tail -80
           stop_all
 
+      # Also writes the RADIUS rows of every customer, so it stays with the one above at the end.
+      - name: "admin-radius-sync-diff.mjs: failed syncs, drift report and sync of everyone, two databases"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_arsy" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          start_node "$DB" 3101
+          start_rust "$RDB" 3102
+          (cd backend-rust/compat && node admin-radius-sync-diff.mjs) | tee "$RUNNER_TEMP/admin-radius-sync.txt" | tail -80
+          stop_all
+
       - name: Logs on failure
         if: failure()
         run: |
