@@ -337,6 +337,10 @@ fn api_routes() -> Router<Arc<AppState>> {
             get(customer_files::template).post(customer_files::import),
         )
         .route(
+            "/api/pppoe/users/bulk-migrate-radius",
+            post(pppoe_bulk_sync::bulk_migrate_radius),
+        )
+        .route(
             "/api/pppoe/users/bulk-sync-radius",
             post(pppoe_bulk_sync::bulk_sync_radius),
         )

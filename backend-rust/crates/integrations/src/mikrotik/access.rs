@@ -107,6 +107,7 @@ pub async fn update_ppp_secret(
     password: &str,
     profile: &str,
     disabled: bool,
+    comment: Option<&str>,
 ) -> Result<(), Error> {
     within(async {
         let mut session = connect(endpoint).await?;
@@ -128,6 +129,9 @@ pub async fn update_ppp_secret(
         }
         if !profile.is_empty() {
             words.push(format!("=profile={profile}"));
+        }
+        if let Some(comment) = comment {
+            words.push(format!("=comment={comment}"));
         }
         send(&mut session, &words).await
     })
