@@ -72,6 +72,7 @@ mod pppoe_bulk_sync;
 mod pppoe_bulk_update;
 mod pppoe_create;
 mod pppoe_customers;
+mod pppoe_local_secrets;
 mod pppoe_profiles;
 mod pppoe_session_sync;
 mod pppoe_status;
@@ -335,6 +336,14 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/pppoe/customers/bulk",
             get(customer_files::template).post(customer_files::import),
+        )
+        .route(
+            "/api/pppoe/users/sync-check",
+            get(pppoe_local_secrets::check).post(pppoe_local_secrets::fix),
+        )
+        .route(
+            "/api/pppoe/users/migrate-local-auth",
+            post(pppoe_local_secrets::migrate),
         )
         .route(
             "/api/pppoe/users/bulk-migrate-radius",

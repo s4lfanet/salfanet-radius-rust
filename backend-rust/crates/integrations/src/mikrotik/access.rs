@@ -138,6 +138,19 @@ pub async fn update_ppp_secret(
     .await
 }
 
+/// The names of the PPP secrets a router holds.
+pub async fn ppp_secret_names(endpoint: &Endpoint) -> Result<Vec<String>, Error> {
+    within(async {
+        let mut session = connect(endpoint).await?;
+        let secrets = session.command(&["/ppp/secret/print"]).await?;
+        Ok(secrets
+            .iter()
+            .filter_map(|row| row.get("name").cloned())
+            .collect())
+    })
+    .await
+}
+
 /// Sets the hotspot user of a customer to enabled or disabled, or adds it when the router has none.
 pub async fn set_hotspot_user(
     endpoint: &Endpoint,

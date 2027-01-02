@@ -435,12 +435,12 @@ path,metode_node,baris_kode,dipakai_oleh,metode_rust,status_rust,berkas_node
 /api/pppoe/users/check-isolation,GET,195,frontend,GET,lengkap,backend/src/app/api/pppoe/users/check-isolation/route.ts
 /api/pppoe/users/export,GET,215,frontend,GET,lengkap,backend/src/app/api/pppoe/users/export/route.ts
 /api/pppoe/users/filter-options,GET,35,admin_app|frontend,GET,lengkap,backend/src/app/api/pppoe/users/filter-options/route.ts
-/api/pppoe/users/migrate-local-auth,POST,83,,,belum,backend/src/app/api/pppoe/users/migrate-local-auth/route.ts
+/api/pppoe/users/migrate-local-auth,POST,83,,POST,lengkap,backend/src/app/api/pppoe/users/migrate-local-auth/route.ts
 /api/pppoe/users/online-status,GET,85,admin_app|frontend,GET,lengkap,backend/src/app/api/pppoe/users/online-status/route.ts
 /api/pppoe/users/send-notification,POST,239,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/send-notification/route.ts
 /api/pppoe/users/status,PUT,325,admin_app|frontend,PUT,sebagian,backend/src/app/api/pppoe/users/status/route.ts
 /api/pppoe/users/sync-audit,GET|POST,448,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/sync-audit/route.ts
-/api/pppoe/users/sync-check,GET|POST,151,,,belum,backend/src/app/api/pppoe/users/sync-check/route.ts
+/api/pppoe/users/sync-check,GET|POST,151,,GET|POST,lengkap,backend/src/app/api/pppoe/users/sync-check/route.ts
 /api/pppoe/users/sync-mikrotik,GET|POST,375,admin_app|frontend,,belum,backend/src/app/api/pppoe/users/sync-mikrotik/route.ts
 /api/public/apk-releases,GET,49,admin_app|agent_app|collector_app|customer_app|frontend|technician_app,GET,lengkap,backend/src/app/api/public/apk-releases/route.ts
 /api/public/areas,GET,19,frontend,GET,lengkap,backend/src/app/api/public/areas/route.ts
