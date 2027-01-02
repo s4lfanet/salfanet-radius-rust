@@ -15,8 +15,9 @@ case "$(basename "$0")" in
   pgrep) active && echo 4242;;
   ps) case "$*" in *%cpu*) echo " 1.5  2.0";; *rss*) echo "20480";; esac;;
   freeradius)
-    if [ "${1:-}" = -C ]; then
-      if grep -qs BROKEN /etc/freeradius/3.0/users; then echo "users: parse error" >&2; exit 1; fi
+    if [[ "${1:-}" == -C* ]]; then
+      fr=${SALFANET_FR_DIR:-/etc/freeradius/3.0}
+      if grep -qs BROKEN "$fr/users" "$fr/clients.conf"; then echo "users: parse error" >&2; exit 1; fi
     else echo "radiusd: FreeRADIUS Version 3.0.26, for host x86_64"; fi;;
   radtest)
     echo "$*" >> "$FR_STATE.radtest"
