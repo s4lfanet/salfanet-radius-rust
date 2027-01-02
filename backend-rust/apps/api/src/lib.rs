@@ -75,6 +75,7 @@ mod pppoe_create;
 mod pppoe_customers;
 mod pppoe_deposit;
 mod pppoe_local_secrets;
+mod pppoe_monitor;
 mod pppoe_profiles;
 mod pppoe_session_sync;
 mod pppoe_status;
@@ -142,6 +143,8 @@ use tower_http::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Upload routes are added outside this limit with their own.
+pub use pppoe_monitor::event_token;
+
 const BODY_LIMIT: usize = 1024 * 1024;
 /// A receipt photo: the route refuses over 5 MB itself; nginx stops at this size too.
 const UPLOAD_LIMIT: usize = 20 * 1024 * 1024;
@@ -162,6 +165,8 @@ pub struct AppState {
     pub push: Option<Arc<salfanet_integrations::fcm::Client>>,
     /// `RUST_ROUTER_ACCESS_ENABLED=true`: PPP secrets, hotspot users and sessions may be changed. Off otherwise.
     pub router_access: bool,
+    /// Proves that a PPPoE event comes from a router this system set up; goes into the router scripts.
+    pub pppoe_event_token: String,
     /// `RUST_CRON_ENABLED=true`: scheduled jobs run here.
     pub cron_enabled: bool,
     pub cron_secret: Option<secrecy::SecretString>,
@@ -352,6 +357,12 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/admin/pppoe/repair-auto-stop",
             get(repair_auto_stop::list).post(repair_auto_stop::repair),
+        )
+        .route(
+            "/api/network/routers/{id}/pppoe-monitor",
+            get(pppoe_monitor::show)
+                .post(pppoe_monitor::install)
+                .delete(pppoe_monitor::remove),
         )
         .route(
             "/api/admin/pppoe/radius-sync",
