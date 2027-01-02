@@ -1136,6 +1136,20 @@ jobs:
           (cd backend-rust/compat && node pppoe-monitor-diff.mjs) | tee "$RUNNER_TEMP/pppoe-monitor.txt" | tail -80
           stop_all
 
+      - name: "freeradius-backup-diff.mjs: configuration archives with stand-in freeradius and systemctl"
+        run: |
+          set -o pipefail
+          . "$RUNNER_TEMP/stack.sh"
+          (cd backend-rust/compat && COMPAT_RUST_DATABASE="$(fx database)_frbk" node clone.mjs)
+          DB=$(fx database); RDB=$(fx rustDatabase)
+          BIN="$RUNNER_TEMP/standin-frbk"; export FR_STATES="$RUNNER_TEMP/frbk-state" FRB_ROOT="$RUNNER_TEMP/frb"
+          mkdir -p "$BIN" "$FR_STATES" "$FRB_ROOT/legacy" "$FRB_ROOT/rust"
+          for name in systemctl freeradius; do install -m 755 backend-rust/compat/freeradius-standin.sh "$BIN/$name"; done
+          PATH="$BIN:$PATH" FR_STATE="$FR_STATES/legacy" SALFANET_FR_DIR="$FRB_ROOT/legacy/3.0" SALFANET_FR_BACKUP_DIR="$FRB_ROOT/legacy/arsip" start_node "$DB" 3101
+          PATH="$BIN:$PATH" FR_STATE="$FR_STATES/rust" SALFANET_FR_DIR="$FRB_ROOT/rust/3.0" SALFANET_FR_BACKUP_DIR="$FRB_ROOT/rust/arsip" start_rust "$RDB" 3102
+          (cd backend-rust/compat && node freeradius-backup-diff.mjs) | tee "$RUNNER_TEMP/freeradius-backup.txt" | tail -80
+          stop_all
+
       # Keep last: it writes the RADIUS rows of every customer.
       - name: "bulk-sync-radius-diff.mjs: re-sync of the RADIUS rows, two databases"
         run: |

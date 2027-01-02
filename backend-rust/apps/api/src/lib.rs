@@ -38,6 +38,7 @@ mod error;
 mod external_tasks;
 mod first_period;
 mod freeradius;
+mod freeradius_backup;
 mod freeradius_data;
 mod freeradius_files;
 mod gateway;
@@ -142,9 +143,9 @@ use tower_http::{
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Upload routes are added outside this limit with their own.
 pub use pppoe_monitor::event_token;
 
+/// Upload routes are added outside this limit with their own.
 const BODY_LIMIT: usize = 1024 * 1024;
 /// A receipt photo: the route refuses over 5 MB itself; nginx stops at this size too.
 const UPLOAD_LIMIT: usize = 20 * 1024 * 1024;
@@ -225,6 +226,18 @@ fn api_routes() -> Router<Arc<AppState>> {
         .route(
             "/api/system/radius",
             get(system_radius::show).post(system_radius::restart),
+        )
+        .route(
+            "/api/admin/system/freeradius-backup",
+            get(freeradius_backup::show).post(freeradius_backup::make),
+        )
+        .route(
+            "/api/admin/system/freeradius-backup/download",
+            get(freeradius_backup::download),
+        )
+        .route(
+            "/api/admin/system/freeradius-backup/restore",
+            axum::routing::post(freeradius_backup::put_back),
         )
         .route("/api/freeradius/status", get(freeradius::status))
         .route("/api/freeradius/config/list", get(freeradius_files::list))
@@ -854,6 +867,10 @@ fn upload_routes() -> Router<Arc<AppState>> {
     with_api_headers(
         Router::new()
             .route("/api/upload/payment-proof", post(public_pay::upload))
+            .route(
+                "/api/admin/system/freeradius-backup/upload",
+                post(freeradius_backup::upload),
+            )
             .route(
                 "/api/customer/payments/{id}/proof",
                 post(customer_transfers::proof),
